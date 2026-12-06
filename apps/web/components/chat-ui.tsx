@@ -7,6 +7,7 @@ import { AgentBoardOverlay, AgentPickerList } from "@/components/agent-board";
 import { AgentGlyph } from "@/components/agent-visual";
 import { ArtifactPanel } from "@/components/artifact-panel";
 import { HowItWorks, type ExplainerStep } from "@/components/explainer";
+import { MessageMarkdown } from "@/components/message-markdown";
 import { MicButton } from "@/components/mic-button";
 import { Term } from "@/components/term";
 import { apiFetch } from "@/lib/api";
@@ -391,7 +392,7 @@ export function ChatUI({ agents }: { agents: AgentInfo[] }) {
               {m.role === "assistant"
                 ? parseMessageParts(m.content).map((part, k) =>
                     part.kind === "text" ? (
-                      <span key={k}>{part.value}</span>
+                      <MessageMarkdown key={k} text={part.value} />
                     ) : (
                       <button
                         key={k}
