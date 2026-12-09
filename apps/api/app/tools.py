@@ -849,7 +849,11 @@ async def youtube_video(video: str) -> str:
     player = _extract_json_after(html, "ytInitialPlayerResponse = ")
     details = (player or {}).get("videoDetails") if isinstance(player, dict) else None
     if not isinstance(details, dict) or not details.get("title"):
-        return f"No details found for YouTube video {video_id}."
+        return (
+            f"YouTube did not share the page for video {video_id} with this server "
+            "(it often blocks data-centre addresses). Use the title, channel, length "
+            "and views from the YouTube search results instead."
+        )
     micro = ((player.get("microformat") or {}).get("playerMicroformatRenderer")) or {}
     description = str(details.get("shortDescription") or "")
     views = details.get("viewCount")

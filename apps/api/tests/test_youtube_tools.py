@@ -131,7 +131,9 @@ def test_video_bad_input_consent_and_missing(monkeypatch) -> None:
     _patch_get(monkeypatch, "<html>consent.youtube.com</html>", "https://consent.youtube.com/m")
     assert "consent page" in asyncio.run(tools.youtube_video("aaaaaaaaaaa"))
     _patch_get(monkeypatch, "<html>no player</html>", "https://www.youtube.com/watch")
-    assert "No details found" in asyncio.run(tools.youtube_video("aaaaaaaaaaa"))
+    missing = asyncio.run(tools.youtube_video("aaaaaaaaaaa"))
+    assert "did not share the page for video aaaaaaaaaaa" in missing
+    assert "search results instead" in missing
 
 
 def test_video_id_parsing() -> None:
