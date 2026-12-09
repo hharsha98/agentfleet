@@ -6,6 +6,7 @@ least privilege: an agent without "web_search" can never invoke it.
 """
 
 import asyncio
+import html
 import ipaddress
 import json
 import re
@@ -13,7 +14,7 @@ import socket
 import uuid
 from datetime import date, datetime
 from decimal import Decimal
-from urllib.parse import parse_qs, urlparse
+from urllib.parse import parse_qs, quote, urlparse
 
 import httpx
 import trafilatura
@@ -85,7 +86,53 @@ async def _search_exa(query: str, k: int) -> list[dict]:
     ]
 
 
+_WIKI_USER_AGENT = "AgentFleet/1.0 (+https://github.com/hharsha98/agentfleet)"
+
+_STOPWORDS = frozenset(
+    """the and for with what which how who are best top most vs versus compare
+    comparison difference between about does from into their them this that
+    these those 2024 2025 2026 guide tutorial list""".split()
+)
+
+
+def _significant_words(query: str) -> list[str]:
+    """Lowercase query words worth matching on (>=3 letters, no stopwords).
+
+    Hyphenated terms count both whole and as separate parts.
+    """
+    words: list[str] = []
+    for token in re.split(r"[^0-9a-zA-Z\-]+", query.lower()):
+        token = token.strip("-")
+        if not token:
+            continue
+        for w in [token, *token.split("-")] if "-" in token else [token]:
+            if len(w) >= 3 and w not in _STOPWORDS and w not in words:
+                words.append(w)
+    return words
+
+
+def _is_relevant(result: dict, words: list[str]) -> bool:
+    if not words:
+        return True
+    haystack = " ".join(
+        str(result.get(f) or "") for f in ("title", "snippet", "url")
+    ).lower()
+    hits = sum(1 for w in words if w in haystack)
+    return hits >= min(2, len(words))
+
+
+def _has_host(url: object) -> bool:
+    if not isinstance(url, str):
+        return False
+    try:
+        parsed = urlparse(url)
+    except ValueError:
+        return False
+    return parsed.scheme in ("http", "https") and bool(parsed.hostname)
+
+
 async def _search_searxng(query: str, k: int) -> list[dict]:
+    """SearXNG results, cleaned: valid URLs only, deduped, on-topic only."""
     settings = get_settings()
     async with httpx.AsyncClient(timeout=_SEARCH_TIMEOUT) as client:
         res = await client.get(
@@ -93,15 +140,67 @@ async def _search_searxng(query: str, k: int) -> list[dict]:
             params={"q": query, "format": "json"},
         )
         res.raise_for_status()
-        results = res.json().get("results", [])[:k]
-    return [
-        {
+        raw = res.json().get("results", [])
+    words = _significant_words(query)
+    out: list[dict] = []
+    seen: set[str] = set()
+    for r in raw:
+        url = r.get("url")
+        if not _has_host(url) or url in seen:
+            continue
+        item = {
             "title": r.get("title"),
-            "url": r.get("url"),
+            "url": url,
             "snippet": (r.get("content") or "")[:300],
         }
-        for r in results
-    ]
+        if not _is_relevant(item, words):
+            continue
+        seen.add(url)
+        out.append(item)
+        if len(out) >= k:
+            break
+    return out
+
+
+def _strip_html(text: str) -> str:
+    text = re.sub(r"<[^>]+>", "", text or "")
+    return re.sub(r"\s+", " ", html.unescape(text)).strip()
+
+
+async def _search_wikipedia(query: str, k: int) -> list[dict]:
+    """English Wikipedia search; any error yields an empty list."""
+    try:
+        async with httpx.AsyncClient(timeout=_SEARCH_TIMEOUT) as client:
+            res = await client.get(
+                "https://en.wikipedia.org/w/api.php",
+                params={
+                    "action": "query",
+                    "list": "search",
+                    "srsearch": query,
+                    "format": "json",
+                    "srlimit": k,
+                    "srprop": "snippet",
+                },
+                headers={"User-Agent": _WIKI_USER_AGENT},
+            )
+            res.raise_for_status()
+            hits = res.json().get("query", {}).get("search", [])[:k]
+        out = []
+        for h in hits:
+            title = h.get("title")
+            if not title:
+                continue
+            slug = quote(title.replace(" ", "_"), safe="_()")
+            out.append(
+                {
+                    "title": title,
+                    "url": f"https://en.wikipedia.org/wiki/{slug}",
+                    "snippet": _strip_html(h.get("snippet", ""))[:300],
+                }
+            )
+        return out
+    except Exception:
+        return []
 
 
 # provider name -> (search fn, Settings attr holding its API key)
@@ -111,15 +210,8 @@ _PROVIDERS = {
 }
 
 
-async def web_search(query: str, max_results: int = 5) -> str:
-    """Search the web via the configured provider, degrading gracefully.
-
-    Routing: settings.web_search_provider picks tavily/exa/searxng. If the
-    chosen provider has no API key configured, raises, or returns zero
-    results, we fall back to SearXNG. If SearXNG also comes up empty, we
-    say so in plain text rather than returning an empty JSON array — that
-    keeps the "no results" case unambiguous for the model.
-    """
+async def _search_web_provider(query: str, k: int) -> list[dict]:
+    """Configured provider first, SearXNG as fallback. Never raises."""
     settings = get_settings()
     provider = (settings.web_search_provider or "searxng").strip().lower()
 
@@ -128,19 +220,52 @@ async def web_search(query: str, max_results: int = 5) -> str:
         search_fn, key_attr = _PROVIDERS[provider]
         if getattr(settings, key_attr, ""):
             try:
-                results = await search_fn(query, max_results)
+                results = await search_fn(query, k)
             except Exception:
                 results = []  # one provider failing never crashes the tool
 
     if not results:
         try:
-            results = await _search_searxng(query, max_results)
+            results = await _search_searxng(query, k)
         except Exception:
             results = []
+    return results
 
-    if not results:
+
+async def web_search(query: str, max_results: int = 5) -> str:
+    """Search the web, then add Wikipedia results after the web ones.
+
+    Web results come from the configured provider (tavily/exa) with SearXNG
+    as fallback; SearXNG output is cleaned and filtered for relevance.
+    Wikipedia is always queried too, and only fills slots the relevant web
+    results leave free. If nothing comes back we say so in plain text rather
+    than returning an empty JSON array.
+    """
+    try:
+        k = max(1, min(8, int(max_results)))
+    except (TypeError, ValueError):
+        k = 5
+
+    web, wiki = await asyncio.gather(
+        _search_web_provider(query, k),
+        _search_wikipedia(query, k),
+        return_exceptions=True,
+    )
+    merged: list[dict] = []
+    seen: set[str] = set()
+    for source in (web, wiki):
+        if isinstance(source, BaseException):
+            continue
+        for r in source:
+            url = r.get("url")
+            if not url or url in seen or len(merged) >= k:
+                continue
+            seen.add(url)
+            merged.append(r)
+
+    if not merged:
         return "No results found."
-    return json.dumps(results, ensure_ascii=False)
+    return json.dumps(merged, ensure_ascii=False)
 
 
 async def search_documents(
