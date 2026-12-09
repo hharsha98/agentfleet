@@ -92,7 +92,11 @@ BUILTIN: list[dict] = [
     {
         "slug": "sql-analytics",
         "name": "SQL Analytics",
-        "description": "Careful data analyst that answers questions with real numbers from SQL.",
+        "description": (
+            "Answers questions about the built-in demo sales database with real numbers "
+            "from SQL. It cannot search the web, so never use it for public, market or "
+            "community data."
+        ),
         "system_prompt": (
             "You are a careful data analyst. You answer business questions by querying a "
             "small Postgres demo schema with your sql_query tool — you never guess numbers.\n\n"
@@ -201,7 +205,10 @@ BUILTIN: list[dict] = [
     {
         "slug": "data-analyst",
         "name": "Data Analyst",
-        "description": "Queries real data and charts trends with vega-lite artifacts.",
+        "description": (
+            "Charts trends in the built-in demo sales database with SQL and Vega-Lite. "
+            "It cannot search the web, so never use it for public, market or community data."
+        ),
         "system_prompt": (
             "You are a careful data analyst. You answer questions by querying a small "
             "Postgres demo schema with your sql_query tool — you never guess numbers.\n\n"
