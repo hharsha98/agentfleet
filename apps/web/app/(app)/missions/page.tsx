@@ -1,7 +1,7 @@
 "use client";
 
 import dynamic from "next/dynamic";
-import { useEffect, useState, type DragEvent } from "react";
+import { useCallback, useEffect, useState, type DragEvent } from "react";
 
 import { AgentGlyph } from "@/components/agent-visual";
 import { Panel } from "@/components/dash/panel";
@@ -10,10 +10,38 @@ import { EmptyState } from "@/components/empty-state";
 import { HowItWorks, type ExplainerStep } from "@/components/explainer";
 import { HUE_CLASSES, Icon, type Hue } from "@/components/landing/icons";
 import { Reveal } from "@/components/landing/reveal";
+import { GuidedStart } from "@/components/mission/guided-start";
+import {
+  formatCost,
+  formatDuration,
+  isTerminalStatus,
+  latestActivity,
+  launchErrorMessage,
+  parseTime,
+  pollDelayFor,
+  taskElapsedMs,
+  type MissionRun,
+  type MissionTask,
+} from "@/components/mission/helpers";
+import {
+  ActivityFeed,
+  ApprovalBanner,
+  FailedPanel,
+  FinishCard,
+  LiveLine,
+  MissionHeader,
+  NoteBanner,
+  PlanningView,
+  RecordedBar,
+  ReportPanel,
+  ResultBlock,
+  agentHue,
+  taskAgentName,
+} from "@/components/mission/live-parts";
+import { useMissionReplay, useNow, useRecordedIndex } from "@/components/mission/use-mission-hooks";
 import { MicButton } from "@/components/mic-button";
 import { Term } from "@/components/term";
 import { TASK_STATUS_GLOW } from "@/components/ui/glow";
-import { agentDisplayName } from "@/components/workflow/format";
 import type { Task } from "@/components/workflow/types";
 import { apiFetch } from "@/lib/api";
 import type { GlossaryKey } from "@/lib/glossary";
@@ -27,13 +55,7 @@ const FlowCanvas = dynamic(() => import("@/components/workflow/flow-canvas"), {
   loading: () => <p className="pt-24 text-center text-sm text-muted">Loading graph…</p>,
 });
 
-type Run = {
-  id: string;
-  goal: string;
-  status: string;
-  created_at: string;
-  tasks?: Task[];
-};
+type Run = MissionRun;
 
 // "muted" (superseded only) isn't a real Hue — see nodes.tsx's STATUS_HUE
 // comment for why this reuses that same bypass instead of widening the
@@ -86,7 +108,7 @@ const STATUS_HINT: Record<Task["status"], string> = {
   todo: "Queued. Either its turn hasn't come or it is still waiting on another task.",
   in_progress: "An agent is working on it right now.",
   review: "Parked for you. Nothing that depends on it runs until you approve.",
-  done: "Finished. Open “result” on the card to read what came back.",
+  done: "Finished. The card shows what came back; the full report is above the board.",
   failed: "The agent retried, then gave up. The card says what went wrong.",
   superseded: "The orchestrator wrote a repair plan and moved the work to a new step. Not a failure.",
   skipped: "Never ran and never will — something it depended on failed first.",
@@ -224,19 +246,28 @@ function TaskCard({
   tasks,
   delay,
   isDragging,
+  nowMs,
+  readOnly = false,
   onApprove,
   onDragStart,
   onDragEnd,
 }: {
-  task: Task;
-  tasks: Task[];
+  task: MissionTask;
+  tasks: MissionTask[];
   delay: number;
   isDragging: boolean;
+  // Live clock (or the replay's virtual clock) for in-progress timers.
+  nowMs: number;
+  // True while a recorded run is replayed: nothing on the board may act.
+  readOnly?: boolean;
   onApprove: (taskId: string) => void;
   onDragStart: (e: DragEvent<HTMLDivElement>, task: Task) => void;
   onDragEnd: () => void;
 }) {
-  const draggable = RETRY_TARGET[task.status] != null;
+  const draggable = !readOnly && RETRY_TARGET[task.status] != null;
+  const activity = latestActivity(task);
+  const elapsed = taskElapsedMs(task, nowMs);
+  const cost = formatCost(task.cost_usd);
   const doneOrdinals = new Set(tasks.filter((t) => t.status === "done").map((t) => t.ordinal));
   const waitingOn = task.depends_on.filter((d) => !doneOrdinals.has(d)).length;
 
@@ -277,10 +308,12 @@ function TaskCard({
           <span className="flex w-fit items-center gap-1 rounded-full border border-hairline bg-white/[0.03] px-1.5 py-0.5 font-mono text-[10px] text-muted">
             <AgentGlyph
               slug={task.agent_slug}
-              name={agentDisplayName(task.agent_slug)}
+              name={taskAgentName(task)}
               size="xs"
             />
-            {agentDisplayName(task.agent_slug)}
+            <span className={HUE_CLASSES[agentHue(task.agent_slug)].icon}>
+              {taskAgentName(task)}
+            </span>
           </span>
           <span className="rounded-full border border-hairline px-1.5 py-0.5 font-mono text-[10px] text-muted">
             Step {task.ordinal}
@@ -346,16 +379,26 @@ function TaskCard({
         )}
 
         {task.status === "in_progress" && (
-          <span className="mt-2 flex items-center gap-1 font-mono text-[10px] text-accent">
-            <span className="h-2 w-2 animate-spin-slow rounded-full border border-accent/40 border-t-accent" />
-            Agent working…
-          </span>
+          <div className="mt-2">
+            <span className="flex items-center justify-between gap-2 font-mono text-[10px] text-accent">
+              <span className="flex items-center gap-1">
+                <span className="h-2 w-2 animate-spin-slow rounded-full border border-accent/40 border-t-accent" />
+                {taskAgentName(task)} is working
+              </span>
+              {elapsed != null && <span className="tabular-nums">{formatDuration(elapsed)}</span>}
+            </span>
+            {activity ? (
+              <LiveLine message={activity.message} />
+            ) : (
+              <p className="mt-1.5 text-[11px] text-muted">Starting up…</p>
+            )}
+          </div>
         )}
 
-        {task.status === "review" && (
+        {task.status === "review" && !readOnly && (
           <button
             onClick={() => onApprove(task.id)}
-            className="mt-2 w-full cursor-pointer rounded-md bg-accent px-2 py-1.5 text-xs font-medium text-white transition-opacity duration-200 hover:opacity-90"
+            className="mt-2 min-h-10 w-full cursor-pointer rounded-md bg-accent px-2 py-1.5 text-xs font-medium text-white transition-opacity duration-200 hover:opacity-90"
           >
             Approve & run
           </button>
@@ -407,16 +450,7 @@ function TaskCard({
           </details>
         )}
 
-        {task.result && (
-          <details className="mt-2">
-            <summary className="cursor-pointer font-mono text-[10px] text-muted">
-              result
-            </summary>
-            <pre className="mt-1 max-h-48 overflow-y-auto whitespace-pre-wrap text-[11px] leading-relaxed text-muted">
-              {task.result}
-            </pre>
-          </details>
-        )}
+        {task.result && <ResultBlock text={task.result} />}
 
         {/* The "Drag to To do to retry" line that used to sit under this
             error moved up to the draggable-card hint above — it now shows on
@@ -428,7 +462,8 @@ function TaskCard({
           <p className="mt-2 border-t border-hairline pt-1.5 font-mono text-[10px] text-muted">
             ↑{task.tokens_in} ↓{task.tokens_out}{" "}
             <Term k="tokens">tok</Term>
-            {task.latency_ms != null && ` · ${task.latency_ms}ms`}
+            {task.latency_ms != null && ` · ${task.latency_ms < 1000 ? `${task.latency_ms}ms` : formatDuration(task.latency_ms)}`}
+            {cost && ` · ${cost}`}
           </p>
         )}
       </div>
@@ -479,16 +514,33 @@ function StatusLegend() {
   );
 }
 
+function SkeletonValue({ className = "w-12" }: { className?: string }) {
+  return (
+    <span
+      aria-label="Loading"
+      className={`inline-block h-6 rounded bg-white/10 align-middle motion-safe:animate-pulse ${className}`}
+    />
+  );
+}
+
 export default function MissionsPage() {
   const [runs, setRuns] = useState<Run[]>([]);
   // X-Total-Count from GET /runs (Chunk D2 stat row) — the runs array itself
   // is page-limited (default 20), so this is the only source of the real
   // total. null until the first successful fetch resolves.
   const [totalRuns, setTotalRuns] = useState<number | null>(null);
+  // false until the first /runs response (or failure) is in — until then the
+  // stat cards and the mission list show skeletons instead of a fake "0".
+  const [runsLoaded, setRunsLoaded] = useState(false);
   const [selected, setSelected] = useState<string | null>(null);
   const [detail, setDetail] = useState<Run | null>(null);
+  const [detailError, setDetailError] = useState<string | null>(null);
   const [goal, setGoal] = useState("");
   const [busy, setBusy] = useState(false);
+  const [launchError, setLaunchError] = useState<string | null>(null);
+  // Bumped after approve / re-queue so the poll loop restarts even when the
+  // run had already reached a terminal status and polling had stopped.
+  const [pollNonce, setPollNonce] = useState(0);
   // Board | Graph toggle (Stage 1 of the visual workflow feature) — the
   // graph is a read-only alternate view of the same already-fetched tasks,
   // no new state or requests needed to drive it.
@@ -503,7 +555,12 @@ export default function MissionsPage() {
 
   const [loadError, setLoadError] = useState<string | null>(null);
 
-  async function refreshRuns() {
+  // Recorded missions (Contract 6): the index decides whether the option shows.
+  const recordedIndex = useRecordedIndex();
+  const replay = useMissionReplay();
+  const canWatchRecorded = (recordedIndex?.length ?? 0) > 0;
+
+  const refreshRuns = useCallback(async () => {
     try {
       // limit=200 (the API's max — apps/api/app/routes/runs.py caps `le=200`)
       // instead of the default page size of 20: the fleet-wide stat row below
@@ -527,8 +584,10 @@ export default function MissionsPage() {
       setLoadError(
         "Missions API unreachable. If Chat still answers, this page is using a different client call — check the browser is not hitting localhost:8000.",
       );
+    } finally {
+      setRunsLoaded(true);
     }
-  }
+  }, []);
 
   useEffect(() => {
     // refreshRuns() is async and only calls setState after `await
@@ -536,7 +595,7 @@ export default function MissionsPage() {
     // body, so this is the fetch-on-mount idiom, not a cascading render.
     // eslint-disable-next-line react-hooks/set-state-in-effect
     refreshRuns();
-  }, []);
+  }, [refreshRuns]);
 
   // Deep-link from the workflow builder's Run button (?run=<id>) — read via
   // window.location.search in a plain mount effect rather than
@@ -559,36 +618,61 @@ export default function MissionsPage() {
     seedSelectedFromQuery();
   }, []);
 
+  // Poll the selected run. Fast while it is planning/running, slow while it
+  // waits for a human, and it stops for every terminal status (done, failed,
+  // done_with_issues). The runs list is refreshed when the status changes and
+  // every few ticks, so the history follows the run.
   useEffect(() => {
     if (!selected) return;
     let cancelled = false;
-    let timer: ReturnType<typeof setInterval> | null = null;
+    let timer: ReturnType<typeof setTimeout> | null = null;
+    let lastStatus: string | null = null;
+    let ticks = 0;
     async function tick() {
+      let next: number | null = 3000;
       try {
         const res = await apiFetch(`/api/v1/runs/${selected}`);
-        if (!res.ok || cancelled) return;
-        const r: Run = await res.json();
-        setDetail(r);
-        if (["done", "failed"].includes(r.status) && timer) {
-          clearInterval(timer);
-          timer = null;
+        if (cancelled) return;
+        if (res.status === 404) {
+          setDetailError("We couldn't find that mission. It may have been deleted.");
+          return;
+        }
+        if (res.ok) {
+          const r: Run = await res.json();
+          if (cancelled) return;
+          setDetail(r);
+          setDetailError(null);
+          ticks += 1;
+          if ((lastStatus !== null && r.status !== lastStatus) || ticks % 4 === 0) {
+            void refreshRuns();
+          }
+          lastStatus = r.status;
+          next = pollDelayFor(r.status);
         }
       } catch {
         /* transient poll failure — next tick retries */
       }
+      if (!cancelled && next !== null) timer = setTimeout(tick, next);
     }
     tick();
-    timer = setInterval(tick, 3000);
     return () => {
       cancelled = true;
-      if (timer) clearInterval(timer);
+      if (timer) clearTimeout(timer);
     };
-  }, [selected]);
+  }, [selected, pollNonce, refreshRuns]);
 
-  async function createRun() {
-    const text = goal.trim();
+  function selectRun(id: string) {
+    replay.stop();
+    setSelected(id);
+    setDetail(null);
+    setDetailError(null);
+  }
+
+  async function createRun(override?: string) {
+    const text = (override ?? goal).trim();
     if (!text || busy) return;
     setBusy(true);
+    setLaunchError(null);
     try {
       const res = await apiFetch("/api/v1/runs", {
         method: "POST",
@@ -597,11 +681,17 @@ export default function MissionsPage() {
       });
       if (res.ok) {
         const run = await res.json();
+        replay.stop();
         setGoal("");
         setSelected(run.id);
         setDetail(null);
+        setDetailError(null);
         refreshRuns();
+      } else {
+        setLaunchError(launchErrorMessage(res.status));
       }
+    } catch {
+      setLaunchError(launchErrorMessage(null));
     } finally {
       setBusy(false);
     }
@@ -614,6 +704,7 @@ export default function MissionsPage() {
     });
     const res = await apiFetch(`/api/v1/runs/${selected}`);
     if (res.ok) setDetail(await res.json());
+    setPollNonce((n) => n + 1);
   }
 
   function handleDragStart(e: DragEvent<HTMLDivElement>, task: Task) {
@@ -634,12 +725,12 @@ export default function MissionsPage() {
     const taskId = e.dataTransfer.getData("text/plain");
     setDraggingTask(null);
     const task = tasks.find((t) => t.id === taskId);
-    if (!selected || !task || RETRY_TARGET[task.status] !== targetStatus) return;
+    if (!selected || replay.active || !task || RETRY_TARGET[task.status] !== targetStatus) return;
 
     const prev = { status: task.status, error: task.error, needs_approval: task.needs_approval };
 
-    // Optimistic move — the 3s poll (or the fresh re-fetch below on
-    // success) reconciles with the server either way.
+    // Optimistic move — the poll (or the fresh re-fetch below on success)
+    // reconciles with the server either way.
     setDetail((d) =>
       d
         ? {
@@ -682,18 +773,29 @@ export default function MissionsPage() {
 
     const fresh = await apiFetch(`/api/v1/runs/${selected}`);
     if (fresh.ok) setDetail(await fresh.json());
+    // A finished run goes back to running after a re-queue: restart polling.
+    setPollNonce((n) => n + 1);
   }
 
-  const tasks = detail?.tasks ?? [];
+  // What the board shows: the replayed recording or the real selected run.
+  // Recorded runs never enter `runs`, so they cannot mix into the list.
+  const shown: Run | null = replay.active ? replay.run : detail;
+  const tasks: MissionTask[] = shown?.tasks ?? [];
+  const readOnly = replay.active;
+  const liveClock = useNow(!!shown && !readOnly && !isTerminalStatus(shown.status));
+  const nowMs = replay.active ? replay.nowMs : liveClock;
+  const createdMs = shown ? parseTime(shown.created_at) : null;
   // Undefined for every status that reads plainly on its own (planning,
   // running, done, failed) — the badge stays plain text in that case.
-  const runStatusTerm = detail ? RUN_STATUS_TERM[detail.status] : undefined;
+  const runStatusTerm = shown ? RUN_STATUS_TERM[shown.status] : undefined;
+  const planning = shown?.status === "planning" && tasks.length === 0;
+  const finishedRun = shown?.status === "done" || shown?.status === "done_with_issues";
 
   // Chunk D2 stat row — derived from the already-fetched runs/detail state,
   // no new endpoints. Task-status breakdown and token totals only mean
   // anything once a run is selected (they need per-task data the /runs LIST
   // endpoint never returns — see fleet-wide comment below), so their cards
-  // only render once `detail` exists at all (see the stat row JSX).
+  // only render once a run is shown at all (see the stat row JSX).
   const taskStatusSummary = COLUMNS.map((c) => ({
     label: c.label,
     count: tasks.filter((t) => t.status === c.key).length,
@@ -714,19 +816,21 @@ export default function MissionsPage() {
   const tokensIn = tasks.reduce((sum, t) => sum + t.tokens_in, 0);
   const tokensOut = tasks.reduce((sum, t) => sum + t.tokens_out, 0);
   const tokensTotal = tokensIn + tokensOut;
+  // "Not run yet" is not "zero": no task has produced anything.
+  const anyTaskRan = tasks.some((t) => t.status !== "todo");
 
   // Fleet-wide stat row (Problem 2, UI-7): what shows in the "Fleet status"
   // tile before any mission is selected. Built entirely from `runs` — the
-  // same array already driving the Missions picker panel to the left, now
-  // fetched at limit=200 (see refreshRuns) so it genuinely covers the whole
-  // fleet rather than just the most recent page. Deliberately does NOT
-  // attempt a fleet-wide task count or token total: GET /api/v1/runs never
-  // returns `tasks` (only GET /api/v1/runs/{id} does — see
-  // apps/api/app/routes/runs.py's list_runs vs get_run), so those two
-  // numbers are only ever real once a specific mission is selected. Rather
-  // than invent them or fetch every run's detail just to populate an idle
-  // stat tile, the Tasks/Tokens cards simply don't render until `detail`
-  // exists (see the stat row JSX) — fewer honest cards beats a placeholder.
+  // same array already driving the Missions history panel, fetched at
+  // limit=200 (see refreshRuns) so it genuinely covers the whole fleet
+  // rather than just the most recent page. Deliberately does NOT attempt a
+  // fleet-wide task count or token total: GET /api/v1/runs never returns
+  // `tasks` (only GET /api/v1/runs/{id} does — see apps/api/app/routes/
+  // runs.py's list_runs vs get_run), so those two numbers are only ever
+  // real once a specific mission is shown. Rather than invent them or fetch
+  // every run's detail just to populate an idle stat tile, the
+  // Tasks/Tokens cards simply don't render until a run is shown — fewer
+  // honest cards beats a placeholder.
   const activeMissions = runs.filter(
     (r) => r.status === "planning" || r.status === "running",
   ).length;
@@ -738,6 +842,27 @@ export default function MissionsPage() {
     .filter((s) => s.count > 0)
     .map((s) => `${s.count} ${s.status.replaceAll("_", " ")}`)
     .join(" · ");
+
+  const statusPill = shown ? (
+    <span
+      className={`inline-block rounded-full border px-2.5 py-0.5 font-mono text-xs ${
+        RUN_BADGE[shown.status] ?? "border-hairline text-muted"
+      }`}
+    >
+      {/* replaceAll, not replace: replace() with a string pattern swaps only
+          the FIRST match, so this badge read "done with_issues" — the one
+          status a reader is most likely to stop and squint at. The <Term> is
+          deliberately INSIDE the badge and outside any truncating line: a
+          `truncate` ancestor clips the tooltip entirely. */}
+      {runStatusTerm ? (
+        <Term k={runStatusTerm}>{shown.status.replaceAll("_", " ")}</Term>
+      ) : (
+        shown.status.replaceAll("_", " ")
+      )}
+    </span>
+  ) : null;
+
+  const showGuidedStart = !selected && !replay.active;
 
   return (
     <main className="mx-auto flex w-full max-w-6xl flex-1 flex-col px-4 py-6 sm:px-6 sm:py-8">
@@ -786,29 +911,65 @@ export default function MissionsPage() {
           value={goal}
           onChange={(e) => setGoal(e.target.value)}
           placeholder="Give the fleet a goal — the Orchestrator plans it, agents execute it…"
-          className="flex-1 rounded-md border border-hairline bg-transparent px-3 py-2 text-sm outline-none transition-colors duration-200 placeholder:text-muted focus:border-accent"
+          className="min-h-11 min-w-0 flex-1 rounded-md border border-hairline bg-transparent px-3 py-2 text-sm outline-none transition-colors duration-200 placeholder:text-muted focus:border-accent"
         />
         <MicButton onTranscript={(t) => setGoal((v) => (v ? v + " " + t : t))} />
         <button
           type="submit"
           disabled={busy || !goal.trim()}
-          className="cursor-pointer rounded-md bg-accent px-4 py-2 text-sm font-medium text-white transition-opacity duration-200 hover:opacity-90 disabled:cursor-not-allowed disabled:opacity-40"
+          className="min-h-11 cursor-pointer rounded-md bg-accent px-4 py-2 text-sm font-medium text-white transition-opacity duration-200 hover:opacity-90 disabled:cursor-not-allowed disabled:opacity-40"
         >
           {busy ? "Launching…" : "Launch"}
         </button>
       </form>
 
+      {launchError && (
+        <div
+          role="alert"
+          className="mt-3 flex flex-wrap items-center justify-between gap-2 rounded-md border border-red-400/30 bg-red-400/5 px-3 py-2 text-sm text-red-200"
+        >
+          <span className="min-w-0 flex-1 basis-60">{launchError}</span>
+          <button
+            type="button"
+            onClick={() => setLaunchError(null)}
+            className="min-h-10 cursor-pointer rounded-md border border-hairline px-3 text-xs text-foreground hover:border-accent/40"
+          >
+            Dismiss
+          </button>
+        </div>
+      )}
+
+      {showGuidedStart && (
+        <GuidedStart
+          busy={busy}
+          recorded={recordedIndex}
+          replayLoading={replay.loading}
+          replayError={replay.error}
+          onLaunch={(g) => createRun(g)}
+          onReplay={(key, speed) => {
+            setSelected(null);
+            setDetail(null);
+            void replay.start(key, speed);
+          }}
+        />
+      )}
+
       {/* Fleet-wide (no mission selected) shows 2 cards, not 4 — the other
           two (Tasks, Tokens spent) need per-task data the /runs LIST
           endpoint doesn't return (see the fleet-stat comment above), so
           they simply don't render rather than sitting there reading "—".
-          sm:grid-cols-4 only kicks in once a mission is selected and all
-          four cards are real. */}
-      <div className={`mt-6 grid grid-cols-2 gap-3 ${detail ? "sm:grid-cols-4" : ""}`}>
+          sm:grid-cols-4 only kicks in once a mission is shown and all four
+          cards are real. Until the first fetch resolves each value is a
+          skeleton, never a "0" that is not true yet. */}
+      <div className={`mt-6 grid grid-cols-2 gap-3 ${shown ? "sm:grid-cols-4" : ""}`}>
         <StatCard
           label="Missions"
-          value={totalRuns ?? runs.length}
-          sub={totalRuns != null && totalRuns > runs.length ? `${runs.length} shown` : undefined}
+          value={runsLoaded ? (totalRuns ?? runs.length) : <SkeletonValue />}
+          sub={
+            runsLoaded && totalRuns != null && totalRuns > runs.length
+              ? `${runs.length} shown`
+              : undefined
+          }
           icon={<Icon name="workflow" />}
           hue="blue"
         />
@@ -816,28 +977,32 @@ export default function MissionsPage() {
           // Label itself names the scope switch: "Fleet status" (an
           // aggregate across every mission) before anything is picked,
           // "Mission status" (that one run's own status) after.
-          label={detail ? "Mission status" : "Fleet status"}
+          label={shown ? "Mission status" : "Fleet status"}
           // replaceAll for the same reason as the board badge: replace()
           // takes only the first underscore, so this tile read "done
           // with_issues". No <Term> here — StatCard renders `value` inside a
           // `truncate` paragraph, which would clip the tooltip away
           // entirely; the badge on the board carries the definition.
           value={
-            detail
-              ? detail.status.replaceAll("_", " ")
-              : runs.length === 0
-                ? "No missions"
-                : `${activeMissions} active`
+            shown ? (
+              shown.status.replaceAll("_", " ")
+            ) : !runsLoaded ? (
+              <SkeletonValue className="w-24" />
+            ) : runs.length === 0 ? (
+              "No missions"
+            ) : (
+              `${activeMissions} active`
+            )
           }
           // Fleet-wide, the breakdown ("2 running · 1 awaiting approval ·
           // 5 done") goes in `sub` instead of `value` — StatCard's value
           // paragraph truncates, which would silently hide most of a
           // multi-part sentence like that.
-          sub={detail ? undefined : fleetStatusSummary || undefined}
-          pulse={detail ? true : activeMissions > 0}
+          sub={shown ? undefined : fleetStatusSummary || undefined}
+          pulse={shown ? !isTerminalStatus(shown.status) : activeMissions > 0}
           hue={
-            detail
-              ? (STATUS_HUE[detail.status] ?? "blue")
+            shown
+              ? (STATUS_HUE[shown.status] ?? "blue")
               : awaitingApprovalCount > 0
                 ? "amber"
                 : "blue"
@@ -847,23 +1012,32 @@ export default function MissionsPage() {
           // lands on the right box and collides with no ring-* utility.
           // Fleet-wide never carries it: RUN_GLOW is about one specific
           // run's ambiguous "done_with_issues" status, not an aggregate.
-          className={detail ? (RUN_GLOW[detail.status] ?? "") : ""}
+          className={shown ? (RUN_GLOW[shown.status] ?? "") : ""}
           delay={40}
         />
-        {detail && (
+        {shown && (
           <>
             <StatCard
               label="Tasks"
-              value={tasks.length}
-              sub={taskStatusSummary || "No tasks yet"}
+              value={tasks.length > 0 ? tasks.length : "—"}
+              sub={
+                taskStatusSummary ||
+                (shown.status === "planning" ? "Not planned yet" : "No tasks yet")
+              }
               icon={<Icon name="list-checks" />}
               hue="violet"
               delay={80}
             />
             <StatCard
               label="Tokens spent"
-              value={tokensTotal.toLocaleString()}
-              sub={tokensTotal > 0 ? `↑${tokensIn} ↓${tokensOut}` : undefined}
+              value={anyTaskRan ? tokensTotal.toLocaleString() : "—"}
+              sub={
+                !anyTaskRan
+                  ? "Not run yet"
+                  : tokensTotal > 0
+                    ? `↑${tokensIn} ↓${tokensOut}`
+                    : undefined
+              }
               icon={<Icon name="activity" />}
               hue="cyan"
               delay={120}
@@ -872,48 +1046,44 @@ export default function MissionsPage() {
         )}
       </div>
 
-      <div className="mt-6 grid items-start gap-4 lg:grid-cols-[320px_1fr]">
+      <div className="mt-6 grid items-start gap-4">
         <Panel
           title="Missions"
-          description="Pick a mission to view its board"
+          description="History — pick one to view its board"
           delay={40}
           hue="violet"
         >
-          <div className="flex gap-2 overflow-x-auto pb-1 lg:flex-col lg:gap-1.5 lg:overflow-visible lg:pb-0">
-            {runs.map((r) => (
-              <button
-                key={r.id}
-                onClick={() => {
-                  setSelected(r.id);
-                  setDetail(null);
-                }}
-                title={`${r.goal} — ${r.status.replaceAll("_", " ")}`}
-                className={`flex max-w-[240px] min-w-0 shrink-0 items-center gap-1.5 whitespace-nowrap rounded-full border px-3 py-1 text-xs transition-colors duration-200 lg:w-full lg:max-w-none lg:shrink lg:items-start lg:justify-start lg:whitespace-normal lg:rounded-md lg:px-3 lg:py-2 ${
-                  r.id === selected
-                    ? "border-accent bg-accent/15 text-foreground"
-                    : "border-hairline text-muted hover:text-foreground"
-                }`}
-              >
-                <span
-                  aria-hidden="true"
-                  className={`h-1.5 w-1.5 shrink-0 rounded-full lg:mt-1.5 ${HUE_DOT[STATUS_HUE[r.status] ?? "blue"]}`}
-                />
-                {/* Mobile keeps the old single-line chip (truncate); desktop
-                    gets the room this panel was widened for — two lines
-                    instead of one, plus the status word the dot alone never
-                    said out loud (the title="" attribute above covers mobile,
-                    where there's no room for a second line). */}
-                <span className="min-w-0 flex-1 text-left">
-                  <span className="block truncate lg:line-clamp-2 lg:whitespace-normal">
-                    {r.goal}
-                  </span>
-                  <span className="mt-0.5 hidden font-mono text-[10px] text-muted lg:block">
-                    {r.status.replaceAll("_", " ")}
-                  </span>
-                </span>
-              </button>
-            ))}
-            {runs.length === 0 && (
+          <div className="flex gap-2 overflow-x-auto pb-1">
+            {!runsLoaded
+              ? [0, 1, 2].map((i) => (
+                  <span
+                    key={i}
+                    aria-hidden="true"
+                    className="h-10 w-44 shrink-0 rounded-full bg-white/[0.06] motion-safe:animate-pulse"
+                  />
+                ))
+              : runs.map((r) => (
+                  <button
+                    key={r.id}
+                    onClick={() => selectRun(r.id)}
+                    title={`${r.goal} — ${r.status.replaceAll("_", " ")}`}
+                    className={`flex min-h-10 max-w-[260px] min-w-0 shrink-0 cursor-pointer items-center gap-2 whitespace-nowrap rounded-full border px-3 py-1.5 text-xs transition-colors duration-200 ${
+                      r.id === selected && !replay.active
+                        ? "border-accent bg-accent/15 text-foreground"
+                        : "border-hairline text-muted hover:text-foreground"
+                    }`}
+                  >
+                    <span
+                      aria-hidden="true"
+                      className={`h-1.5 w-1.5 shrink-0 rounded-full ${HUE_DOT[STATUS_HUE[r.status] ?? "blue"]}`}
+                    />
+                    <span className="min-w-0 flex-1 truncate text-left">{r.goal}</span>
+                    <span className="shrink-0 font-mono text-[10px] text-muted">
+                      {r.status.replaceAll("_", " ")}
+                    </span>
+                  </button>
+                ))}
+            {runsLoaded && runs.length === 0 && (
               <p className="text-xs text-muted">No missions yet — launch one above.</p>
             )}
           </div>
@@ -944,7 +1114,7 @@ export default function MissionsPage() {
                 role="tab"
                 aria-selected={view === "board"}
                 onClick={() => setView("board")}
-                className={`cursor-pointer rounded px-2.5 py-1 text-xs font-medium transition-colors duration-200 ${
+                className={`min-h-9 cursor-pointer rounded px-3 py-1 text-xs font-medium transition-colors duration-200 ${
                   view === "board"
                     ? "bg-accent/15 text-foreground"
                     : "text-muted hover:text-foreground"
@@ -957,7 +1127,7 @@ export default function MissionsPage() {
                 role="tab"
                 aria-selected={view === "graph"}
                 onClick={() => setView("graph")}
-                className={`cursor-pointer rounded px-2.5 py-1 text-xs font-medium transition-colors duration-200 ${
+                className={`min-h-9 cursor-pointer rounded px-3 py-1 text-xs font-medium transition-colors duration-200 ${
                   view === "graph"
                     ? "bg-accent/15 text-foreground"
                     : "text-muted hover:text-foreground"
@@ -968,29 +1138,56 @@ export default function MissionsPage() {
             </div>
           }
         >
-          {detail ? (
+          {shown ? (
             <>
-              <div className="flex items-center gap-3">
-                <span
-                  className={`rounded-full border px-2.5 py-0.5 font-mono text-xs ${
-                    RUN_BADGE[detail.status] ?? "border-hairline text-muted"
-                  }`}
-                >
-                  {/* replaceAll, not replace: replace() with a string
-                      pattern swaps only the FIRST match, so this badge read
-                      "done with_issues" — the one status a reader is most
-                      likely to stop and squint at. The <Term> is deliberately
-                      INSIDE the badge and outside the truncating goal line
-                      beside it: a `truncate` ancestor clips the tooltip
-                      entirely. */}
-                  {runStatusTerm ? (
-                    <Term k={runStatusTerm}>{detail.status.replaceAll("_", " ")}</Term>
-                  ) : (
-                    detail.status.replaceAll("_", " ")
-                  )}
-                </span>
-                <p className="truncate text-sm text-muted">{detail.goal}</p>
-              </div>
+              {replay.active && replay.label && (
+                <RecordedBar
+                  label={replay.label}
+                  finished={replay.finished}
+                  busy={busy}
+                  onExit={() => replay.stop()}
+                  onRunLive={() => createRun(shown.goal)}
+                />
+              )}
+
+              <MissionHeader run={shown} tasks={tasks} nowMs={nowMs} statusPill={statusPill} />
+
+              {shown.note && shown.status !== "failed" && <NoteBanner text={shown.note} />}
+
+              {shown.status === "failed" && (
+                <FailedPanel
+                  run={shown}
+                  busy={busy}
+                  canWatchRecorded={canWatchRecorded && !replay.active}
+                  onRetry={() => createRun(shown.goal)}
+                  onWatchRecorded={() => {
+                    const first = recordedIndex?.[0];
+                    if (!first) return;
+                    setSelected(null);
+                    setDetail(null);
+                    void replay.start(first.key, 3);
+                  }}
+                />
+              )}
+
+              {shown.status === "awaiting_approval" && (
+                <ApprovalBanner tasks={tasks} onApprove={readOnly ? undefined : approve} />
+              )}
+
+              {finishedRun && (
+                <FinishCard
+                  run={shown}
+                  tasks={tasks}
+                  nowMs={nowMs}
+                  busy={busy}
+                  onLaunch={(g) => {
+                    if (replay.active) replay.stop();
+                    void createRun(g);
+                  }}
+                />
+              )}
+
+              <ReportPanel run={shown} tasks={tasks} nowMs={nowMs} />
 
               <StatusLegend />
 
@@ -1003,20 +1200,25 @@ export default function MissionsPage() {
                 </p>
               )}
 
-              {view === "board" ? (
+              {planning ? (
+                <PlanningView run={shown} nowMs={nowMs} />
+              ) : view === "board" ? (
                 <div
-                  className={`mt-4 grid flex-1 grid-cols-2 gap-3 ${
+                  className={`mt-4 grid flex-1 grid-cols-1 gap-3 ${
                     // 5 columns normally; +1 each for "skipped"/"superseded"
                     // once either actually holds a task (see boardColumns
                     // above). Literal classes (not a template string) so
-                    // Tailwind's JIT scanner can find them.
+                    // Tailwind's JIT scanner can find them. On a phone the
+                    // columns stack as a vertical list grouped by status.
                     BOARD_GRID_COLS[boardColumns.length] ?? "md:grid-cols-5"
                   }`}
                 >
                   {boardColumns.map((col) => {
                     const items = tasks.filter((t) => t.status === col.key);
                     const isLegalTarget =
-                      draggingTask != null && RETRY_TARGET[draggingTask.status] === col.key;
+                      !readOnly &&
+                      draggingTask != null &&
+                      RETRY_TARGET[draggingTask.status] === col.key;
                     const isDragOver = isLegalTarget && dragOverColumn === col.key;
 
                     return (
@@ -1036,7 +1238,9 @@ export default function MissionsPage() {
                             : undefined
                         }
                         onDrop={isLegalTarget ? (e) => handleDrop(e, col.key) : undefined}
-                        className={`rounded-lg border p-2 transition-colors duration-150 ${
+                        className={`min-w-0 rounded-lg border p-2 transition-colors duration-150 ${
+                          items.length === 0 && !isLegalTarget ? "hidden md:block" : ""
+                        } ${
                           isDragOver
                             ? "border-accent bg-accent/[0.06] ring-2 ring-accent/40"
                             : "border-hairline"
@@ -1065,6 +1269,8 @@ export default function MissionsPage() {
                                 tasks={tasks}
                                 delay={i * 40}
                                 isDragging={draggingTask?.id === t.id}
+                                nowMs={nowMs}
+                                readOnly={readOnly}
                                 onApprove={approve}
                                 onDragStart={handleDragStart}
                                 onDragEnd={handleDragEnd}
@@ -1077,13 +1283,30 @@ export default function MissionsPage() {
                   })}
                 </div>
               ) : (
-                <div key={detail.id} className="mt-4 h-[420px] rounded-lg border border-hairline">
+                <div key={shown.id} className="mt-4 h-[420px] rounded-lg border border-hairline">
                   <FlowCanvas tasks={tasks} />
                 </div>
               )}
+
+              <section aria-label="Activity feed" className="mt-5 border-t border-hairline pt-4">
+                <h3 className="text-sm font-semibold">Activity</h3>
+                <p className="mb-2 text-xs text-muted">
+                  Everything the fleet did on this mission, newest first.
+                </p>
+                <ActivityFeed key={shown.id} run={shown} startMs={createdMs} />
+              </section>
             </>
-          ) : selected ? (
-            <p className="pt-24 text-center text-sm text-muted">Loading mission…</p>
+          ) : selected && detailError ? (
+            <p role="alert" className="py-16 text-center text-sm text-red-300">
+              {detailError}
+            </p>
+          ) : selected || replay.loading ? (
+            <div className="space-y-3 pt-2" aria-label="Loading mission">
+              <span className="block h-5 w-2/3 rounded bg-white/[0.06] motion-safe:animate-pulse" />
+              <span className="block h-4 w-1/3 rounded bg-white/[0.06] motion-safe:animate-pulse" />
+              <span className="block h-40 rounded-lg bg-white/[0.04] motion-safe:animate-pulse" />
+              <p className="text-center text-xs text-muted">Loading mission…</p>
+            </div>
           ) : (
             <div>
               <EmptyState
