@@ -67,7 +67,9 @@ from app.llm_resilience import (
     answering_first,
     model_label,
     note_model_failure,
+    out_of_daily_quota,
     retry_reason,
+    salvage_max_tokens,
     salvage_user_message,
     switch_notice,
 )
@@ -287,7 +289,7 @@ def _build_graph(
                 reason = retry_reason(exc)
                 if reason is None:
                     raise
-                note_model_failure(name, reason)
+                note_model_failure(name, reason, exc)
                 logger.warning("graph model %s failed (%s); trying next", name, reason)
                 if pos + 1 < total:
                     notice = switch_notice(name, reason, order[pos + 1][1], pos + 2, total)
@@ -380,6 +382,10 @@ async def _salvage_final_answer(
     candidates = answering_first(candidates)
     total = len(candidates)
     for idx, name in enumerate(candidates):
+        # A provider that said its daily allowance is used up would only
+        # refuse again, after about 25 s, so it is skipped here.
+        if idx > 0 and out_of_daily_quota(name):
+            continue
         salvage_model = ChatOpenAI(
             model=name,
             base_url=base_url,
@@ -387,7 +393,7 @@ async def _salvage_final_answer(
             temperature=temperature,
             streaming=not destream_models_match(name),
             stream_usage=True,
-            max_tokens=get_settings().llm_max_output_tokens,
+            max_tokens=salvage_max_tokens(name),
             timeout=get_settings().llm_read_timeout_seconds,
             max_retries=get_settings().llm_max_retries,
             stream_chunk_timeout=get_settings().llm_first_token_timeout_seconds,
@@ -397,11 +403,14 @@ async def _salvage_final_answer(
         buffer: list[str] = []
         usage_events: list[dict] = []
         emitted = False
+        finish_reason = None
         try:
             async for chunk in salvage_model.astream(salvage_messages):
                 content = chunk.content
                 if isinstance(content, str) and content:
                     buffer.append(content)
+                metadata = getattr(chunk, "response_metadata", None) or {}
+                finish_reason = metadata.get("finish_reason") or finish_reason
                 usage = getattr(chunk, "usage_metadata", None)
                 if usage:
                     usage_events.append(
@@ -412,8 +421,12 @@ async def _salvage_final_answer(
                         }
                     )
             raw = "".join(buffer)
-            if not raw.strip() and total > 1:
-                raise EmptyAnswerError(name)
+            if not raw.strip():
+                logger.warning(
+                    "salvage model %s returned no text (finish_reason=%s)", name, finish_reason
+                )
+                if total > 1:
+                    raise EmptyAnswerError(name)
             emitted = True
             yield {
                 "kind": "token",
@@ -425,13 +438,21 @@ async def _salvage_final_answer(
             raise
         except Exception as exc:
             reason = retry_reason(exc)
-            note_model_failure(name, reason)
+            note_model_failure(name, reason, exc)
             if emitted or reason is None or total == 1:
                 raise
-            if idx + 1 >= total:
+            rest = candidates[idx + 1 :]
+            answering = [n for n in rest if not out_of_daily_quota(n)]
+            if not answering:
+                if rest:
+                    # Every model left has used up its daily allowance:
+                    # answer in plain words now instead of collecting refusals.
+                    yield {"kind": "token", "content": SALVAGE_FALLBACK}
+                    return
                 raise AllModelsBusyError(total) from exc
             if on_notice:
-                on_notice(switch_notice(name, reason, candidates[idx + 1], idx + 2, total))
+                nxt = answering[0]
+                on_notice(switch_notice(name, reason, nxt, candidates.index(nxt) + 1, total))
             await asyncio.sleep(get_settings().llm_chain_backoff_seconds)
             continue
         if on_model:

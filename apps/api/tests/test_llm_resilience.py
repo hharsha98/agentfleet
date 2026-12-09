@@ -192,6 +192,56 @@ def test_answering_first_reorders_a_list_built_earlier() -> None:
     assert answering_first(CHAIN) == [MISTRAL, NEMOTRON, LLAMA8, LLAMA70, SCOUT]
 
 
+DAILY_REFUSAL = "AiError: AiError: you have used up your daily free allocation of 10,000 neurons"
+
+
+def test_a_used_up_daily_allowance_benches_the_whole_provider(chain) -> None:
+    from app.llm_resilience import out_of_daily_quota
+
+    note_model_failure(LLAMA70, "rate-limited (429)", status_error(429, DAILY_REFUSAL))
+    # the allowance belongs to the account: every Cloudflare model is out
+    assert out_of_daily_quota(MISTRAL) and out_of_daily_quota(SCOUT) and out_of_daily_quota(LLAMA8)
+    assert not out_of_daily_quota(NEMOTRON)
+    assert candidate_models("auto/best-chat") == [NEMOTRON, LLAMA70, MISTRAL, SCOUT, LLAMA8]
+
+
+def test_a_plain_429_benches_only_that_model(chain) -> None:
+    from app.llm_resilience import out_of_daily_quota
+
+    note_model_failure(LLAMA70, "rate-limited (429)", status_error(429))
+    assert not out_of_daily_quota(MISTRAL)
+    assert candidate_models("auto/best-chat")[0] == MISTRAL
+
+
+def test_the_daily_bench_lasts_until_utc_midnight_then_ends(chain) -> None:
+    from datetime import UTC, datetime
+
+    import app.llm_resilience as lr
+
+    assert lr.seconds_until_utc_midnight(datetime(2026, 12, 9, 22, 30, tzinfo=UTC)) == 5400
+    assert lr.seconds_until_utc_midnight(datetime(2026, 12, 9, 23, 59, 30, tzinfo=UTC)) == 60
+    note_model_failure(LLAMA70, "rate-limited (429)", status_error(429, DAILY_REFUSAL))
+    lr._provider_out_until["cloudflare-ai"] = time.monotonic() - 1  # midnight has passed
+    lr._rate_limited_until.clear()
+    assert not lr.out_of_daily_quota(MISTRAL)
+    assert candidate_models("auto/best-chat") == CHAIN
+
+
+def test_daily_quota_wording_is_found_even_in_a_wrapped_error() -> None:
+    from app.llm_resilience import is_daily_quota_error
+
+    try:
+        try:
+            raise status_error(429, DAILY_REFUSAL)
+        except openai.APIStatusError as inner:
+            raise RuntimeError("wrapper") from inner
+    except RuntimeError as outer:
+        assert is_daily_quota_error(outer)
+    assert is_daily_quota_error(status_error(429, "Rate limit exceeded: free-models-per-day"))
+    assert not is_daily_quota_error(status_error(429))
+    assert not is_daily_quota_error(None)
+
+
 async def test_after_a_429_the_next_call_starts_on_a_model_that_answers(chain) -> None:
     inner = FakeClient({LLAMA70: [status_error(429)], MISTRAL: [reply("one"), reply("two")]})
     client = ResilientAsyncOpenAI(inner)

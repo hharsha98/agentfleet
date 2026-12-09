@@ -603,3 +603,54 @@ async def test_salvage_echo_guard_trims_and_falls_back(monkeypatch) -> None:
     assert tokens == [
         "I couldn't finish the research this time. Please try again or simplify the request."
     ]
+
+
+class _SilentSalvageChat:
+    calls: list = []
+
+    def __init__(self, model: str, **kwargs) -> None:
+        type(self).calls.append((model, kwargs.get("max_tokens")))
+
+    async def astream(self, messages):
+        for _ in ():
+            yield AIMessageChunk(content="")
+
+
+async def test_salvage_skips_models_whose_daily_allowance_is_used_up(monkeypatch) -> None:
+    from app.llm_resilience import (
+        SALVAGE_FALLBACK,
+        SALVAGE_REASONING_TOKENS,
+        note_model_failure,
+    )
+
+    llama = "cloudflare-ai/@cf/meta/llama-3.3-70b-instruct-fp8-fast"
+    mistral = "cloudflare-ai/@cf/mistralai/mistral-small-3.1-24b-instruct"
+    nemotron = "openrouter/nvidia/nemotron-3.5-lightning:free"
+    request = httpx.Request("POST", "http://omniroute.test/v1/chat/completions")
+    refusal = openai.APIStatusError(
+        "AiError: you have used up your daily free allocation of 10,000 neurons",
+        response=httpx.Response(429, request=request),
+        body=None,
+    )
+    note_model_failure(llama, "rate-limited (429)", refusal)
+    _SilentSalvageChat.calls = []
+    monkeypatch.setattr(graph_runtime, "ChatOpenAI", _SilentSalvageChat)
+    notices: list[dict] = []
+    events = [
+        e
+        async for e in graph_runtime._salvage_final_answer(
+            candidates=[llama, mistral, nemotron],
+            base_url="http://x",
+            api_key="k",
+            temperature=0.1,
+            system_prompt="s",
+            user_text="q",
+            findings_texts=["note"],
+            on_notice=notices.append,
+        )
+    ]
+    # Only the model whose provider still has quota is asked, with room to think,
+    # and when it stays silent the used-up models are not asked again.
+    assert _SilentSalvageChat.calls == [(nemotron, SALVAGE_REASONING_TOKENS)]
+    assert events == [{"kind": "token", "content": SALVAGE_FALLBACK}]
+    assert notices == []

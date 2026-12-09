@@ -12,7 +12,9 @@ With Settings.llm_model_chain empty (default) NOTHING here changes behaviour:
 
 Pieces:
 - candidate_models / retry_reason / is_retryable: the rules.
-- note_model_failure: a model that answered 429 is tried last for a while.
+- note_model_failure: a model that answered 429 is tried last for a while;
+  a provider whose daily free allowance is used up is tried last until
+  00:00 UTC (out_of_daily_quota).
 - notice_sink / emit_notice: a context-local channel the chat loops read to
   yield `notice` SSE frames. resolved_model(): which model answered.
 - ResilientAsyncOpenAI: wraps any AsyncOpenAI-shaped client.
@@ -26,6 +28,7 @@ import re
 import time
 from collections.abc import AsyncIterator, Callable, Iterator
 from contextvars import ContextVar
+from datetime import UTC, datetime, timedelta
 from typing import Any
 
 import httpx
@@ -94,19 +97,68 @@ def chain_enabled() -> bool:
 # it usually means "out of quota until the daily reset". So a model that
 # answered 429 is tried LAST for a while: only the first call waits for the
 # refusal, and the calls after it start on a model that still answers.
+# When the refusal says the daily free allowance is used up (Cloudflare: "you
+# have used up your daily free allocation"; OpenRouter: "free-models-per-day"),
+# that allowance belongs to the account, so every model from that provider is
+# out until the reset at 00:00 UTC.
 RATE_LIMIT_COOLDOWN_SECONDS = 600.0
+DAILY_QUOTA_MARKERS = ("daily free", "free-models-per-day")
 _rate_limited_until: dict[str, float] = {}
+_provider_out_until: dict[str, float] = {}
 
 
-def note_model_failure(model: str, reason: str | None) -> None:
-    """Record a failed attempt; only a rate limit (429) starts a cool-down."""
-    if reason == "rate-limited (429)":
-        _rate_limited_until[model] = time.monotonic() + RATE_LIMIT_COOLDOWN_SECONDS
+def model_provider(model: str) -> str:
+    """The router prefix of a model id: "cloudflare-ai" for "cloudflare-ai/@cf/..."."""
+    return model.split("/", 1)[0]
+
+
+def is_daily_quota_error(exc: BaseException | None) -> bool:
+    """True when an error, or one it was raised from, says the daily free
+    allowance is used up."""
+    for _ in range(4):
+        if exc is None:
+            return False
+        text = str(exc).lower()
+        if any(marker in text for marker in DAILY_QUOTA_MARKERS):
+            return True
+        exc = exc.__cause__ or exc.__context__
+    return False
+
+
+def seconds_until_utc_midnight(now: datetime | None = None) -> float:
+    now = now or datetime.now(UTC)
+    midnight = (now + timedelta(days=1)).replace(hour=0, minute=0, second=0, microsecond=0)
+    return max(60.0, (midnight - now).total_seconds())
+
+
+def note_model_failure(model: str, reason: str | None, exc: BaseException | None = None) -> None:
+    """Record a failed attempt. Only a rate limit (429) starts a cool-down; one
+    that says the daily allowance is used up benches the whole provider until
+    00:00 UTC."""
+    if reason != "rate-limited (429)":
+        return
+    now = time.monotonic()
+    _rate_limited_until[model] = now + RATE_LIMIT_COOLDOWN_SECONDS
+    if is_daily_quota_error(exc):
+        _provider_out_until[model_provider(model)] = now + seconds_until_utc_midnight()
 
 
 def clear_model_cooldowns() -> None:
     """Forget every cool-down (tests start from a clean slate)."""
     _rate_limited_until.clear()
+    _provider_out_until.clear()
+
+
+def out_of_daily_quota(model: str) -> bool:
+    """True while this model's provider has said its daily allowance is used up."""
+    provider = model_provider(model)
+    until = _provider_out_until.get(provider)
+    if until is None:
+        return False
+    if until <= time.monotonic():
+        del _provider_out_until[provider]
+        return False
+    return True
 
 
 def _cooling_models(models: list[str]) -> set[str]:
@@ -114,7 +166,7 @@ def _cooling_models(models: list[str]) -> set[str]:
     for model, until in list(_rate_limited_until.items()):
         if until <= now:
             del _rate_limited_until[model]
-    return {m for m in models if m in _rate_limited_until}
+    return {m for m in models if m in _rate_limited_until or out_of_daily_quota(m)}
 
 
 def answering_first(models: list[str]) -> list[str]:
@@ -316,6 +368,20 @@ def bump_max_tokens(model: str, kwargs: dict) -> dict:
         if value is not None and value < REASONING_MIN_TOKENS:
             out[key] = REASONING_MIN_TOKENS
     return out
+
+
+# The final-answer step hands the model every note gathered so far; a
+# reasoning model can spend a 1,500-token budget thinking about them and
+# return no text at all.
+SALVAGE_REASONING_TOKENS = 4000
+
+
+def salvage_max_tokens(model: str) -> int:
+    """max_tokens for the final-answer step: more room for a reasoning model."""
+    base = get_settings().llm_max_output_tokens
+    if REASONING_MODEL_MARKER in (model or "").lower():
+        return max(base, SALVAGE_REASONING_TOKENS)
+    return base
 
 
 def destream_models_match(model: str | None) -> bool:
@@ -617,7 +683,7 @@ class _ResilientCompletions:
                 if reason is None:
                     raise
                 failures.append((model, reason))
-                note_model_failure(model, reason)
+                note_model_failure(model, reason, exc)
                 logger.warning("model %s failed (%s); trying next", model, reason)
                 if index < total:
                     emit_notice(switch_notice(model, reason, candidates[index], index + 1, total))

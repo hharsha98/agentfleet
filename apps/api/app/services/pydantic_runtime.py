@@ -272,7 +272,7 @@ async def stream_chat_pydantic(
                     raise
                 except Exception as exc:
                     reason = retry_reason(exc)
-                    note_model_failure(name, reason)
+                    note_model_failure(name, reason, exc)
                     if started_text or reason is None or total == 1:
                         raise
                     logger.warning("pydantic-ai model %s failed (%s); trying next", name, reason)
