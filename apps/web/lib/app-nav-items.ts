@@ -8,6 +8,7 @@ cannot go green.
 export const PRIMARY_NAV_ITEMS = [
   { href: "/chat", label: "Chat" },
   { href: "/missions", label: "Missions" },
+  { href: "/lab", label: "Lab" },
   { href: "/workflows", label: "Workflows" },
   { href: "/agents", label: "Agents" },
   { href: "/documents", label: "Documents" },

@@ -154,6 +154,7 @@ const COMMANDS: Command[] = [
   { label: "Chat", hint: "/chat", icon: "chat", href: "/chat" },
   { label: "Documents", hint: "/documents", icon: "document", href: "/documents" },
   { label: "Missions", hint: "/missions", icon: "rocket", href: "/missions" },
+  { label: "Lab", hint: "/lab", icon: "flask", href: "/lab" },
   { label: "Workflows", hint: "/workflows", icon: "workflow", href: "/workflows" },
   { label: "Agents", hint: "/agents", icon: "robot", href: "/agents" },
   { label: "Templates", hint: "/templates", icon: "blocks", href: "/templates" },

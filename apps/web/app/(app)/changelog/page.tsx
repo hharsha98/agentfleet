@@ -9,6 +9,18 @@ type Release = {
 
 const RELEASES: Release[] = [
   {
+    version: "Lab-1",
+    date: "2026-12-10",
+    summary: "A self-improving lab, a studio page for every agent, and honest handling of busy AI models.",
+    changes: [
+      "Self-Improving Lab (/lab): a team of three agents answers customer emails, an Evaluator scores them, a Coach rewrites the playbook, and you decide whether it ships. The new playbook is re-tested on emails the coach never saw, and every generation is kept",
+      "Agent Studio: a dedicated page for every agent, with its own step timeline, sources and history",
+      "Live mission activity: each task on the board shows what its agent is doing right now, in plain words, with real elapsed time",
+      "Model failover with honest notices: when a free AI model is busy the app switches to another one and tells you so, instead of going silent",
+      "YouTube tools: agents can search YouTube and read a video's title, channel, length and description (no transcript from this server)",
+    ],
+  },
+  {
     version: "UI-2",
     date: "Unreleased",
     summary: "App-shell polish — one nav, no emoji icons, premium pass on every page.",

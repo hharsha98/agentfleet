@@ -22,6 +22,7 @@ export const config = {
     "/chat/:path*",
     "/documents/:path*",
     "/missions/:path*",
+    "/lab/:path*",
     "/agents/:path*",
     "/templates/:path*",
     "/evals/:path*",

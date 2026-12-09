@@ -6,6 +6,7 @@ import { DeepDives } from "@/components/landing/deep-dives";
 import { FeatureGrid } from "@/components/landing/feature-grid";
 import { HeroOrbital } from "@/components/landing/hero-orbital";
 import { HowItWorks } from "@/components/landing/how-it-works";
+import { LabTeaser } from "@/components/landing/lab-teaser";
 import { OpsLayer } from "@/components/landing/ops-layer";
 import { Reveal } from "@/components/landing/reveal";
 import { Roster } from "@/components/landing/roster";
@@ -202,6 +203,9 @@ export default function Home() {
             agents into an automated run, extending the orchestration idea
             above. Links to /missions. */}
         <Workflows />
+
+        {/* SELF-IMPROVING LAB teaser — links to /lab. */}
+        <LabTeaser />
 
         {/* BUILT-IN AGENTS (renamed from "roster") */}
         <Roster />

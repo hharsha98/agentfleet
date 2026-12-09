@@ -1,0 +1,38 @@
+/* The held-out bar grows in once, the moment a score lands (the Lab's hero
+   moment). Reduced-motion users get the final state straight away. */
+@keyframes grow-up {
+  from {
+    transform: scaleY(0);
+  }
+  to {
+    transform: scaleY(1);
+  }
+}
+
+@keyframes pop-in {
+  0% {
+    opacity: 0;
+    transform: translateY(6px);
+  }
+  100% {
+    opacity: 1;
+    transform: translateY(0);
+  }
+}
+
+.bar {
+  transform-box: fill-box;
+  transform-origin: bottom;
+  animation: grow-up 700ms cubic-bezier(0.22, 1, 0.36, 1) both;
+}
+
+.delta {
+  animation: pop-in 500ms ease-out 600ms both;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .bar,
+  .delta {
+    animation: none;
+  }
+}
