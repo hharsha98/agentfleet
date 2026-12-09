@@ -58,6 +58,20 @@ logger = logging.getLogger(__name__)
 WRAPPABLE_TOOLS = ("web_search", "search_documents")
 
 
+class _LastUsageChatModel(OpenAIChatModel):
+    """OpenAIChatModel that takes the LAST streamed usage instead of summing.
+
+    Some routers repeat a usage object on every chunk; pydantic-ai adds them
+    up unless `openai_continuous_usage_stats` is set (then it replaces). That
+    setting also asks the provider for `continuous_usage_stats`, which a
+    strict router might reject, so stream_options is pinned to the plain
+    `include_usage` the router is known to accept.
+    """
+
+    def _get_stream_options(self, model_settings):
+        return {"include_usage": True}
+
+
 def _sse(data: dict) -> str:
     return f"data: {json.dumps(data, ensure_ascii=False)}\n\n"
 
@@ -97,7 +111,7 @@ def build_pydantic_agent(
     cross-tenant RAG leak. Optional/defaulted so this stays a drop-in
     signature for anything that doesn't need it.
     """
-    model = OpenAIChatModel(
+    model = _LastUsageChatModel(
         agent_row.model,
         provider=OpenAIProvider(base_url=base_url, api_key=api_key or "x"),
     )
@@ -197,7 +211,11 @@ async def stream_chat_pydantic(conversation_id: uuid.UUID, user_text: str) -> As
                     async with pai_agent.run_stream(
                         user_text,
                         message_history=message_history,
-                        model_settings={"temperature": agent.temperature},
+                        model_settings={
+                            "temperature": agent.temperature,
+                            "max_tokens": settings.llm_max_output_tokens,
+                            "openai_continuous_usage_stats": True,
+                        },
                     ) as result:
                         iterator = result.stream_text(delta=True).__aiter__()
                         while True:

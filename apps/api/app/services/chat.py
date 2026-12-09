@@ -203,6 +203,11 @@ async def stream_chat(
                         kwargs["tools"] = tool_specs
 
                     round_text: list[str] = []
+                    # Some routers repeat a usage object on EVERY chunk (only
+                    # the final, empty-choices one is the true total): keep the
+                    # last one per call instead of summing them.
+                    final_usage = None  # from a chunk with empty choices
+                    running_usage = None  # from chunks that still carry choices
                     pending: dict[int, dict] = {}
                     crashed = False
                     try:
@@ -222,8 +227,10 @@ async def stream_chat(
 
                         async for chunk in stream:
                             if getattr(chunk, "usage", None):
-                                tokens_in += chunk.usage.prompt_tokens or 0
-                                tokens_out += chunk.usage.completion_tokens or 0
+                                if chunk.choices:
+                                    running_usage = chunk.usage
+                                else:
+                                    final_usage = chunk.usage
                             delta = chunk.choices[0].delta if chunk.choices else None
                             if delta is None:
                                 continue
@@ -255,6 +262,11 @@ async def stream_chat(
                             exc_info=True,
                         )
                         crashed = True
+
+                    call_usage = final_usage or running_usage
+                    if call_usage is not None:
+                        tokens_in += call_usage.prompt_tokens or 0
+                        tokens_out += call_usage.completion_tokens or 0
 
                     # Keep only complete, well-formed calls (garbled ones upset
                     # strict providers when replayed and cannot be executed anyway).

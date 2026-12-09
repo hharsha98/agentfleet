@@ -129,6 +129,11 @@ class Settings(BaseSettings):
     # before giving up on it and trying the next one. Once a chunk has
     # arrived the stream is committed to that model (no mid-answer switch).
     llm_first_token_timeout_seconds: float = 40.0
+    # Output cap for every chat completion whose caller did not set one.
+    # Without it the router applies its own tiny default (256 tokens on the
+    # free Cloudflare models) and answers are cut mid-sentence. Callers that
+    # pass max_tokens / max_completion_tokens themselves keep their value.
+    llm_max_output_tokens: int = 1500
 
     # Self-Improving Lab (read with getattr by the lab worker's code): the
     # model that plays the support team, the coach that rewrites the

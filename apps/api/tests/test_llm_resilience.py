@@ -497,3 +497,42 @@ async def test_playground_run_all_busy_is_a_plain_503(chain, monkeypatch) -> Non
         await playground.run_playground(payload, user=None)
     assert info.value.status_code == 503
     assert "busy or out of quota" in info.value.detail
+
+
+# --- default output cap (answers were cut at the router's 256-token default) ----
+
+
+async def test_max_tokens_default_is_injected_when_absent(monkeypatch) -> None:
+    settings = get_settings()
+    monkeypatch.setattr(settings, "llm_model_chain", "")
+    monkeypatch.setattr(settings, "llm_max_output_tokens", 1500)
+    inner = FakeClient({"some/model": [reply("a"), reply("b")]})
+    client = ResilientAsyncOpenAI(inner)
+    await client.chat.completions.create(model="some/model", messages=[])
+    await client.chat.completions.create(model="some/model", messages=[], max_tokens=None)
+    assert [c["max_tokens"] for c in inner.calls] == [1500, 1500]
+
+
+async def test_explicit_max_tokens_is_never_overridden(monkeypatch) -> None:
+    monkeypatch.setattr(get_settings(), "llm_model_chain", "")
+    inner = FakeClient({"some/model": [reply("a"), reply("b")]})
+    client = ResilientAsyncOpenAI(inner)
+    await client.chat.completions.create(model="some/model", messages=[], max_tokens=80)
+    await client.chat.completions.create(model="some/model", messages=[], max_completion_tokens=600)
+    assert inner.calls[0]["max_tokens"] == 80
+    assert "max_tokens" not in inner.calls[1] and inner.calls[1]["max_completion_tokens"] == 600
+
+
+async def test_max_tokens_default_applies_with_the_chain_and_nemotron_bump_still_works(
+    chain,
+) -> None:
+    chain.llm_max_output_tokens = 1500
+    inner = FakeClient({LLAMA70: [status_error(503)], MISTRAL: [reply("ok")]})
+    client = ResilientAsyncOpenAI(inner)
+    await client.chat.completions.create(model="auto/best-chat", messages=[])
+    assert [c["max_tokens"] for c in inner.calls] == [1500, 1500]
+    inner2 = FakeClient({NEMOTRON: [reply("ok")]})
+    await ResilientAsyncOpenAI(inner2).chat.completions.create(
+        model=NEMOTRON, messages=[], max_tokens=10
+    )
+    assert inner2.calls[0]["max_tokens"] == 400

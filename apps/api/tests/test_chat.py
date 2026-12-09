@@ -143,8 +143,7 @@ async def test_stream_chat_override_used_for_call_and_metering(monkeypatch) -> N
         monkeypatch.setattr(chat_module, "get_llm_client", lambda: _FakeClient(chunks, captured))
 
         frames = [
-            f
-            async for f in stream_chat(conversation_id, "hi", model_override="claude-sonnet-test")
+            f async for f in stream_chat(conversation_id, "hi", model_override="claude-sonnet-test")
         ]
 
         # The provider call used the OVERRIDE, not the agent's own model.
@@ -290,5 +289,75 @@ async def test_stream_chat_other_errors_are_not_a_bare_class_name(monkeypatch) -
         message = frames[-1]["message"]
         assert frames[-1]["type"] == "error"
         assert "rate limited" in message and "HTTP 429" in message
+    finally:
+        await _cleanup(agent_id)
+
+
+# --- streamed usage must be counted once per call, not summed per chunk ------------
+
+
+def _usage(p: int, c: int):
+    return SimpleNamespace(prompt_tokens=p, completion_tokens=c)
+
+
+def _repeated_usage_call(text: str, final: tuple[int, int], tool_call: bool) -> list:
+    """Chunks like OmniRoute's: a usage object on EVERY chunk (41/0, 95/1,
+    95/3, 95/3, 95/2, 95/0) and the true total on the final empty-choices one."""
+    chunks = []
+    for index, (p, c) in enumerate([(41, 0), (95, 1), (95, 3), (95, 3), (95, 2), (95, 0)]):
+        tool_calls = None
+        content = text if index == 1 else ""
+        if tool_call and index == 1:
+            content = None
+            tool_calls = [
+                SimpleNamespace(
+                    index=0,
+                    id="call_1",
+                    function=SimpleNamespace(name="web_search", arguments='{"query": "x"}'),
+                )
+            ]
+        delta = SimpleNamespace(content=content, tool_calls=tool_calls)
+        chunks.append(SimpleNamespace(choices=[SimpleNamespace(delta=delta)], usage=_usage(p, c)))
+    chunks.append(SimpleNamespace(choices=[], usage=_usage(*final)))
+    return chunks
+
+
+async def test_streamed_usage_is_the_final_chunk_per_call_summed_across_calls(monkeypatch) -> None:
+    await engine.dispose()
+    agent_id = await _make_agent(f"chat-usage-{uuid.uuid4().hex[:8]}", "test-model")
+    try:
+        conversation_id = await _make_conversation(agent_id)
+        calls = [
+            _repeated_usage_call("", (41, 9), tool_call=True),
+            _repeated_usage_call("Final answer.", (60, 20), tool_call=False),
+        ]
+
+        class _Seq:
+            def __init__(self) -> None:
+                self.chat = SimpleNamespace(completions=SimpleNamespace(create=self.create))
+
+            async def create(self, **kwargs):
+                chunks = calls.pop(0)
+
+                async def _gen():
+                    for c in chunks:
+                        yield c
+
+                return _gen()
+
+        async def _fake_tool(name, args, user_id=None):
+            return "result"
+
+        monkeypatch.setattr(chat_module, "get_llm_client", lambda: _Seq())
+        monkeypatch.setattr(chat_module, "run_tool", _fake_tool)
+
+        frames = [json.loads(f[6:]) for f in [x async for x in stream_chat(conversation_id, "hi")]]
+        done = frames[-1]
+        assert done["type"] == "done"
+        # Call A final (41 in / 9 out) + call B final (60 in / 20 out).
+        assert done["usage"]["tokens_in"] == 41 + 60
+        assert done["usage"]["tokens_out"] == 9 + 20
+        message = await _last_assistant_message(conversation_id)
+        assert (message.tokens_in, message.tokens_out) == (101, 29)
     finally:
         await _cleanup(agent_id)

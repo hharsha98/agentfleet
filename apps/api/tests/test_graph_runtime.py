@@ -172,9 +172,7 @@ def _patch_runtime(monkeypatch, behaviours: dict) -> None:
 
 
 async def _frames(conversation_id: uuid.UUID, text: str = "hi") -> list[dict]:
-    return [
-        json.loads(f[6:]) async for f in graph_runtime.stream_chat_graph(conversation_id, text)
-    ]
+    return [json.loads(f[6:]) async for f in graph_runtime.stream_chat_graph(conversation_id, text)]
 
 
 async def test_salvage_after_recursion_limit_persists_the_assistant_message(monkeypatch) -> None:
@@ -307,5 +305,73 @@ async def test_persist_retries_on_a_fresh_session_when_the_first_commit_fails() 
         assert ok is True
         rows = await _assistant_rows(conversation_id)
         assert [r.content for r in rows] == ["kept"]
+    finally:
+        await _cleanup_agent(agent_id)
+
+
+# --- streamed usage (graph runtime) and the output cap ---------------------------------
+
+
+def test_chatopenai_subclass_counts_only_the_final_usage_chunk() -> None:
+    """Chunks as OmniRoute streams them: usage on every chunk, the true total
+    (41 in / 9 out) only on the final empty-choices chunk."""
+    from langchain_core.messages import AIMessageChunk
+
+    model = graph_runtime.FinalUsageChatOpenAI(model="m", api_key="x", base_url="http://x/v1")
+
+    def _chunk(content, usage, choices=True):
+        return {
+            "id": "c",
+            "choices": [{"index": 0, "delta": {"content": content}}] if choices else [],
+            "usage": usage,
+        }
+
+    stream = [
+        _chunk("", {"prompt_tokens": 41, "completion_tokens": 0, "total_tokens": 41}),
+        _chunk("Hel", {"prompt_tokens": 95, "completion_tokens": 1, "total_tokens": 96}),
+        _chunk("lo", {"prompt_tokens": 95, "completion_tokens": 3, "total_tokens": 98}),
+        _chunk("!", {"prompt_tokens": 95, "completion_tokens": 3, "total_tokens": 98}),
+        _chunk("", {"prompt_tokens": 95, "completion_tokens": 2, "total_tokens": 97}),
+        _chunk("", {"prompt_tokens": 95, "completion_tokens": 0, "total_tokens": 95}),
+        _chunk(
+            None, {"prompt_tokens": 41, "completion_tokens": 9, "total_tokens": 50}, choices=False
+        ),
+    ]
+    total_in = total_out = 0
+    merged = None
+    for raw in stream:
+        gen = model._convert_chunk_to_generation_chunk(raw, AIMessageChunk, {})
+        usage = gen.message.usage_metadata
+        if usage:
+            total_in += usage["input_tokens"]
+            total_out += usage["output_tokens"]
+        merged = gen.message if merged is None else merged + gen.message
+    assert (total_in, total_out) == (41, 9)
+    # Merging the chunks (what langchain does for the full message) agrees.
+    assert (merged.usage_metadata["input_tokens"], merged.usage_metadata["output_tokens"]) == (
+        41,
+        9,
+    )
+    assert merged.content == "Hello!"
+
+
+async def test_graph_builds_chat_models_with_the_output_cap(monkeypatch) -> None:
+    settings = get_settings()
+    monkeypatch.setattr(settings, "llm_model_chain", "")
+    monkeypatch.setattr(settings, "llm_max_output_tokens", 1234)
+    seen: list[dict] = []
+
+    class _Spy(_FakeChat):
+        def __init__(self, model: str, **kwargs) -> None:
+            seen.append(kwargs)
+            super().__init__(model, **kwargs)
+
+    _patch_runtime(monkeypatch, {"plain-model": lambda n: AIMessage(content="hi")})
+    monkeypatch.setattr(graph_runtime, "ChatOpenAI", _Spy)
+    await engine.dispose()
+    agent_id, conversation_id = await _agent_and_conversation("plain-model")
+    try:
+        await _frames(conversation_id)
+        assert seen and all(kw["max_tokens"] == 1234 for kw in seen)
     finally:
         await _cleanup_agent(agent_id)

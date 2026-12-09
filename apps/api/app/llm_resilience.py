@@ -271,6 +271,18 @@ def bump_max_tokens(model: str, kwargs: dict) -> dict:
     return out
 
 
+def with_default_max_tokens(kwargs: dict) -> dict:
+    """Send an output cap on every completion: the router's own default (256
+    tokens on the free models) truncates answers. An explicit max_tokens or
+    max_completion_tokens from the caller is never changed."""
+    if kwargs.get("max_tokens") is not None or kwargs.get("max_completion_tokens") is not None:
+        return kwargs
+    cap = get_settings().llm_max_output_tokens
+    if cap and cap > 0:
+        return {**kwargs, "max_tokens": cap}
+    return kwargs
+
+
 def friendly_error(exc: BaseException) -> str:
     """Plain-English error text for `error` frames. Keeps the exception class
     (and HTTP status) in brackets so classify_failure still has a keyword to
@@ -361,6 +373,7 @@ class _ResilientCompletions:
         return getattr(self._inner.chat.completions, name)
 
     async def create(self, **kwargs: Any) -> Any:
+        kwargs = with_default_max_tokens(kwargs)
         if not chain_enabled():
             return await self._inner.chat.completions.create(**kwargs)
 

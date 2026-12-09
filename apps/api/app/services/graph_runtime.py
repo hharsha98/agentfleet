@@ -45,7 +45,7 @@ from typing import Any
 
 import openai
 from langchain_core.messages import AIMessage, HumanMessage, SystemMessage, ToolMessage
-from langchain_openai import ChatOpenAI
+from langchain_openai import ChatOpenAI as _BaseChatOpenAI
 from langgraph.config import get_stream_writer
 from langgraph.errors import GraphRecursionError
 from langgraph.graph import END, MessagesState, StateGraph
@@ -72,6 +72,29 @@ from app.services.mcp_client import McpToolbox
 from app.tools import run_tool, specs_for
 
 logger = logging.getLogger(__name__)
+
+
+class FinalUsageChatOpenAI(_BaseChatOpenAI):
+    """ChatOpenAI that counts streamed usage once per call.
+
+    Some routers (OmniRoute in front of Cloudflare models) put a `usage`
+    object on EVERY streamed chunk, not just the final empty-choices one.
+    langchain-openai turns each into usage_metadata and adding the chunks
+    sums them (~100x inflation, which also drains the daily token budget).
+    Dropping `usage` from chunks that still carry choices leaves only the
+    final usage chunk, which is the true total for the call.
+    """
+
+    def _convert_chunk_to_generation_chunk(self, chunk, default_chunk_class, base_generation_info):
+        if isinstance(chunk, dict) and chunk.get("usage") and chunk.get("choices"):
+            chunk = {k: v for k, v in chunk.items() if k != "usage"}
+        return super()._convert_chunk_to_generation_chunk(
+            chunk, default_chunk_class, base_generation_info
+        )
+
+
+# Module-level name stays `ChatOpenAI` so tests can swap in a fake.
+ChatOpenAI = FinalUsageChatOpenAI
 
 # A tool round is (model call -> tools call); cap total graph steps so a
 # model that keeps calling tools cannot loop forever. Mirrors chat.py's
@@ -120,6 +143,8 @@ def build_candidate_models(
             temperature=temperature,
             streaming=True,
             stream_usage=True,
+            # Without a cap the router cuts answers at 256 tokens.
+            max_tokens=settings.llm_max_output_tokens,
             timeout=settings.llm_read_timeout_seconds,
             max_retries=settings.llm_max_retries,
             # No chunk for this long = the model stalled; fail over.
@@ -188,9 +213,7 @@ async def _persist_assistant_turn(
             await fresh.commit()
         return True
     except Exception:
-        logger.exception(
-            "failed to persist assistant turn (graph runtime) for %s", conversation_id
-        )
+        logger.exception("failed to persist assistant turn (graph runtime) for %s", conversation_id)
         return False
 
 
@@ -276,9 +299,7 @@ def _build_graph(
             guarded, flags = wrap_tool_output(result)
             if flags:
                 writer({"sse_type": "guardrail", "tool": name, "flags": flags})
-            tool_log.append(
-                {"name": name, "arguments": args, "result_preview": guarded[:500]}
-            )
+            tool_log.append({"name": name, "arguments": args, "result_preview": guarded[:500]})
             findings_texts.append(
                 f"[{name} {json.dumps(args, ensure_ascii=False)}]\n{guarded[:2000]}"
             )
@@ -348,6 +369,7 @@ async def _salvage_final_answer(
             temperature=temperature,
             streaming=True,
             stream_usage=True,
+            max_tokens=get_settings().llm_max_output_tokens,
             timeout=get_settings().llm_read_timeout_seconds,
             max_retries=get_settings().llm_max_retries,
             stream_chunk_timeout=get_settings().llm_first_token_timeout_seconds,
@@ -385,7 +407,9 @@ async def _salvage_final_answer(
         return
 
 
-async def stream_chat_graph(conversation_id: uuid.UUID, user_text: str) -> AsyncGenerator[str, None]:
+async def stream_chat_graph(
+    conversation_id: uuid.UUID, user_text: str
+) -> AsyncGenerator[str, None]:
     async with SessionLocal() as session:
         try:
             conversation = await session.get(Conversation, conversation_id)
@@ -453,9 +477,7 @@ async def stream_chat_graph(conversation_id: uuid.UUID, user_text: str) -> Async
         async with McpToolbox(agent.mcp_servers or []) as mcp_toolbox:
             tool_specs = tool_specs_for_agent(agent.tools, mcp_toolbox.specs)
 
-            models = build_candidate_models(
-                agent.model, settings, agent.temperature, tool_specs
-            )
+            models = build_candidate_models(agent.model, settings, agent.temperature, tool_specs)
 
             checkpointer = await get_checkpointer()
             graph = _build_graph(
