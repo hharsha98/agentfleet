@@ -699,6 +699,37 @@ async def _yt_get(url: str, params: dict | None = None) -> httpx.Response:
         return await client.get(url, params=params)
 
 
+_YT_FILLER = frozenset(
+    "tutorial tutorials best top learn video videos youtube course guide explained for beginners".split()
+)
+_YT_YEAR_RE = re.compile(r"^(19|20)\d\d$")
+_YT_RETRY_DELAY = 0.7
+
+
+def _simplify_youtube_query(query: str) -> str | None:
+    """Drop years and filler words; None if that empties or does not change the query."""
+    words = query.split()
+    kept = [w for w in words if not _YT_YEAR_RE.match(w) and w.lower() not in _YT_FILLER]
+    if not kept or len(kept) == len(words):
+        return None
+    return " ".join(kept)
+
+
+async def _yt_search_once(query: str, max_results: int) -> tuple[list[dict], str | None]:
+    """One fetch+parse. Returns (videos, problem); problem is a user-facing message or None."""
+    try:
+        res = await _yt_get("https://www.youtube.com/results", {"search_query": query})
+    except Exception as exc:
+        return [], f"YouTube search failed: {type(exc).__name__}"
+    html = res.text
+    if _yt_is_consent_page(html, str(res.url)):
+        return [], (
+            "YouTube showed a consent page instead of results, so no videos could be read. "
+            "Try web_search instead."
+        )
+    return _parse_youtube_results(html, max_results), None
+
+
 async def youtube_search(query: str, max_results: int = 6) -> str:
     query = (query or "").strip()
     if not query:
@@ -707,20 +738,34 @@ async def youtube_search(query: str, max_results: int = 6) -> str:
         max_results = max(1, min(int(max_results), 10))
     except (TypeError, ValueError):
         max_results = 6
-    try:
-        res = await _yt_get("https://www.youtube.com/results", {"search_query": query})
-    except Exception as exc:
-        return f"YouTube search failed: {type(exc).__name__}"
-    html = res.text
-    if _yt_is_consent_page(html, str(res.url)):
-        return (
-            "YouTube showed a consent page instead of results, so no videos could be read. "
-            "Try web_search instead."
-        )
-    videos = _parse_youtube_results(html, max_results)
+    # YouTube sometimes serves a page without parsable results: retry once,
+    # then once more with a simplified query (at most 2 extra fetches).
+    attempts = [query, query]
+    simplified = _simplify_youtube_query(query)
+    if simplified:
+        attempts.append(simplified)
+    videos: list[dict] = []
+    problem: str | None = None
+    used = query
+    for i, q in enumerate(attempts):
+        if i == 1:
+            await asyncio.sleep(_YT_RETRY_DELAY)
+        videos, problem = await _yt_search_once(q, max_results)
+        if problem and problem.startswith("YouTube showed a consent"):
+            return problem  # retrying will not get past a consent page
+        if videos:
+            used = q
+            break
     if not videos:
-        return f"No YouTube videos found for “{query}”."
-    lines = [f"Found {len(videos)} YouTube videos for “{query}”."]
+        if problem:
+            return problem
+        return (
+            f"No YouTube videos found for “{query}”. "
+            "Do not invent videos; tell the user none were found."
+        )
+    note = f" (simplified from “{query}”)" if used != query else ""
+    query_shown = used
+    lines = [f"Found {len(videos)} YouTube videos for “{query_shown}”{note}."]
     for i, v in enumerate(videos, 1):
         meta = " · ".join(x for x in (v["channel"], v["length"], v["views"], v["published"]) if x)
         lines.append(f"{i}. {v['title']} — {meta}\n   {v['url']}")

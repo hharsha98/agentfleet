@@ -77,7 +77,7 @@ def test_search_consent_page_and_empty(monkeypatch) -> None:
     _patch_get(monkeypatch, "<html>Before you continue consent.youtube.com</html>")
     assert "consent page" in asyncio.run(tools.youtube_search("x"))
     _patch_get(monkeypatch, "<html>nothing here</html>")
-    assert asyncio.run(tools.youtube_search("x")) == "No YouTube videos found for “x”."
+    assert asyncio.run(tools.youtube_search("x")).startswith("No YouTube videos found for “x”.")
     _patch_get(monkeypatch, _results_html([]))
     assert "No YouTube videos found" in asyncio.run(tools.youtube_search("x"))
 
@@ -162,3 +162,55 @@ def test_seed_gives_youtube_agent_the_real_tools_and_research_agents_an_efficien
     for slug in ("deep-research", "market-intelligence", "web-navigator", "outreach"):
         assert by_slug[slug]["system_prompt"].count(EFFICIENCY_NOTE) == 1
     assert by_slug["youtube-research"]["system_prompt"].count("Safety rules") == 1
+
+
+def _patch_sequence(monkeypatch, pages: list[str]) -> list:
+    """Fake _yt_get that serves `pages` in order (last one repeats) and skips the retry sleep."""
+    calls: list = []
+
+    async def fake_get(u, params=None):
+        calls.append(params["search_query"])
+        html = pages[min(len(calls) - 1, len(pages) - 1)]
+        return httpx.Response(200, text=html, request=httpx.Request("GET", u))
+
+    async def no_sleep(_s):
+        return None
+
+    monkeypatch.setattr(tools, "_yt_get", fake_get)
+    monkeypatch.setattr(tools.asyncio, "sleep", no_sleep)
+    return calls
+
+
+def test_search_retries_same_query_once(monkeypatch) -> None:
+    ok = _results_html([_video("aaaaaaaaaaa", "First")])
+    calls = _patch_sequence(monkeypatch, ["<html>nothing</html>", ok])
+    out = asyncio.run(tools.youtube_search("LangGraph tutorial 2026"))
+    assert calls == ["LangGraph tutorial 2026"] * 2
+    assert out.startswith("Found 1 YouTube videos for “LangGraph tutorial 2026”.")
+    assert "simplified" not in out
+
+
+def test_search_falls_back_to_simplified_query_honestly(monkeypatch) -> None:
+    ok = _results_html([_video("aaaaaaaaaaa", "First")])
+    calls = _patch_sequence(monkeypatch, ["<html>x</html>", "<html>x</html>", ok])
+    out = asyncio.run(tools.youtube_search("LangGraph tutorial 2026"))
+    assert calls == ["LangGraph tutorial 2026", "LangGraph tutorial 2026", "LangGraph"]
+    assert out.splitlines()[0] == (
+        "Found 1 YouTube videos for “LangGraph” (simplified from “LangGraph tutorial 2026”)."
+    )
+
+
+def test_search_all_empty_says_do_not_invent(monkeypatch) -> None:
+    calls = _patch_sequence(monkeypatch, ["<html>x</html>"])
+    out = asyncio.run(tools.youtube_search("LangGraph tutorial 2026"))
+    assert len(calls) == 3
+    assert out == (
+        "No YouTube videos found for “LangGraph tutorial 2026”. "
+        "Do not invent videos; tell the user none were found."
+    )
+
+
+def test_simplify_query_rules() -> None:
+    assert tools._simplify_youtube_query("best CrewAI course for beginners 2025") == "CrewAI"
+    assert tools._simplify_youtube_query("LangGraph") is None
+    assert tools._simplify_youtube_query("tutorial 2026") is None
