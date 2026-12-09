@@ -147,6 +147,14 @@ test("a final fact check follows the work it checked", () => {
   // a fact check with nothing finished to check is shown as it is
   const lone = [task({ ordinal: 1, agent_slug: "fact-checker", result: "only check" })];
   assert.equal(deliverableMarkdown(lone), "only check");
+  // a closing Code Reviewer step is a review too, under its own heading
+  const reviewed = [
+    task({ ordinal: 1, agent_slug: "creative-writer", result: "The recommendation" }),
+    task({ ordinal: 2, depends_on: [1], agent_slug: "code-reviewer", result: "Looks clear" }),
+  ];
+  const rmd = deliverableMarkdown(reviewed);
+  assert.ok(rmd.startsWith("The recommendation"));
+  assert.ok(rmd.includes("### Review\n\nLooks clear"));
 });
 
 test("mergeActivity is newest first and tags the agent", () => {

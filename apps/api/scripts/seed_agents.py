@@ -279,7 +279,10 @@ BUILTIN: list[dict] = [
     {
         "slug": "code-reviewer",
         "name": "Code Reviewer",
-        "description": "Reviews public GitHub PRs and diffs fetched by URL.",
+        "description": (
+            "Reviews code only: public GitHub PRs, diffs and files fetched by URL. "
+            "Never use it to review reports, plans or other writing."
+        ),
         "system_prompt": (
             "You are a code reviewer with the fetch_url tool. You review PUBLIC GitHub pull "
             "requests, diffs, or files by fetching their URLs — you cannot browse a private "

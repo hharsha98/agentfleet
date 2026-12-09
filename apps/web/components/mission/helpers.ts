@@ -209,13 +209,22 @@ export function finalDeliverables(tasks: MissionTask[]): MissionTask[] {
   return [[...finished].sort((a, b) => a.ordinal - b.ordinal).at(-1) as MissionTask];
 }
 
-/** Agents whose job is to check someone else's work, not to produce it. */
-const CHECKER_SLUGS = new Set(["fact-checker"]);
+/**
+ * Agents whose job is to check someone else's work, not to produce it, and
+ * the heading their check gets in the report. (The planner sometimes ends a
+ * writing mission with a Code Reviewer "review and finalize" step; its
+ * output is a review, not the deliverable.)
+ */
+const CHECK_HEADINGS = new Map([
+  ["fact-checker", "Fact check"],
+  ["code-reviewer", "Review"],
+]);
 
 /**
  * The report body. When a final step only checks earlier work (a fact
- * check), the checked work is the deliverable and the check follows it:
- * the visitor asked for the recommendation, not for a review of it.
+ * check, a review), the checked work is the deliverable and the check
+ * follows it: the visitor asked for the recommendation, not for a review
+ * of it.
  */
 export function deliverableMarkdown(tasks: MissionTask[]): string {
   const finals = finalDeliverables(tasks);
@@ -223,7 +232,7 @@ export function deliverableMarkdown(tasks: MissionTask[]): string {
   const work: MissionTask[] = [];
   const checks: MissionTask[] = [];
   for (const f of finals) {
-    const checked = CHECKER_SLUGS.has(f.agent_slug)
+    const checked = CHECK_HEADINGS.has(f.agent_slug)
       ? (f.depends_on ?? [])
           .map((o) => byOrdinal.get(o))
           .filter((t): t is MissionTask => !!t && t.status === "done" && !!t.result?.trim())
@@ -244,7 +253,9 @@ export function deliverableMarkdown(tasks: MissionTask[]): string {
       ? work[0].result.trim()
       : work.map((t) => `### ${t.title}\n\n${t.result.trim()}`).join("\n\n");
   const checkText = checks.map((c) => c.result.trim()).join("\n\n");
-  return `${body}\n\n---\n\n### Fact check\n\n${checkText}`;
+  const headings = [...new Set(checks.map((c) => CHECK_HEADINGS.get(c.agent_slug)))];
+  const heading = headings.length === 1 ? headings[0] : "Review";
+  return `${body}\n\n---\n\n### ${heading}\n\n${checkText}`;
 }
 
 export function formatReportDate(ms: number | null): string {

@@ -978,8 +978,9 @@ export default function MissionsPage() {
         <StatCard
           // Label itself names the scope switch: "Fleet status" (an
           // aggregate across every mission) before anything is picked,
-          // "Mission status" (that one run's own status) after.
-          label={shown ? "Mission status" : "Fleet status"}
+          // "Mission status" (that one run's own status) after. During a
+          // replay it says so, so a recording never reads as a live run.
+          label={replay.active ? "Recorded run" : shown ? "Mission status" : "Fleet status"}
           // replaceAll for the same reason as the board badge: replace()
           // takes only the first underscore, so this tile read "done
           // with_issues". No <Term> here — StatCard renders `value` inside a
