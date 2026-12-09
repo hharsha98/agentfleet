@@ -299,3 +299,33 @@ async def test_pydantic_runtime_runs_lossy_router_models_without_streaming(monke
         assert (frames[-1]["usage"]["tokens_in"], frames[-1]["usage"]["tokens_out"]) == (50, 20)
     finally:
         await _cleanup([agent_id])
+
+
+async def test_pydantic_requests_never_carry_null_assistant_content() -> None:
+    from pydantic_ai.messages import (
+        ModelRequest,
+        ModelResponse,
+        ToolCallPart,
+        ToolReturnPart,
+        UserPromptPart,
+    )
+    from pydantic_ai.models import ModelRequestParameters
+    from pydantic_ai.providers.openai import OpenAIProvider
+
+    model = pydantic_runtime._LastUsageChatModel(
+        "cloudflare-ai/@cf/meta/llama-x",
+        provider=OpenAIProvider(base_url="http://router.test/v1", api_key="x"),
+    )
+    history = [
+        ModelRequest(parts=[UserPromptPart(content="find videos")]),
+        ModelResponse(
+            parts=[ToolCallPart(tool_name="web_search", args={"query": "q"}, tool_call_id="c1")]
+        ),
+        ModelRequest(
+            parts=[ToolReturnPart(tool_name="web_search", content="r", tool_call_id="c1")]
+        ),
+    ]
+    mapped = await model._map_messages(history, ModelRequestParameters())
+    assistant = [m for m in mapped if m["role"] == "assistant"]
+    assert assistant and assistant[0].get("tool_calls")
+    assert all(m.get("content") is not None for m in assistant)

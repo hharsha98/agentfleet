@@ -22,7 +22,15 @@ from sqlalchemy import select
 from app.costs import cost_usd
 from app.db import SessionLocal
 from app.models import Agent, Conversation, Message
-from app.llm_resilience import friendly_error, model_label, notice_sink, resolved_model
+from app.llm_resilience import (
+    SALVAGE_RULES,
+    friendly_error,
+    guard_salvage_answer,
+    model_label,
+    notice_sink,
+    resolved_model,
+    salvage_user_message,
+)
 from app.providers import get_llm_client
 from app.services.budget import check_budget
 from app.services.guardrails import wrap_tool_output
@@ -184,13 +192,22 @@ async def stream_chat(
                             if m["role"] in ("system", "user", "assistant")
                             and not m.get("tool_calls")
                         ]
-                        llm_messages.append(
-                            {
-                                "role": "system",
-                                "content": f"Research notes gathered this turn:\n{notes}\n\n"
-                                + FINAL_ANSWER_NOTE,
-                            }
-                        )
+                        # Rules go into the system prompt and the notes onto the
+                        # user's own turn; a trailing system message was echoed
+                        # verbatim by some models, which then invented content.
+                        llm_messages[0] = {
+                            **llm_messages[0],
+                            "content": f"{llm_messages[0]['content']}\n\n{SALVAGE_RULES}",
+                        }
+                        for i in range(len(llm_messages) - 1, -1, -1):
+                            if llm_messages[i]["role"] == "user":
+                                llm_messages[i] = {
+                                    **llm_messages[i],
+                                    "content": salvage_user_message(
+                                        str(llm_messages[i]["content"]), notes
+                                    ),
+                                }
+                                break
                         final_note_added = True
 
                     kwargs: dict = {
@@ -237,8 +254,9 @@ async def stream_chat(
                             delta_text = _content_text(delta.content)
                             if delta_text:
                                 round_text.append(delta_text)
-                                parts.append(delta_text)
-                                yield _sse({"type": "token", "content": delta_text})
+                                if not force_answer:
+                                    parts.append(delta_text)
+                                    yield _sse({"type": "token", "content": delta_text})
                             # Tool-call arguments stream in fragments — accumulate by index.
                             for tc in delta.tool_calls or []:
                                 slot = pending.setdefault(
@@ -250,6 +268,12 @@ async def stream_chat(
                                     slot["name"] = tc.function.name
                                 if tc.function and tc.function.arguments:
                                     slot["args"] += tc.function.arguments
+                        if force_answer:
+                            # Buffered so an echoed instruction block can be
+                            # cut off before the user sees it.
+                            answer = guard_salvage_answer("".join(round_text))
+                            parts.append(answer)
+                            yield _sse({"type": "token", "content": answer})
                     except openai.APIError:
                         if force_answer:
                             raise  # nothing left to salvage — outer handler reports it

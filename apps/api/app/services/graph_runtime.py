@@ -59,9 +59,14 @@ from app.llm_resilience import (
     EmptyAnswerError,
     candidate_models,
     destream_models_match,
+    SALVAGE_FALLBACK,
+    SALVAGE_RULES,
+    fix_null_assistant_content,
     friendly_error,
+    guard_salvage_answer,
     model_label,
     retry_reason,
+    salvage_user_message,
     switch_notice,
 )
 from app.models import Agent, Conversation, Message
@@ -85,6 +90,14 @@ class FinalUsageChatOpenAI(_BaseChatOpenAI):
     Dropping `usage` from chunks that still carry choices leaves only the
     final usage chunk, which is the true total for the call.
     """
+
+    def _get_request_payload(self, input_, *, stop=None, **kwargs):
+        # langchain turns "" into null for assistant tool-call messages;
+        # Cloudflare models behind the router answer 400 to null content.
+        payload = super()._get_request_payload(input_, stop=stop, **kwargs)
+        if "messages" in payload:
+            payload["messages"] = fix_null_assistant_content(payload["messages"])
+        return payload
 
     def _convert_chunk_to_generation_chunk(self, chunk, default_chunk_class, base_generation_info):
         if isinstance(chunk, dict) and chunk.get("usage") and chunk.get("choices"):
@@ -350,16 +363,12 @@ async def _salvage_final_answer(
     the model that finally answered.
     """
     notes = "\n\n".join(findings_texts) if findings_texts else "No tool results were gathered."
+    # Rules live in the system prompt and the notes ride on the user turn:
+    # a trailing system message after the user turn was echoed verbatim by
+    # Llama, which then invented content.
     salvage_messages = [
-        SystemMessage(content=system_prompt),
-        HumanMessage(content=user_text),
-        SystemMessage(
-            content=(
-                "Tool access for this turn is finished. Using ONLY the research "
-                "notes below, give your best final answer now; cite any URLs "
-                "already found; do not request tools.\n\nResearch notes:\n" + notes
-            )
-        ),
+        SystemMessage(content=f"{system_prompt}\n\n{SALVAGE_RULES}"),
+        HumanMessage(content=salvage_user_message(user_text, notes)),
     ]
     # No .bind_tools() call here — that's the whole point: strip tool
     # bindings so a strict provider cannot reject or re-attempt tool syntax.
@@ -377,22 +386,35 @@ async def _salvage_final_answer(
             max_retries=get_settings().llm_max_retries,
             stream_chunk_timeout=get_settings().llm_first_token_timeout_seconds,
         )
+        # Buffer the whole answer (no token-by-token streaming) so an echoed
+        # instruction block can be cut off before the user sees it.
+        buffer: list[str] = []
+        usage_events: list[dict] = []
         emitted = False
         try:
             async for chunk in salvage_model.astream(salvage_messages):
                 content = chunk.content
                 if isinstance(content, str) and content:
-                    emitted = True
-                    yield {"kind": "token", "content": content}
+                    buffer.append(content)
                 usage = getattr(chunk, "usage_metadata", None)
                 if usage:
-                    yield {
-                        "kind": "usage",
-                        "tokens_in": usage.get("input_tokens") or 0,
-                        "tokens_out": usage.get("output_tokens") or 0,
-                    }
-            if not emitted and total > 1:
+                    usage_events.append(
+                        {
+                            "kind": "usage",
+                            "tokens_in": usage.get("input_tokens") or 0,
+                            "tokens_out": usage.get("output_tokens") or 0,
+                        }
+                    )
+            raw = "".join(buffer)
+            if not raw.strip() and total > 1:
                 raise EmptyAnswerError(name)
+            emitted = True
+            yield {
+                "kind": "token",
+                "content": guard_salvage_answer(raw) if raw.strip() else SALVAGE_FALLBACK,
+            }
+            for evt in usage_events:
+                yield evt
         except asyncio.CancelledError:
             raise
         except Exception as exc:

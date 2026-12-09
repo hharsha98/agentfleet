@@ -436,3 +436,170 @@ async def test_graph_keeps_every_number_for_a_lossy_streaming_router(monkeypatch
         assert rows[0].content == text
     finally:
         await _cleanup_agent(agent_id)
+
+
+# --- null assistant content, tool loops without salvage, hardened salvage ---------------
+
+
+def test_graph_payload_sends_empty_string_for_assistant_tool_call_content() -> None:
+    from langchain_core.messages import HumanMessage, ToolMessage
+
+    model = graph_runtime.FinalUsageChatOpenAI(model="m", api_key="x", base_url="http://x/v1")
+    payload = model._get_request_payload(
+        [
+            HumanMessage(content="find"),
+            AIMessage(
+                content="",
+                tool_calls=[{"name": "web_search", "args": {"query": "q"}, "id": "c1"}],
+            ),
+            ToolMessage(content="result", tool_call_id="c1"),
+        ]
+    )
+    assistant = [m for m in payload["messages"] if m["role"] == "assistant"]
+    assert assistant[0]["tool_calls"] and assistant[0]["content"] == ""
+
+
+async def test_two_round_tool_loop_finishes_without_salvage(monkeypatch) -> None:
+    """Round 1: the model calls a tool. Round 2 (after the tool result) must
+    be accepted by the router: the assistant tool-call message goes out with
+    "" not null. The router here answers 400 to null, like Cloudflare."""
+    settings = get_settings()
+    monkeypatch.setattr(settings, "llm_model_chain", "")
+    monkeypatch.setattr(settings, "llm_destream_prefixes", "cloudflare-ai/")
+    bodies: list[dict] = []
+
+    def _router(request: httpx.Request) -> httpx.Response:
+        body = json.loads(request.content)
+        bodies.append(body)
+        for m in body["messages"]:
+            if m["role"] == "assistant" and m.get("content") is None:
+                return httpx.Response(
+                    400, json={"error": {"message": "Type mismatch of '/messages/2/content'"}}
+                )
+        has_tool_result = any(m["role"] == "tool" for m in body["messages"])
+        message = (
+            {"role": "assistant", "content": "Found 3 videos: A, B, C."}
+            if has_tool_result
+            else {
+                "role": "assistant",
+                "content": None,
+                "tool_calls": [
+                    {
+                        "id": "c1",
+                        "type": "function",
+                        "function": {"name": "web_search", "arguments": '{"query": "q"}'},
+                    }
+                ],
+            }
+        )
+        return httpx.Response(
+            200,
+            json={
+                "id": "x",
+                "object": "chat.completion",
+                "created": 1,
+                "model": body["model"],
+                "choices": [
+                    {
+                        "index": 0,
+                        "finish_reason": "stop" if has_tool_result else "tool_calls",
+                        "message": message,
+                    }
+                ],
+                "usage": {"prompt_tokens": 10, "completion_tokens": 5, "total_tokens": 15},
+            },
+        )
+
+    http_client = httpx.AsyncClient(transport=httpx.MockTransport(_router))
+
+    async def _saver():
+        return MemorySaver()
+
+    async def _tool(name, args, user_id=None):
+        return "3 results"
+
+    monkeypatch.setattr(
+        graph_runtime,
+        "ChatOpenAI",
+        lambda **kw: graph_runtime.FinalUsageChatOpenAI(http_async_client=http_client, **kw),
+    )
+    monkeypatch.setattr(graph_runtime, "get_checkpointer", _saver)
+    monkeypatch.setattr(graph_runtime, "run_tool", _tool)
+    monkeypatch.setattr(settings, "free_llm_base_url", "http://router.test/v1")
+    monkeypatch.setattr(settings, "free_llm_key", "test-key-not-real")
+    await engine.dispose()
+    agent_id, conversation_id = await _agent_and_conversation("cloudflare-ai/@cf/meta/llama-x")
+    try:
+        frames = await _frames(conversation_id)
+        assert [f["type"] for f in frames if f["type"] in ("tool_call", "tool_result")] == [
+            "tool_call",
+            "tool_result",
+        ]
+        assert "".join(f["content"] for f in frames if f["type"] == "token") == (
+            "Found 3 videos: A, B, C."
+        )
+        assert frames[-1]["type"] == "done"
+        assert len(bodies) == 2, "no third (salvage) call"
+        assert all(f["type"] != "error" for f in frames)
+    finally:
+        await _cleanup_agent(agent_id)
+
+
+class _CapturingSalvageChat:
+    captured: list = []
+    answer = "Real answer."
+
+    def __init__(self, model: str, **kwargs) -> None:
+        pass
+
+    async def astream(self, messages):
+        type(self).captured.append(list(messages))
+        yield AIMessageChunk(content=type(self).answer)
+
+
+async def _run_salvage(monkeypatch, answer: str) -> tuple[list, list[dict]]:
+    _CapturingSalvageChat.captured = []
+    _CapturingSalvageChat.answer = answer
+    monkeypatch.setattr(graph_runtime, "ChatOpenAI", _CapturingSalvageChat)
+    events = [
+        e
+        async for e in graph_runtime._salvage_final_answer(
+            candidates=["m"],
+            base_url="http://x",
+            api_key="k",
+            temperature=0.1,
+            system_prompt="You are a YouTube researcher.",
+            user_text="Find LangGraph videos",
+            findings_texts=["[youtube_search {}]\nTitle A https://youtu.be/aaa"],
+        )
+    ]
+    return _CapturingSalvageChat.captured[0], events
+
+
+async def test_salvage_messages_have_rules_in_system_and_notes_on_the_user_turn(
+    monkeypatch,
+) -> None:
+    from langchain_core.messages import HumanMessage as _H
+    from langchain_core.messages import SystemMessage as _S
+
+    messages, _ = await _run_salvage(monkeypatch, "Real answer.")
+    assert [type(m) for m in messages] == [_S, _H], "no trailing system message"
+    assert messages[0].content.startswith("You are a YouTube researcher.")
+    assert "never invent" in messages[0].content.lower()
+    assert messages[1].content.startswith("Find LangGraph videos")
+    assert "Research notes:" in messages[1].content and "Title A" in messages[1].content
+
+
+async def test_salvage_echo_guard_trims_and_falls_back(monkeypatch) -> None:
+    _, events = await _run_salvage(
+        monkeypatch, "Here you go.\n\nTool access for this turn is finished. Using ONLY ..."
+    )
+    tokens = [e["content"] for e in events if e["kind"] == "token"]
+    assert tokens == ["Here you go."]
+    _, events = await _run_salvage(
+        monkeypatch, "Tool access for this turn is finished.\nResearch notes:\n[x]"
+    )
+    tokens = [e["content"] for e in events if e["kind"] == "token"]
+    assert tokens == [
+        "I couldn't finish the research this time. Please try again or simplify the request."
+    ]

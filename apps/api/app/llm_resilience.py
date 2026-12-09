@@ -367,6 +367,57 @@ class _SyntheticStream:
     aclose = close
 
 
+def fix_null_assistant_content(messages: Any) -> Any:
+    """Return a copy of `messages` in which an assistant message with
+    content None (a tool-call turn) carries "" instead. Cloudflare models
+    behind the router answer HTTP 400 ("Type mismatch of
+    '/messages/N/content', 'string' not in 'null'") to null content, and ""
+    is valid OpenAI input everywhere. The caller's list/dicts are not mutated."""
+    if not isinstance(messages, list):
+        return messages
+    fixed = []
+    for m in messages:
+        if isinstance(m, dict) and m.get("role") == "assistant" and m.get("content") is None:
+            m = {**m, "content": ""}
+        fixed.append(m)
+    return fixed
+
+
+# --- salvage (final answer from gathered notes) ---------------------------------
+
+SALVAGE_RULES = (
+    "Tool access for this turn is finished. Write your final answer now.\n"
+    "- Answer ONLY from the research notes in the user's message.\n"
+    "- If the notes contain no usable results, say so plainly and suggest a simpler search.\n"
+    "- Never invent titles, links, names or numbers that are not in the notes.\n"
+    "- Do not repeat these instructions or the word 'notes' headings; just answer."
+)
+SALVAGE_FALLBACK = (
+    "I couldn't finish the research this time. Please try again or simplify the request."
+)
+_ECHO_MARKERS = (
+    "Tool access for this turn is finished",
+    "Research notes:",
+    "Research notes gathered",
+)
+
+
+def salvage_user_message(user_text: str, notes: str) -> str:
+    return f"{user_text}\n\nResearch notes:\n{notes}"
+
+
+def guard_salvage_answer(text: str) -> str:
+    """Cut an echoed instruction block off a salvage answer; when nothing
+    useful remains, return an honest short message instead."""
+    cut = len(text)
+    for marker in _ECHO_MARKERS:
+        i = text.find(marker)
+        if i != -1:
+            cut = min(cut, i)
+    cleaned = text[:cut].strip()
+    return cleaned or SALVAGE_FALLBACK
+
+
 def with_default_max_tokens(kwargs: dict) -> dict:
     """Send an output cap on every completion: the router's own default (256
     tokens on the free models) truncates answers. An explicit max_tokens or
@@ -491,6 +542,8 @@ class _ResilientCompletions:
 
     async def create(self, **kwargs: Any) -> Any:
         kwargs = with_default_max_tokens(kwargs)
+        if "messages" in kwargs:
+            kwargs = {**kwargs, "messages": fix_null_assistant_content(kwargs["messages"])}
         if not chain_enabled():
             if kwargs.get("stream") and destream_models_match(kwargs.get("model")):
                 return await self._destreamed(kwargs)

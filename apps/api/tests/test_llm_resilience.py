@@ -622,7 +622,10 @@ async def test_destreamed_model_replays_the_full_answer_as_chunks(destream, use_
     assert chunks[0].choices[0].delta.role == "assistant"
     usage_chunks = [c for c in chunks if c.usage is not None]
     assert len(usage_chunks) == 1 and usage_chunks[0].choices == []
-    assert (usage_chunks[0].usage.prompt_tokens, usage_chunks[0].usage.completion_tokens) == (50, 20)
+    assert (usage_chunks[0].usage.prompt_tokens, usage_chunks[0].usage.completion_tokens) == (
+        50,
+        20,
+    )
     assert {c.id for c in chunks} == {"chatcmpl-1"}
     assert {c.model for c in chunks} == {LLAMA70}
 
@@ -656,3 +659,36 @@ async def test_non_matching_model_still_streams_for_real(destream) -> None:
     assert inner.calls[0]["stream"] is True
     assert inner.calls[0]["stream_options"] == {"include_usage": True}
     assert await _read(stream) == ["a", "b"]
+
+
+# --- null assistant content (Cloudflare 400s on it) and salvage helpers --------------
+
+
+async def test_assistant_tool_call_content_none_is_sent_as_empty_string(monkeypatch) -> None:
+    monkeypatch.setattr(get_settings(), "llm_model_chain", "")
+    inner = FakeClient({"some/model": [reply("ok")]})
+    original = [
+        {"role": "user", "content": "hi"},
+        {"role": "assistant", "content": None, "tool_calls": [{"id": "1"}]},
+        {"role": "tool", "tool_call_id": "1", "content": "result"},
+    ]
+    await ResilientAsyncOpenAI(inner).chat.completions.create(model="some/model", messages=original)
+    sent = inner.calls[0]["messages"]
+    assert sent[1]["content"] == ""
+    assert sent[1]["tool_calls"] == [{"id": "1"}]
+    # The caller's own list is untouched.
+    assert original[1]["content"] is None
+    assert sent is not original
+
+
+def test_guard_salvage_answer_cuts_echoed_instructions() -> None:
+    from app.llm_resilience import SALVAGE_FALLBACK, guard_salvage_answer
+
+    assert guard_salvage_answer("Here is the answer.") == "Here is the answer."
+    echoed = "Real answer.\n\nTool access for this turn is finished. Using ONLY ..."
+    assert guard_salvage_answer(echoed) == "Real answer."
+    assert guard_salvage_answer("Result.\nResearch notes:\n[youtube_search]") == "Result."
+    assert guard_salvage_answer("Tool access for this turn is finished.\nResearch notes:") == (
+        SALVAGE_FALLBACK
+    )
+    assert guard_salvage_answer("   ") == SALVAGE_FALLBACK

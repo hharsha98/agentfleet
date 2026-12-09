@@ -361,3 +361,88 @@ async def test_streamed_usage_is_the_final_chunk_per_call_summed_across_calls(mo
         assert (message.tokens_in, message.tokens_out) == (101, 29)
     finally:
         await _cleanup(agent_id)
+
+
+# --- native loop: null assistant content and the hardened forced answer --------------
+
+
+async def test_native_loop_sends_empty_string_content_after_a_tool_call(monkeypatch) -> None:
+    from app.config import get_settings
+    from app.llm_resilience import ResilientAsyncOpenAI
+
+    monkeypatch.setattr(get_settings(), "llm_model_chain", "")
+    await engine.dispose()
+    agent_id = await _make_agent(f"chat-null-{uuid.uuid4().hex[:8]}", "test-model")
+    try:
+        conversation_id = await _make_conversation(agent_id)
+        tool_chunk = SimpleNamespace(
+            choices=[
+                SimpleNamespace(
+                    delta=SimpleNamespace(
+                        content=None,
+                        tool_calls=[
+                            SimpleNamespace(
+                                index=0,
+                                id="c1",
+                                function=SimpleNamespace(name="web_search", arguments="{}"),
+                            )
+                        ],
+                    )
+                )
+            ],
+            usage=None,
+        )
+        outcomes = [[tool_chunk], [_chunk("Done.")]]
+        sent: list[list] = []
+
+        class _Inner:
+            def __init__(self) -> None:
+                self.chat = SimpleNamespace(completions=SimpleNamespace(create=self.create))
+
+            async def create(self, **kwargs):
+                sent.append(kwargs["messages"])
+                chunks = outcomes.pop(0)
+
+                async def _gen():
+                    for c in chunks:
+                        yield c
+
+                return _gen()
+
+        async def _fake_tool(name, args, user_id=None):
+            return "result"
+
+        monkeypatch.setattr(chat_module, "get_llm_client", lambda: ResilientAsyncOpenAI(_Inner()))
+        monkeypatch.setattr(chat_module, "run_tool", _fake_tool)
+        [x async for x in stream_chat(conversation_id, "hi")]
+        second = sent[1]
+        assistant = [m for m in second if m["role"] == "assistant"]
+        assert assistant[0]["tool_calls"] and assistant[0]["content"] == ""
+    finally:
+        await _cleanup(agent_id)
+
+
+async def test_native_forced_answer_has_no_trailing_system_message_and_trims_echo(
+    monkeypatch,
+) -> None:
+    await engine.dispose()
+    agent_id = await _make_agent(f"chat-force-{uuid.uuid4().hex[:8]}", "test-model")
+    try:
+        conversation_id = await _make_conversation(agent_id)
+        monkeypatch.setattr(chat_module, "MAX_TOOL_ROUNDS", 0)  # round 0 is the forced answer
+        captured: list[dict] = []
+        echoed = [
+            _chunk("Short answer. "),
+            _chunk("Tool access for this turn is finished. Using ONLY"),
+        ]
+        monkeypatch.setattr(chat_module, "get_llm_client", lambda: _FakeClient(echoed, captured))
+        frames = [json.loads(f[6:]) for f in [x async for x in stream_chat(conversation_id, "hi")]]
+        messages = captured[0]["messages"]
+        assert messages[-1]["role"] == "user"
+        assert "Research notes:" in messages[-1]["content"]
+        assert [m["role"] for m in messages].count("system") == 1
+        assert "never invent" in messages[0]["content"].lower()
+        tokens = [f["content"] for f in frames if f["type"] == "token"]
+        assert tokens == ["Short answer."]
+    finally:
+        await _cleanup(agent_id)

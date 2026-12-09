@@ -41,6 +41,7 @@ from app.llm_resilience import (
     EmptyAnswerError,
     candidate_models,
     destream_models_match,
+    fix_null_assistant_content,
     friendly_error,
     model_label,
     retry_reason,
@@ -71,6 +72,14 @@ class _LastUsageChatModel(OpenAIChatModel):
 
     def _get_stream_options(self, model_settings):
         return {"include_usage": True}
+
+    async def _map_messages(self, messages, model_request_parameters, *, model_settings=None):
+        # Cloudflare models reject an assistant tool-call message whose
+        # content is null (HTTP 400); send "" instead.
+        mapped = await super()._map_messages(
+            messages, model_request_parameters, model_settings=model_settings
+        )
+        return fix_null_assistant_content(list(mapped))
 
 
 def _sse(data: dict) -> str:
