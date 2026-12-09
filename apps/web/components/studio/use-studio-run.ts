@@ -16,7 +16,7 @@ import {
   type ChatUsage,
 } from "@/lib/chat-stream";
 
-import { describeCall, extractSources, firstLine, type Source } from "./tool-meta";
+import { describeCall, extractSources, summarizeToolResult, type Source } from "./tool-meta";
 
 export type StepKind = "tool" | "notice" | "write" | "guard";
 export type StepStatus = "running" | "done" | "failed";
@@ -94,7 +94,7 @@ function applyFrame(state: RunState, frame: ChatFrame, at: number): RunState {
       const idx = steps.findIndex(
         (s) => s.kind === "tool" && s.tool === frame.name && s.status === "running",
       );
-      const summary = firstLine(frame.preview) || "Done";
+      const summary = summarizeToolResult(frame.name, frame.preview);
       if (idx >= 0) {
         steps[idx] = { ...steps[idx], status: "done", endedAt: at, summary, preview: frame.preview };
       } else {
@@ -298,7 +298,7 @@ export function runFromConversation(messages: RawMessage[]): RunState {
       const pending = steps.find((s) => s.kind === "tool" && s.preview === undefined);
       if (pending) {
         pending.preview = m.content ?? "";
-        pending.summary = firstLine(m.content) || "Done";
+        pending.summary = summarizeToolResult(pending.tool, m.content ?? undefined);
       }
     }
   }

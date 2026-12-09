@@ -170,6 +170,11 @@ class Settings(BaseSettings):
 
     searxng_url: str = "http://localhost:8081"
 
+    # search_documents drops passages whose relevance (1 - cosine distance)
+    # is below this. Measured with bge-small-en-v1.5: unrelated queries score
+    # 0.42-0.58, real questions about a document 0.75-0.81.
+    doc_search_min_relevance: float = 0.6
+
     # New-agent integrations (Phase 10 H): leave blank to disable that
     # agent's external action — the agent still loads and runs, it just
     # returns a graceful "not configured" message instead of calling out.

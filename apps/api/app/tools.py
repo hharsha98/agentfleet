@@ -268,6 +268,25 @@ async def web_search(query: str, max_results: int = 5) -> str:
     return json.dumps(merged, ensure_ascii=False)
 
 
+NO_RELEVANT_PASSAGES = "No relevant passages found in the uploaded documents."
+
+
+def filter_relevant_rows(rows: list, min_relevance: float) -> list:
+    """Keep rows (text, ordinal, filename, cosine_distance) whose relevance
+    (1 - distance) is at least `min_relevance`. Pure, so it is testable
+    without embeddings."""
+    return [r for r in rows if (1 - r[3]) >= min_relevance]
+
+
+def describe_fetch_error(exc: BaseException) -> str:
+    """Plain-English reason a page could not be read (no class names)."""
+    if isinstance(exc, httpx.HTTPStatusError):
+        return f"Could not read page: the site answered {exc.response.status_code}"
+    if isinstance(exc, httpx.TimeoutException):
+        return "Could not read page: the site did not answer in time"
+    return "Could not read page: the request failed"
+
+
 async def search_documents(
     query: str, max_results: int = 5, user_id: uuid.UUID | None = None
 ) -> str:
@@ -310,6 +329,9 @@ async def search_documents(
         ).all()
     if not rows:
         return "No documents have been uploaded yet."
+    rows = filter_relevant_rows(list(rows), get_settings().doc_search_min_relevance)
+    if not rows:
+        return NO_RELEVANT_PASSAGES
     return json.dumps(
         [
             {
@@ -414,7 +436,7 @@ async def fetch_url(url: str) -> str:
     except _BlockedHost:
         return "Blocked: refusing to fetch internal address"
     except Exception as exc:
-        return f"Could not read page: {type(exc).__name__}"
+        return describe_fetch_error(exc)
 
     text = trafilatura.extract(html, include_links=False, favor_recall=True)
     if not text:

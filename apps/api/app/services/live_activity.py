@@ -11,6 +11,7 @@ timestamps, results) live in the database; this is only the "what is it doing
 now" decoration.
 """
 
+import re
 from collections import OrderedDict, deque
 from datetime import datetime, timezone
 from threading import Lock
@@ -110,7 +111,58 @@ def describe_tool_call(name: str | None, arguments: dict | None) -> str:
     return f"Using {name or 'a tool'}"
 
 
-def describe_tool_result(preview: str | None) -> str:
+_URL_FIELD_RE = re.compile(r'"url"\s*:\s*"([^"]+)"')
+_DOC_FIELD_RE = re.compile(r'"document"\s*:\s*"([^"]+)"')
+_ROW_COUNT_RE = re.compile(r'"row_count"\s*:\s*(\d+)')
+_COLUMNS_RE = re.compile(r'"columns"\s*:\s*\[([^\]]*)')
+
+
+def _distinct(values: list[str]) -> list[str]:
+    seen: list[str] = []
+    for v in values:
+        if v and v not in seen:
+            seen.append(v)
+    return seen
+
+
+def _join_names(names: list[str]) -> str:
+    return names[0] if len(names) == 1 else ", ".join(names[:-1]) + " and " + names[-1]
+
+
+def _tool_aware_result(preview: str, name: str | None) -> str | None:
+    """One human sentence for a tool's raw output, or None to fall back to the
+    generic first line. Previews are cut at 300 chars so the JSON is often
+    truncated: regexes, never json.loads."""
+    text = preview.strip()
+    if name == "web_search" and text.startswith("["):
+        domains = _distinct([_domain(u) for u in _URL_FIELD_RE.findall(text)])[:3]
+        return f"Found results from {', '.join(domains)}" if domains else "Got search results"
+    if name == "search_documents" and text.startswith("["):
+        docs = _distinct(_DOC_FIELD_RE.findall(text))
+        if not docs:
+            return None
+        shown, extra = docs[:2], len(docs) - 2
+        label = _join_names(shown) + (f" +{extra} more" if extra > 0 else "")
+        return f"Found passages in {label}"
+    if name == "sql_query" and text.startswith("{"):
+        count = _ROW_COUNT_RE.search(text)
+        cols_match = _COLUMNS_RE.search(text)
+        cols = (
+            ", ".join(re.findall(r'"([^"]+)"', cols_match.group(1))) if cols_match else ""
+        )
+        if count:
+            n = int(count.group(1))
+            head = f"Got {n} row{'' if n == 1 else 's'}"
+        else:
+            head = "Got query results"
+        return f"{head}: {cols}" if cols else head
+    return None
+
+
+def describe_tool_result(preview: str | None, name: str | None = None) -> str:
+    special = _tool_aware_result(preview or "", name)
+    if special:
+        return special
     for line in (preview or "").splitlines():
         line = line.strip()
         if line:
@@ -130,7 +182,7 @@ def record_frame(run_id, ordinal: int, event: dict, state: dict) -> None:
             run_id,
             ordinal,
             "tool_result",
-            describe_tool_result(event.get("preview")),
+            describe_tool_result(event.get("preview"), event.get("name")),
             event.get("name"),
         )
     elif etype == "notice":

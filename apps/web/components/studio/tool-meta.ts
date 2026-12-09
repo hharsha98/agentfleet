@@ -81,6 +81,43 @@ export function firstLine(text: string | undefined, max = 140): string {
   return line ? short(line, max) : "";
 }
 
+function uniq(values: string[]): string[] {
+  return values.filter((v, i) => v && values.indexOf(v) === i);
+}
+
+/**
+ * One human sentence for a tool's raw output. Previews are cut at 300
+ * characters, so the JSON is often truncated: regexes, never JSON.parse.
+ * Falls back to the first line (or "Done" when empty).
+ */
+export function summarizeToolResult(name: string | undefined, preview: string | undefined): string {
+  const text = (preview ?? "").trim();
+  if (name === "web_search" && text.startsWith("[")) {
+    const domains = uniq(
+      [...text.matchAll(/"url"\s*:\s*"([^"]+)"/g)].map((m) => hostOf(m[1])),
+    ).slice(0, 3);
+    return domains.length ? `Found results from ${domains.join(", ")}` : "Got search results";
+  }
+  if (name === "search_documents" && text.startsWith("[")) {
+    const docs = uniq([...text.matchAll(/"document"\s*:\s*"([^"]+)"/g)].map((m) => m[1]));
+    if (docs.length) {
+      const extra = docs.length - 2;
+      const shown = docs.slice(0, 2).join(" and ");
+      return `Found passages in ${shown}${extra > 0 ? ` +${extra} more` : ""}`;
+    }
+  }
+  if (name === "sql_query" && text.startsWith("{")) {
+    const count = /"row_count"\s*:\s*(\d+)/.exec(text);
+    const colsBlock = /"columns"\s*:\s*\[([^\]]*)/.exec(text);
+    const cols = colsBlock ? [...colsBlock[1].matchAll(/"([^"]+)"/g)].map((m) => m[1]).join(", ") : "";
+    const head = count
+      ? `Got ${count[1]} row${count[1] === "1" ? "" : "s"}`
+      : "Got query results";
+    return cols ? `${head}: ${cols}` : head;
+  }
+  return firstLine(text) || "Done";
+}
+
 export function formatDuration(ms: number): string {
   if (!Number.isFinite(ms) || ms < 0) return "0 s";
   if (ms < 10_000) return `${(ms / 1000).toFixed(1)} s`;

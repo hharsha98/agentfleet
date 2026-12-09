@@ -104,3 +104,63 @@ def test_run_turn_records_activity_without_changing_result(monkeypatch) -> None:
         "Writing the answer",
     ]
     assert json.dumps(events)  # JSON-serialisable for the API
+
+
+# --- tool-aware result sentences (previews are cut at 300 chars: JSON may be truncated) ---
+
+
+def test_web_search_result_names_up_to_three_distinct_domains() -> None:
+    preview = (
+        '[{"title": "Top 13", "url": "https://www.aimultiple.com/agentic-frameworks", "snippet": "a"}, '
+        '{"title": "B", "url": "https://ibm.com/think/x", "snippet": "b"}, '
+        '{"title": "C", "url": "https://ibm.com/other", "snippet": "c"}, '
+        '{"title": "D", "url": "https://langchain.com/", "snippet": "d"}, '
+        '{"title": "E", "url": "https://fourth.example.org/", "snip'
+    )
+    assert (
+        la.describe_tool_result(preview, "web_search")
+        == "Found results from aimultiple.com, ibm.com, langchain.com"
+    )
+    assert la.describe_tool_result('[{"title": "no links"}]', "web_search") == "Got search results"
+
+
+def test_search_documents_result_names_documents_with_a_more_counter() -> None:
+    one = '[{"document": "zephyr-policy.txt", "chunk": 0, "text": "Zephyr Corp policy: employees get 27 vac'
+    assert la.describe_tool_result(one, "search_documents") == (
+        "Found passages in zephyr-policy.txt"
+    )
+    three = (
+        '[{"document": "a.txt", "chunk": 0}, {"document": "b.txt", "chunk": 1}, '
+        '{"document": "a.txt", "chunk": 2}, {"document": "c.txt", "chunk": 0}]'
+    )
+    assert la.describe_tool_result(three, "search_documents") == (
+        "Found passages in a.txt and b.txt +1 more"
+    )
+
+
+def test_sql_result_reports_rows_and_columns_even_when_truncated() -> None:
+    full = '{"columns": ["region", "total_sales"], "rows": [["EU", 1]], "row_count": 4, "truncated": false}'
+    assert la.describe_tool_result(full, "sql_query") == "Got 4 rows: region, total_sales"
+    one = '{"columns": ["n"], "rows": [[1]], "row_count": 1}'
+    assert la.describe_tool_result(one, "sql_query") == "Got 1 row: n"
+    cut = '{"columns": ["region", "total_sales"], "rows": [["EU", 1], ["US", 2], ["AP'
+    assert la.describe_tool_result(cut, "sql_query") == "Got query results: region, total_sales"
+
+
+def test_other_tools_and_unknown_names_keep_the_first_line_behaviour() -> None:
+    assert la.describe_tool_result("Could not read page: the site answered 404", "fetch_url") == (
+        "Could not read page: the site answered 404"
+    )
+    assert la.describe_tool_result('[{"url": "https://x.com"}]') == '[{"url": "https://x.com"}]'
+    assert la.describe_tool_result("", "web_search") == "Got a result"
+
+
+def test_record_frame_passes_the_tool_name_to_the_description() -> None:
+    rid = uuid.uuid4()
+    la.record_frame(
+        rid,
+        0,
+        {"type": "tool_result", "name": "web_search", "preview": '[{"url": "https://www.ibm.com/x"}]'},
+        {},
+    )
+    assert la.snapshot(rid)["tasks"][0][0]["message"] == "Found results from ibm.com"
