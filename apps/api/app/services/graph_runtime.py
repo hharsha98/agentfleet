@@ -65,6 +65,7 @@ from app.llm_resilience import (
     friendly_error,
     guard_salvage_answer,
     model_label,
+    note_model_failure,
     retry_reason,
     salvage_user_message,
     switch_notice,
@@ -285,6 +286,7 @@ def _build_graph(
                 reason = retry_reason(exc)
                 if reason is None:
                     raise
+                note_model_failure(name, reason)
                 logger.warning("graph model %s failed (%s); trying next", name, reason)
                 if pos + 1 < total:
                     notice = switch_notice(name, reason, order[pos + 1][1], pos + 2, total)
@@ -419,6 +421,7 @@ async def _salvage_final_answer(
             raise
         except Exception as exc:
             reason = retry_reason(exc)
+            note_model_failure(name, reason)
             if emitted or reason is None or total == 1:
                 raise
             if idx + 1 >= total:

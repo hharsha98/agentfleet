@@ -44,6 +44,7 @@ from app.llm_resilience import (
     fix_null_assistant_content,
     friendly_error,
     model_label,
+    note_model_failure,
     retry_reason,
     switch_notice,
 )
@@ -271,6 +272,7 @@ async def stream_chat_pydantic(
                     raise
                 except Exception as exc:
                     reason = retry_reason(exc)
+                    note_model_failure(name, reason)
                     if started_text or reason is None or total == 1:
                         raise
                     logger.warning("pydantic-ai model %s failed (%s); trying next", name, reason)

@@ -8,6 +8,7 @@ behaviour", the playground model list and the plain-English busy message.
 """
 
 import asyncio
+import time
 from types import SimpleNamespace
 
 import httpx
@@ -24,6 +25,7 @@ from app.llm_resilience import (
     friendly_error,
     is_retryable,
     model_label,
+    note_model_failure,
     notice_sink,
     resolved_model,
     retry_reason,
@@ -155,6 +157,41 @@ def test_candidates_capped_by_max_attempts(chain) -> None:
     chain.llm_chain_max_attempts = 3
     assert candidate_models("auto/best-chat") == CHAIN[:3]
     assert len(candidate_models("my/own-model")) == 3
+
+
+# --- rate-limit cool-down -------------------------------------------------------
+
+
+def test_a_rate_limited_model_is_tried_last_for_a_while(chain) -> None:
+    note_model_failure(LLAMA70, "rate-limited (429)")
+    assert candidate_models("auto/best-chat") == [MISTRAL, SCOUT, NEMOTRON, LLAMA8, LLAMA70]
+    # an agent's own model is moved back too
+    assert candidate_models(LLAMA70)[0] == MISTRAL
+    # other failures start no cool-down
+    note_model_failure(MISTRAL, "busy (503)")
+    note_model_failure(SCOUT, None)
+    assert candidate_models("auto/best-chat")[:2] == [MISTRAL, SCOUT]
+
+
+def test_the_cool_down_ends_and_all_cooling_keeps_the_order(chain) -> None:
+    import app.llm_resilience as lr
+
+    note_model_failure(LLAMA70, "rate-limited (429)")
+    lr._rate_limited_until[LLAMA70] = time.monotonic() - 1  # already over
+    assert candidate_models("auto/best-chat") == CHAIN
+    for model in CHAIN:
+        note_model_failure(model, "rate-limited (429)")
+    assert candidate_models("auto/best-chat") == CHAIN
+
+
+async def test_after_a_429_the_next_call_starts_on_a_model_that_answers(chain) -> None:
+    inner = FakeClient({LLAMA70: [status_error(429)], MISTRAL: [reply("one"), reply("two")]})
+    client = ResilientAsyncOpenAI(inner)
+    with notice_sink(lambda n: None):
+        await client.chat.completions.create(model="auto/best-chat", messages=[])
+        await client.chat.completions.create(model="auto/best-chat", messages=[])
+    # the second call does not wait for Llama's refusal again
+    assert inner.called_models == [LLAMA70, MISTRAL, MISTRAL]
 
 
 # --- what is retryable ----------------------------------------------------------

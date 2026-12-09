@@ -12,6 +12,7 @@ With Settings.llm_model_chain empty (default) NOTHING here changes behaviour:
 
 Pieces:
 - candidate_models / retry_reason / is_retryable: the rules.
+- note_model_failure: a model that answered 429 is tried last for a while.
 - notice_sink / emit_notice: a context-local channel the chat loops read to
   yield `notice` SSE frames. resolved_model(): which model answered.
 - ResilientAsyncOpenAI: wraps any AsyncOpenAI-shaped client.
@@ -21,6 +22,7 @@ Pieces:
 import asyncio
 import contextlib
 import logging
+import time
 from collections.abc import AsyncIterator, Callable, Iterator
 from contextvars import ContextVar
 from typing import Any
@@ -86,6 +88,34 @@ def chain_enabled() -> bool:
     return bool(chain_models())
 
 
+# --- rate-limit cool-down -----------------------------------------------------
+# Through the router a 429 takes about 25 s to come back, and on a free plan
+# it usually means "out of quota until the daily reset". So a model that
+# answered 429 is tried LAST for a while: only the first call waits for the
+# refusal, and the calls after it start on a model that still answers.
+RATE_LIMIT_COOLDOWN_SECONDS = 600.0
+_rate_limited_until: dict[str, float] = {}
+
+
+def note_model_failure(model: str, reason: str | None) -> None:
+    """Record a failed attempt; only a rate limit (429) starts a cool-down."""
+    if reason == "rate-limited (429)":
+        _rate_limited_until[model] = time.monotonic() + RATE_LIMIT_COOLDOWN_SECONDS
+
+
+def clear_model_cooldowns() -> None:
+    """Forget every cool-down (tests start from a clean slate)."""
+    _rate_limited_until.clear()
+
+
+def _cooling_models(models: list[str]) -> set[str]:
+    now = time.monotonic()
+    for model, until in list(_rate_limited_until.items()):
+        if until <= now:
+            del _rate_limited_until[model]
+    return {m for m in models if m in _rate_limited_until}
+
+
 def candidate_models(requested: str | None) -> list[str]:
     """Models to try, in order, for a request for `requested`.
 
@@ -104,6 +134,10 @@ def candidate_models(requested: str | None) -> list[str]:
     ordered.extend(chain)
     seen: set[str] = set()
     unique = [m for m in ordered if not (m in seen or seen.add(m))]
+    # Rate-limited models go last, keeping their usual order; when every
+    # model is cooling down, the order is unchanged.
+    cooling = _cooling_models(unique)
+    unique = [m for m in unique if m not in cooling] + [m for m in unique if m in cooling]
     return unique[: max(1, settings.llm_chain_max_attempts)]
 
 
@@ -571,6 +605,7 @@ class _ResilientCompletions:
                 if reason is None:
                     raise
                 failures.append((model, reason))
+                note_model_failure(model, reason)
                 logger.warning("model %s failed (%s); trying next", model, reason)
                 if index < total:
                     emit_notice(switch_notice(model, reason, candidates[index], index + 1, total))

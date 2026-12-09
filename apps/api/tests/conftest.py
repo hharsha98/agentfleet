@@ -308,3 +308,14 @@ async def _isolated_test_db():
         await conn.execute(Agent.__table__.insert(), agent_rows)
     await engine.dispose()
     yield
+
+
+@pytest.fixture(autouse=True)
+def _no_model_cooldowns():
+    """A fake 429 in one test must not reorder the model chain in the next
+    (app.llm_resilience keeps rate-limited models aside for a while)."""
+    from app.llm_resilience import clear_model_cooldowns
+
+    clear_model_cooldowns()
+    yield
+    clear_model_cooldowns()
