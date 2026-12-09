@@ -26,7 +26,15 @@ export default async function ChatPage() {
     // so the composer stays on screen without touching the shared layout
     // every other page relies on. `var(..., 59px)` repeats the CSS var's own
     // fallback so this still degrades sanely if the var is ever missing.
-    <div className="flex h-[calc(100dvh-var(--app-nav-h,59px))] flex-col overflow-hidden">
+    // The demo banner (shown by app/(app)/layout.tsx under the same env
+    // check) sits above the nav, so its fixed height comes off as well.
+    <div
+      className={`flex ${
+        process.env.DEMO_LOGIN_ENABLED === "1"
+          ? "h-[calc(100dvh-var(--app-nav-h,59px)-var(--demo-banner-h,33px))]"
+          : "h-[calc(100dvh-var(--app-nav-h,59px))]"
+      } flex-col overflow-hidden`}
+    >
       {/* Chat has no visible page title in the design (the agent chips row
           reads as the header) — smoke.spec.ts only asserts the "agents
           online" text below, but every page still gets a real h1 for a11y.

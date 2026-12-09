@@ -128,6 +128,11 @@ body {
      fallback, so a missing var degrades instead of producing an invalid
      calc(). If AppNav's header row ever changes height, update both. */
   --app-nav-h: 59px;
+
+  /* The demo banner above AppNav (components/demo-banner.tsx) is always one
+     line of exactly this height, so chat/page.tsx can subtract it too when
+     the banner is shown. */
+  --demo-banner-h: 33px;
 }
 
 /* Everything below is deliberately UNLAYERED plain CSS (not inside
