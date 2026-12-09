@@ -70,6 +70,7 @@ from app.llm_resilience import (
     out_of_daily_quota,
     retry_reason,
     salvage_max_tokens,
+    salvage_system_text,
     salvage_user_message,
     switch_notice,
 )
@@ -404,8 +405,12 @@ async def _salvage_final_answer(
         usage_events: list[dict] = []
         emitted = False
         finish_reason = None
+        messages = [
+            SystemMessage(content=salvage_system_text(name, salvage_messages[0].content)),
+            salvage_messages[1],
+        ]
         try:
-            async for chunk in salvage_model.astream(salvage_messages):
+            async for chunk in salvage_model.astream(messages):
                 content = chunk.content
                 if isinstance(content, str) and content:
                     buffer.append(content)

@@ -384,6 +384,21 @@ def salvage_max_tokens(model: str) -> int:
     return base
 
 
+# NVIDIA's Nemotron models skip their thinking when the system prompt ends with
+# this switch. Without it, in the final-answer step, Nemotron thought through
+# its whole budget and wrote nothing (finish_reason=length, twice on 9 Dec);
+# with it, it answered from the notes both times.
+REASONING_OFF_SWITCH = "/no_think"
+
+
+def salvage_system_text(model: str, system_text: str) -> str:
+    """The final-answer step's system prompt, with thinking switched off for a
+    reasoning model."""
+    if REASONING_MODEL_MARKER in (model or "").lower():
+        return f"{system_text}\n{REASONING_OFF_SWITCH}"
+    return system_text
+
+
 def destream_models_match(model: str | None) -> bool:
     """True when `model` is on a router whose real streams drop number-only
     chunks (Settings.llm_destream_prefixes)."""

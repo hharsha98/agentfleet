@@ -227,6 +227,15 @@ def test_the_daily_bench_lasts_until_utc_midnight_then_ends(chain) -> None:
     assert candidate_models("auto/best-chat") == CHAIN
 
 
+def test_the_final_answer_step_switches_thinking_off_only_for_a_reasoning_model() -> None:
+    from app.llm_resilience import salvage_max_tokens, salvage_system_text
+
+    assert salvage_system_text(NEMOTRON, "Rules.") == "Rules.\n/no_think"
+    assert salvage_system_text(LLAMA70, "Rules.") == "Rules."
+    assert salvage_max_tokens(NEMOTRON) == 4000
+    assert salvage_max_tokens(LLAMA70) == get_settings().llm_max_output_tokens
+
+
 def test_daily_quota_wording_is_found_even_in_a_wrapped_error() -> None:
     from app.llm_resilience import is_daily_quota_error
 
