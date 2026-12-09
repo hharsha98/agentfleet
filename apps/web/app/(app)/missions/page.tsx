@@ -905,19 +905,21 @@ export default function MissionsPage() {
           e.preventDefault();
           createRun();
         }}
-        className="mt-4 flex gap-2"
+        className="mt-4 flex flex-wrap gap-2 sm:flex-nowrap"
       >
+        {/* On a phone the goal gets its own full-width row, so a visitor
+            can read what they type; mic and Launch sit below it. */}
         <input
           value={goal}
           onChange={(e) => setGoal(e.target.value)}
           placeholder="Give the fleet a goal — the Orchestrator plans it, agents execute it…"
-          className="min-h-11 min-w-0 flex-1 rounded-md border border-hairline bg-transparent px-3 py-2 text-sm outline-none transition-colors duration-200 placeholder:text-muted focus:border-accent"
+          className="min-h-11 w-full min-w-0 flex-none sm:w-auto sm:flex-1 rounded-md border border-hairline bg-transparent px-3 py-2 text-sm outline-none transition-colors duration-200 placeholder:text-muted focus:border-accent"
         />
         <MicButton onTranscript={(t) => setGoal((v) => (v ? v + " " + t : t))} />
         <button
           type="submit"
           disabled={busy || !goal.trim()}
-          className="min-h-11 cursor-pointer rounded-md bg-accent px-4 py-2 text-sm font-medium text-white transition-opacity duration-200 hover:opacity-90 disabled:cursor-not-allowed disabled:opacity-40"
+          className="min-h-11 flex-1 sm:flex-none cursor-pointer rounded-md bg-accent px-4 py-2 text-sm font-medium text-white transition-opacity duration-200 hover:opacity-90 disabled:cursor-not-allowed disabled:opacity-40"
         >
           {busy ? "Launching…" : "Launch"}
         </button>

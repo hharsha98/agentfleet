@@ -124,11 +124,16 @@ export function StudioClient({
   const running = run.status === "running";
   const finished = run.status === "done";
 
-  // Is there a recorded run for this agent? Never offered when the file is missing.
+  // Is there a recorded run for this agent? The index lists the agents that
+  // have one, so an agent without a recording makes no failing request.
   useEffect(() => {
     let cancelled = false;
     (async () => {
       try {
+        const index = await fetch("/recorded/studio/index.json", { cache: "no-store" });
+        if (!index.ok) return;
+        const slugs: unknown = await index.json();
+        if (!Array.isArray(slugs) || !slugs.includes(agent.slug)) return;
         const res = await fetch(`/recorded/studio/${agent.slug}.json`, { cache: "no-store" });
         if (!res.ok) return;
         const rec = parseRecording(await res.json());
