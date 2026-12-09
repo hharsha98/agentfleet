@@ -209,10 +209,42 @@ export function finalDeliverables(tasks: MissionTask[]): MissionTask[] {
   return [[...finished].sort((a, b) => a.ordinal - b.ordinal).at(-1) as MissionTask];
 }
 
+/** Agents whose job is to check someone else's work, not to produce it. */
+const CHECKER_SLUGS = new Set(["fact-checker"]);
+
+/**
+ * The report body. When a final step only checks earlier work (a fact
+ * check), the checked work is the deliverable and the check follows it:
+ * the visitor asked for the recommendation, not for a review of it.
+ */
 export function deliverableMarkdown(tasks: MissionTask[]): string {
   const finals = finalDeliverables(tasks);
-  if (finals.length === 1) return finals[0].result.trim();
-  return finals.map((t) => `### ${t.title}\n\n${t.result.trim()}`).join("\n\n");
+  const byOrdinal = new Map(tasks.map((t) => [t.ordinal, t]));
+  const work: MissionTask[] = [];
+  const checks: MissionTask[] = [];
+  for (const f of finals) {
+    const checked = CHECKER_SLUGS.has(f.agent_slug)
+      ? (f.depends_on ?? [])
+          .map((o) => byOrdinal.get(o))
+          .filter((t): t is MissionTask => !!t && t.status === "done" && !!t.result?.trim())
+      : [];
+    if (checked.length === 0) {
+      work.push(f);
+      continue;
+    }
+    for (const c of checked) if (!work.includes(c)) work.push(c);
+    checks.push(f);
+  }
+  if (checks.length === 0) {
+    if (work.length === 1) return work[0].result.trim();
+    return work.map((t) => `### ${t.title}\n\n${t.result.trim()}`).join("\n\n");
+  }
+  const body =
+    work.length === 1
+      ? work[0].result.trim()
+      : work.map((t) => `### ${t.title}\n\n${t.result.trim()}`).join("\n\n");
+  const checkText = checks.map((c) => c.result.trim()).join("\n\n");
+  return `${body}\n\n---\n\n### Fact check\n\n${checkText}`;
 }
 
 export function formatReportDate(ms: number | null): string {

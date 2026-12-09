@@ -3,6 +3,7 @@ import test from "node:test";
 
 import {
   buildReportMarkdown,
+  deliverableMarkdown,
   finalDeliverables,
   formatDuration,
   frameIndexAt,
@@ -129,6 +130,23 @@ test("finalDeliverables picks tasks nothing depends on", () => {
     [2],
   );
   assert.deepEqual(finalDeliverables([]), []);
+});
+
+test("a final fact check follows the work it checked", () => {
+  const tasks = [
+    task({ ordinal: 1, result: "research" }),
+    task({ ordinal: 2, depends_on: [1], agent_slug: "creative-writer", result: "The recommendation" }),
+    task({ ordinal: 3, depends_on: [2], agent_slug: "fact-checker", result: "Claims verified" }),
+  ];
+  const md = deliverableMarkdown(tasks);
+  assert.ok(md.startsWith("The recommendation"));
+  assert.ok(md.includes("### Fact check\n\nClaims verified"));
+  // a normal last step is still the deliverable on its own
+  const plain = [task({ ordinal: 1, result: "a" }), task({ ordinal: 2, depends_on: [1], result: "final" })];
+  assert.equal(deliverableMarkdown(plain), "final");
+  // a fact check with nothing finished to check is shown as it is
+  const lone = [task({ ordinal: 1, agent_slug: "fact-checker", result: "only check" })];
+  assert.equal(deliverableMarkdown(lone), "only check");
 });
 
 test("mergeActivity is newest first and tags the agent", () => {
