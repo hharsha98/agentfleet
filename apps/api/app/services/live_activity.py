@@ -156,7 +156,19 @@ def _tool_aware_result(preview: str, name: str | None) -> str | None:
         else:
             head = "Got query results"
         return f"{head}: {cols}" if cols else head
+    if name == "fetch_url" and text and not text.startswith(_FETCH_PROBLEMS):
+        # A page's first line is often a menu word ("Build"); show its first
+        # real sentence instead.
+        for line in text.splitlines():
+            line = line.strip()
+            if len(line) >= 40:
+                return f"Read: {_short(line, 110)}"
+        return "Read the page"
     return None
+
+
+# fetch_url's own failure texts: shown as they are.
+_FETCH_PROBLEMS = ("Could not read page", "Blocked", "Invalid URL")
 
 
 def describe_tool_result(preview: str | None, name: str | None = None) -> str:

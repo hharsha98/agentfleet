@@ -115,6 +115,15 @@ export function summarizeToolResult(name: string | undefined, preview: string | 
       : "Got query results";
     return cols ? `${head}: ${cols}` : head;
   }
+  if (name === "fetch_url" && text && !/^(Could not read page|Blocked|Invalid URL)/.test(text)) {
+    // A page's first line is often a menu word ("Build"); show its first
+    // real sentence instead.
+    const sentence = text
+      .split("\n")
+      .map((l) => l.trim())
+      .find((l) => l.length >= 40);
+    return sentence ? `Read: ${short(sentence, 110)}` : "Read the page";
+  }
   return firstLine(text) || "Done";
 }
 

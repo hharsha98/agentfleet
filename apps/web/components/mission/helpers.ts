@@ -212,12 +212,13 @@ export function finalDeliverables(tasks: MissionTask[]): MissionTask[] {
 /**
  * Agents whose job is to check someone else's work, not to produce it, and
  * the heading their check gets in the report. (The planner sometimes ends a
- * writing mission with a Code Reviewer "review and finalize" step; its
- * output is a review, not the deliverable.)
+ * writing mission with a Code Reviewer or Meeting Summarizer "review and
+ * finalize" step; its output is a review or summary, not the deliverable.)
  */
 const CHECK_HEADINGS = new Map([
   ["fact-checker", "Fact check"],
   ["code-reviewer", "Review"],
+  ["meeting-summarizer", "Summary"],
 ]);
 
 /**

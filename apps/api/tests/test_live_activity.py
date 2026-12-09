@@ -155,6 +155,14 @@ def test_other_tools_and_unknown_names_keep_the_first_line_behaviour() -> None:
     assert la.describe_tool_result("", "web_search") == "Got a result"
 
 
+def test_a_read_page_shows_its_first_real_sentence() -> None:
+    page = "Build\nDocs\nLangChain is the platform for agent engineering, used by many teams.\nMore"
+    assert la.describe_tool_result(page, "fetch_url") == (
+        "Read: LangChain is the platform for agent engineering, used by many teams."
+    )
+    assert la.describe_tool_result("Build\nDocs", "fetch_url") == "Read the page"
+
+
 def test_record_frame_passes_the_tool_name_to_the_description() -> None:
     rid = uuid.uuid4()
     la.record_frame(

@@ -298,6 +298,9 @@ Rules:
   Independent tasks run in parallel — only add dependencies that are real.
 - Set needs_approval=true for consequential output a human should sign off
   (final deliverables, anything that would be sent/published).
+- The last task must produce the deliverable the user asked for (the report,
+  plan or recommendation itself). Do not end with a separate review, summary
+  or "finalize" task; if the work should be checked, add a fact-checker task.
 - Task descriptions must be self-contained instructions for that agent.
 
 Respond with ONLY this JSON, no other text:

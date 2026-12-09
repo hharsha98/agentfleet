@@ -155,6 +155,13 @@ test("a final fact check follows the work it checked", () => {
   const rmd = deliverableMarkdown(reviewed);
   assert.ok(rmd.startsWith("The recommendation"));
   assert.ok(rmd.includes("### Review\n\nLooks clear"));
+  // and so is a closing summary of the work
+  const summed = [
+    task({ ordinal: 1, agent_slug: "creative-writer", result: "The recommendation" }),
+    task({ ordinal: 2, depends_on: [1], agent_slug: "meeting-summarizer", result: "Summary: use X" }),
+  ];
+  assert.ok(deliverableMarkdown(summed).startsWith("The recommendation"));
+  assert.ok(deliverableMarkdown(summed).includes("### Summary\n\nSummary: use X"));
 });
 
 test("mergeActivity is newest first and tags the agent", () => {

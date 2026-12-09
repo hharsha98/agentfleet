@@ -51,3 +51,12 @@ test("other tools fall back to the first line, empty to Done", () => {
   assert.equal(summarizeToolResult("web_search", ""), "Done");
   assert.equal(summarizeToolResult(undefined, undefined), "Done");
 });
+
+test("a read page shows its first real sentence, not a menu word", () => {
+  const page = "Build\nDocs\nLangChain is the platform for agent engineering, used by many teams.\nMore";
+  assert.equal(
+    summarizeToolResult("fetch_url", page),
+    "Read: LangChain is the platform for agent engineering, used by many teams.",
+  );
+  assert.equal(summarizeToolResult("fetch_url", "Build\nDocs"), "Read the page");
+});
