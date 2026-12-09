@@ -20,7 +20,7 @@ const NOTE_STYLE: Record<Note["kind"], string> = {
  */
 export function DecisionBar({
   candidate,
-  champion,
+  rollbackTo,
   cycle,
   running,
   replaying,
@@ -32,7 +32,8 @@ export function DecisionBar({
   onRollback,
 }: {
   candidate: Playbook | null;
-  champion: Playbook | null;
+  /** Where Roll back goes: the champion's parent (see rollbackTarget). */
+  rollbackTo: Playbook | null;
   cycle: CycleBody | null;
   running: boolean;
   replaying: boolean;
@@ -44,7 +45,7 @@ export function DecisionBar({
   onRollback: () => void;
 }) {
   const [confirmAnyway, setConfirmAnyway] = useState(false);
-  const canRollback = !!champion && champion.generation > 0;
+  const canRollback = !!rollbackTo;
   if (!candidate && !canRollback && !note) return null;
 
   const verdict = candidate && cycle?.candidate_id === candidate.id ? cycle.verdict : null;
@@ -113,9 +114,9 @@ export function DecisionBar({
             </button>
           </>
         ) : null}
-        {canRollback && champion ? (
+        {rollbackTo ? (
           <button type="button" disabled={disabled} onClick={onRollback} className={BTN_SECONDARY}>
-            Roll back to G{champion.generation - 1}
+            Roll back to G{rollbackTo.generation}
           </button>
         ) : null}
       </div>

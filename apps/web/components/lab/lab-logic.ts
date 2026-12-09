@@ -145,6 +145,17 @@ export function findCandidate(generations: Playbook[]): Playbook | null {
   return candidates[0] ?? null;
 }
 
+/**
+ * The playbook a rollback returns to: the one the champion was made from
+ * (its parent), the same rule the server uses. Not simply generation - 1,
+ * because rejected and rolled-back playbooks also take a number. Null when
+ * there is nothing to go back to (generation 0, or the parent was reset away).
+ */
+export function rollbackTarget(champion: Playbook | null, generations: Playbook[]): Playbook | null {
+  if (!champion || champion.generation === 0 || !champion.parent_id) return null;
+  return generations.find((g) => g.id === champion.parent_id) ?? null;
+}
+
 // ---------- chart ----------
 
 export type ChartPoint = {

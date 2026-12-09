@@ -11,7 +11,7 @@ import { EvidenceTable } from "./evidence-table";
 import { FinishCard } from "./finish-card";
 import { GenerationTimeline } from "./generation-timeline";
 import { LabHeader } from "./lab-header";
-import { buildChartPoints, findCandidate } from "./lab-logic";
+import { buildChartPoints, findCandidate, rollbackTarget } from "./lab-logic";
 import { AGENT_TEXT, BTN_SECONDARY } from "./lab-ui";
 import { PlaybookDiff } from "./playbook-diff";
 import { ScoreChart } from "./score-chart";
@@ -188,7 +188,7 @@ export function LabClient() {
       <DecisionBar
         key={candidate?.id ?? "no-candidate"}
         candidate={candidate}
-        champion={champion}
+        rollbackTo={rollbackTarget(champion, state.generations)}
         cycle={cycle}
         running={running}
         replaying={replaying}

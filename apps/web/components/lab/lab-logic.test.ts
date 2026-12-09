@@ -17,6 +17,7 @@ import {
   replayLabel,
   replayTotalMs,
   revealedEvents,
+  rollbackTarget,
   scoreDelta,
   targetScore,
   valueY,
@@ -127,6 +128,17 @@ test("targetScore is champion held-out plus 3, or null", () => {
   assert.equal(targetScore(48), 51);
   assert.equal(targetScore(null), null);
   assert.equal(targetScore(99), 100);
+});
+
+test("rollbackTarget is the champion's parent, not generation - 1", () => {
+  const g0 = pb({ id: "g0", generation: 0, status: "retired" });
+  const g1 = pb({ id: "g1", generation: 1, parent_id: "g0", status: "rejected" });
+  const g2 = pb({ id: "g2", generation: 2, parent_id: "g0", status: "champion" });
+  assert.equal(rollbackTarget(g2, [g0, g1, g2])?.id, "g0");
+  assert.equal(rollbackTarget(pb({ id: "g0" }), [pb({ id: "g0" })]), null);
+  // the parent was reset away: nothing to roll back to
+  assert.equal(rollbackTarget(g2, [g1, g2]), null);
+  assert.equal(rollbackTarget(null, [g0]), null);
 });
 
 test("percentUsed handles zero limits", () => {

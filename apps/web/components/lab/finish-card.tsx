@@ -66,9 +66,6 @@ export function FinishCard({
       </p>
       <h2 className="mt-2 text-xl font-semibold tracking-tight sm:text-2xl">{headline}</h2>
       <p className="mt-2 max-w-3xl text-sm leading-relaxed text-muted">{body}</p>
-      {!failed && cycle.verdict_reason && verdict === "recommended" ? (
-        <p className="mt-2 max-w-3xl text-xs text-muted">{cycle.verdict_reason}</p>
-      ) : null}
 
       {verdict === "recommended" && !failed ? (
         <div className="mt-4 flex flex-col gap-2 sm:flex-row sm:items-center">
