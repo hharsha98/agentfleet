@@ -74,6 +74,40 @@ class ConversationOut(BaseModel):
     title: str
 
 
+class ConversationSummaryOut(BaseModel):
+    """One row of the chat history list (newest first, caller's own only)."""
+
+    id: uuid.UUID
+    agent_id: uuid.UUID
+    title: str
+    created_at: datetime
+    preview: str  # first user message, at most 140 characters
+    message_count: int  # user + assistant messages (tool plumbing not counted)
+    answered: bool  # at least one assistant message with real content
+
+
+class ConversationMessageOut(BaseModel):
+    model_config = ConfigDict(from_attributes=True)
+
+    id: uuid.UUID
+    role: str
+    content: str
+    tool_calls: list | None = None
+    model: str | None = None
+    tokens_in: int = 0
+    tokens_out: int = 0
+    latency_ms: int | None = None
+    created_at: datetime
+
+
+class ConversationDetailOut(BaseModel):
+    id: uuid.UUID
+    agent_id: uuid.UUID
+    title: str
+    created_at: datetime
+    messages: list[ConversationMessageOut]
+
+
 class MessageIn(BaseModel):
     # Hard cap: unbounded input is a memory/DB/provider-cost DoS vector on an
     # endpoint that has no auth yet (review finding, 2026-07-10).

@@ -13,7 +13,7 @@ import socket
 import uuid
 from datetime import date, datetime
 from decimal import Decimal
-from urllib.parse import urlparse
+from urllib.parse import parse_qs, urlparse
 
 import httpx
 import trafilatura
@@ -206,7 +206,7 @@ async def search_documents(
 
 _FETCH_TIMEOUT = 15.0
 _FETCH_MAX_BYTES = 2 * 1024 * 1024  # 2MB — guard against huge/streamed bodies
-_FETCH_TRUNCATE_CHARS = 6000
+_FETCH_TRUNCATE_CHARS = 4000  # lean: free models have small daily token allowances
 _FETCH_USER_AGENT = "Mozilla/5.0 (compatible; AgentFleetBot/1.0; +https://agentfleet.local)"
 
 
@@ -463,6 +463,228 @@ async def push_to_crm(contact_json: str) -> str:
         return f"CRM error: {type(exc).__name__}"
 
 
+# ── YouTube: public results page + watch page, no API key ────────────────────
+#
+# YouTube's public pages embed their data as JSON inside <script> tags
+# (`ytInitialData` on search results, `ytInitialPlayerResponse` on watch
+# pages). We locate the assignment and let json.JSONDecoder.raw_decode read
+# exactly one JSON value from there, instead of a fragile "up to </script>"
+# regex. Captions are NOT exposed to servers, so transcripts are unavailable —
+# the tool says so honestly rather than pretending.
+
+_YT_TIMEOUT = 12.0
+_YT_HEADERS = {
+    "User-Agent": (
+        "Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/537.36 "
+        "(KHTML, like Gecko) Chrome/124.0.0.0 Safari/537.36"
+    ),
+    "Accept-Language": "en-US,en;q=0.9",
+}
+_YT_DESCRIPTION_CHARS = 1500
+_YT_ID_RE = re.compile(r"^[A-Za-z0-9_-]{11}$")
+_YT_CHAPTER_RE = re.compile(r"^\(?((?:\d{1,2}:)?\d{1,2}:\d{2})\)?\s*[-–—:|]*\s*(.+)$")
+
+
+def _extract_json_after(html: str, marker: str):
+    """Decode the JSON value that follows `marker` (e.g. 'ytInitialData = ')."""
+    decoder = json.JSONDecoder()
+    pos = html.find(marker)
+    while pos != -1:
+        start = html.find("{", pos + len(marker) - 1)
+        # the value must begin right after the marker (only spaces between)
+        if start != -1 and not html[pos + len(marker) : start].strip():
+            try:
+                value, _ = decoder.raw_decode(html, start)
+                return value
+            except ValueError:
+                pass
+        pos = html.find(marker, pos + 1)
+    return None
+
+
+def _yt_is_consent_page(html: str, url: str = "") -> bool:
+    return "consent.youtube.com" in url or (
+        "consent.youtube.com" in html[:200000] and "ytInitialData" not in html
+    )
+
+
+def _yt_text(node) -> str:
+    """Text of a YouTube text object: {"simpleText": ..} or {"runs": [{"text": ..}]}."""
+    if not isinstance(node, dict):
+        return ""
+    if "simpleText" in node:
+        return str(node["simpleText"])
+    return "".join(str(r.get("text", "")) for r in node.get("runs", []) if isinstance(r, dict))
+
+
+def _yt_find_video_renderers(node, out: list) -> None:
+    """Depth-first walk collecting every `videoRenderer` object."""
+    if isinstance(node, dict):
+        for key, value in node.items():
+            if key == "videoRenderer" and isinstance(value, dict):
+                out.append(value)
+            else:
+                _yt_find_video_renderers(value, out)
+    elif isinstance(node, list):
+        for item in node:
+            _yt_find_video_renderers(item, out)
+
+
+def _parse_youtube_results(html: str, max_results: int) -> list[dict]:
+    data = _extract_json_after(html, "ytInitialData = ")
+    if data is None:
+        return []
+    renderers: list[dict] = []
+    _yt_find_video_renderers(data, renderers)
+    videos: list[dict] = []
+    seen: set[str] = set()
+    for r in renderers:
+        video_id = r.get("videoId")
+        endpoint = r.get("navigationEndpoint") or {}
+        if (
+            not isinstance(video_id, str)
+            or not _YT_ID_RE.match(video_id)
+            or video_id in seen
+            or "reelWatchEndpoint" in endpoint  # a Short
+        ):
+            continue
+        seen.add(video_id)
+        snippets = r.get("detailedMetadataSnippets") or []
+        snippet = _yt_text(snippets[0].get("snippetText")) if snippets else ""
+        videos.append(
+            {
+                "title": _yt_text(r.get("title")),
+                "channel": _yt_text(r.get("ownerText")),
+                "views": _yt_text(r.get("viewCountText")),
+                "length": _yt_text(r.get("lengthText")),
+                "published": _yt_text(r.get("publishedTimeText")),
+                "url": f"https://www.youtube.com/watch?v={video_id}",
+                "snippet": " ".join(snippet.split())[:200],
+            }
+        )
+        if len(videos) >= max_results:
+            break
+    return videos
+
+
+async def _yt_get(url: str, params: dict | None = None) -> httpx.Response:
+    async with httpx.AsyncClient(
+        timeout=_YT_TIMEOUT, follow_redirects=True, headers=_YT_HEADERS
+    ) as client:
+        return await client.get(url, params=params)
+
+
+async def youtube_search(query: str, max_results: int = 6) -> str:
+    query = (query or "").strip()
+    if not query:
+        return "Please give a search query."
+    try:
+        max_results = max(1, min(int(max_results), 10))
+    except (TypeError, ValueError):
+        max_results = 6
+    try:
+        res = await _yt_get("https://www.youtube.com/results", {"search_query": query})
+    except Exception as exc:
+        return f"YouTube search failed: {type(exc).__name__}"
+    html = res.text
+    if _yt_is_consent_page(html, str(res.url)):
+        return (
+            "YouTube showed a consent page instead of results, so no videos could be read. "
+            "Try web_search instead."
+        )
+    videos = _parse_youtube_results(html, max_results)
+    if not videos:
+        return f"No YouTube videos found for “{query}”."
+    lines = [f"Found {len(videos)} YouTube videos for “{query}”."]
+    for i, v in enumerate(videos, 1):
+        meta = " · ".join(x for x in (v["channel"], v["length"], v["views"], v["published"]) if x)
+        lines.append(f"{i}. {v['title']} — {meta}\n   {v['url']}")
+        if v["snippet"]:
+            lines.append(f"   {v['snippet']}")
+    return "\n".join(lines)
+
+
+def _yt_video_id(video: str) -> str | None:
+    video = (video or "").strip()
+    if _YT_ID_RE.match(video):
+        return video
+    parsed = urlparse(video if "://" in video else f"https://{video}")
+    host = (parsed.hostname or "").removeprefix("www.").removeprefix("m.")
+    if host == "youtu.be":
+        candidate = parsed.path.lstrip("/").split("/")[0]
+    elif host.endswith("youtube.com"):
+        if parsed.path == "/watch":
+            candidate = (parse_qs(parsed.query).get("v") or [""])[0]
+        else:
+            parts = [p for p in parsed.path.split("/") if p]
+            candidate = parts[1] if len(parts) >= 2 and parts[0] in ("shorts", "embed", "live") else ""
+    else:
+        return None
+    return candidate if _YT_ID_RE.match(candidate) else None
+
+
+def _yt_parse_chapters(description: str) -> list[str]:
+    chapters = []
+    for line in description.splitlines():
+        m = _YT_CHAPTER_RE.match(line.strip())
+        if m:
+            chapters.append(f"{m.group(1)} {m.group(2).strip()}")
+    # A single timestamp is probably not a chapter list.
+    return chapters if len(chapters) >= 2 else []
+
+
+def _yt_clock(seconds) -> str:
+    try:
+        total = int(seconds)
+    except (TypeError, ValueError):
+        return ""
+    h, rem = divmod(total, 3600)
+    m, s_ = divmod(rem, 60)
+    return f"{h}:{m:02d}:{s_:02d}" if h else f"{m}:{s_:02d}"
+
+
+async def youtube_video(video: str) -> str:
+    video_id = _yt_video_id(video)
+    if video_id is None:
+        return "That does not look like a YouTube link or video id."
+    try:
+        res = await _yt_get("https://www.youtube.com/watch", {"v": video_id})
+    except Exception as exc:
+        return f"YouTube lookup failed: {type(exc).__name__}"
+    html = res.text
+    if _yt_is_consent_page(html, str(res.url)):
+        return "YouTube showed a consent page instead of the video, so no details could be read."
+    player = _extract_json_after(html, "ytInitialPlayerResponse = ")
+    details = (player or {}).get("videoDetails") if isinstance(player, dict) else None
+    if not isinstance(details, dict) or not details.get("title"):
+        return f"No details found for YouTube video {video_id}."
+    micro = ((player.get("microformat") or {}).get("playerMicroformatRenderer")) or {}
+    description = str(details.get("shortDescription") or "")
+    views = details.get("viewCount")
+    try:
+        views_text = f"{int(views):,} views"
+    except (TypeError, ValueError):
+        views_text = ""
+    lines = [
+        f"YouTube video details: {details.get('title')}",
+        f"Channel: {details.get('author', 'unknown')}",
+        f"Length: {_yt_clock(details.get('lengthSeconds')) or 'unknown'}",
+    ]
+    if views_text:
+        lines.append(f"Views: {views_text}")
+    if micro.get("publishDate"):
+        lines.append(f"Published: {str(micro['publishDate'])[:10]}")
+    lines.append(f"URL: https://www.youtube.com/watch?v={video_id}")
+    if description:
+        cut = description[:_YT_DESCRIPTION_CHARS]
+        lines.append("Description:\n" + cut + ("…" if len(description) > len(cut) else ""))
+    chapters = _yt_parse_chapters(description)
+    if chapters:
+        lines.append("Chapters:\n" + "\n".join(chapters))
+    lines.append("Transcript: not available from this server.")
+    return "\n".join(lines)
+
+
 TOOLS: dict[str, dict] = {
     "web_search": {
         "spec": {
@@ -507,6 +729,53 @@ TOOLS: dict[str, dict] = {
             },
         },
         "run": fetch_url,
+    },
+    "youtube_search": {
+        "spec": {
+            "type": "function",
+            "function": {
+                "name": "youtube_search",
+                "description": (
+                    "Search YouTube and get real videos back: title, channel, length, views, "
+                    "published date, link and a short description snippet. No transcripts."
+                ),
+                "parameters": {
+                    "type": "object",
+                    "properties": {
+                        "query": {"type": "string", "description": "What to search YouTube for"},
+                        "max_results": {
+                            "type": "integer",
+                            "description": "How many videos to return (default 6, max 10)",
+                        },
+                    },
+                    "required": ["query"],
+                },
+            },
+        },
+        "run": youtube_search,
+    },
+    "youtube_video": {
+        "spec": {
+            "type": "function",
+            "function": {
+                "name": "youtube_video",
+                "description": (
+                    "Get details for one YouTube video: title, channel, length, views, "
+                    "publish date, description and chapters. Transcripts are not available."
+                ),
+                "parameters": {
+                    "type": "object",
+                    "properties": {
+                        "video": {
+                            "type": "string",
+                            "description": "A YouTube URL or the 11-character video id",
+                        },
+                    },
+                    "required": ["video"],
+                },
+            },
+        },
+        "run": youtube_video,
     },
     "search_documents": {
         "spec": {

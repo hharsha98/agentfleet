@@ -31,14 +31,16 @@ import re
 import time
 import traceback
 import uuid
+from datetime import datetime, timezone
 
-from sqlalchemy import func, select
+from sqlalchemy import func, or_, select
 
 from app.config import get_settings
 from app.db import SessionLocal
 from app.models import Agent, Conversation, Run, RunTask
 from app.providers import get_llm_client
 from app.services.budget import check_budget
+from app.services import live_activity
 from app.services.chat import stream_chat
 
 logger = logging.getLogger(__name__)
@@ -474,44 +476,186 @@ def parse_repair_plan(text: str, valid_slugs: set[str], next_ordinal: int) -> li
     return normalized
 
 
+PLAN_ATTEMPTS = 3
+PLAN_RETRY_NUDGE = (
+    'Your previous reply was not valid JSON with a non-empty "tasks" list. '
+    "Reply with ONLY the JSON object."
+)
+
+
+def _now() -> datetime:
+    return datetime.now(timezone.utc)
+
+
+def fallback_plan(goal: str, valid_slugs: set[str]) -> list[dict]:
+    """Deterministic "standard" plan used when the planner model cannot produce
+    one: research -> write -> check. Keyword routing picks the researcher;
+    only agents that actually exist are used (missing ones are dropped, and
+    "orchestrator" stands in if no researcher exists at all)."""
+    text = (goal or "").lower()
+
+    def has(*words: str) -> bool:
+        return any(w in text for w in words)
+
+    if has("youtube", "video"):
+        researcher = "youtube-research"
+    elif has("market", "company", "competitor", "stock"):
+        researcher = "market-intelligence"
+    elif has("code", " pr ", "pull request", "diff"):
+        researcher = "code-reviewer"
+    elif has("architecture", "design a system", "system design"):
+        researcher = "system-architect"
+    elif has("patent"):
+        researcher = "patent-scout"
+    else:
+        researcher = "deep-research"
+    if researcher not in valid_slugs:
+        researcher = "deep-research" if "deep-research" in valid_slugs else "orchestrator"
+
+    brief = (goal or "").strip()
+    plan: list[dict] = [
+        {
+            "title": "Research the goal",
+            "description": f"Research this goal and collect the key facts with sources: {brief}",
+            "agent_slug": researcher,
+            "depends_on": [],
+            "needs_approval": False,
+        }
+    ]
+    if "creative-writer" in valid_slugs:
+        plan.append(
+            {
+                "title": "Write the deliverable",
+                "description": (
+                    "Using the research from the previous task, write the final deliverable "
+                    f"for this goal in clear, well-structured prose: {brief}"
+                ),
+                "agent_slug": "creative-writer",
+                "depends_on": [0],
+                "needs_approval": False,
+            }
+        )
+    if "fact-checker" in valid_slugs:
+        plan.append(
+            {
+                "title": "Check the facts",
+                "description": (
+                    "Verify the main claims in the deliverable against the research and "
+                    "flag anything unsupported."
+                ),
+                "agent_slug": "fact-checker",
+                "depends_on": [len(plan) - 1],
+                "needs_approval": False,
+            }
+        )
+    return plan
+
+
+def _plain_planning_error(exc: Exception) -> str:
+    text = str(exc).strip()
+    if "budget" in text.lower() or "limit" in text.lower():
+        return f"Planning stopped because a usage limit was reached: {text[:200]}"
+    return f"Planning stopped because of an internal error ({type(exc).__name__}). Please try again."
+
+
 async def plan_and_execute(run_id: uuid.UUID) -> None:
-    """Background entrypoint: plan the goal, then drive execution."""
+    """Background entrypoint: plan the goal, then drive execution.
+
+    Planning never dead-ends on one bad model answer: up to PLAN_ATTEMPTS tries
+    (later tries append a corrective message), then a deterministic fallback
+    plan, with a plain-English `run.note` saying what happened. A NON-model
+    failure (database, budget) marks the run failed and records the reason."""
+    live_activity.record(run_id, None, "phase", "Planning the mission…")
     try:
         async with SessionLocal() as session:
             run = await session.get(Run, run_id)
-            agents = (await session.execute(select(Agent))).scalars().all()
+            # Built-in agents plus the run owner's own — never another user's.
+            roster_filter = Agent.is_builtin.is_(True)
+            if run.user_id is not None:
+                roster_filter = or_(roster_filter, Agent.user_id == run.user_id)
+            agents = (await session.execute(select(Agent).where(roster_filter))).scalars().all()
             roster = "\n".join(f"- {a.slug}: {a.description}" for a in agents)
             valid_slugs = {a.slug for a in agents}
+            goal = run.goal
 
             client = get_llm_client()
             settings = get_settings()
             # The "brain" call: planning quality gates the whole run, so it may
             # use a stronger model than the task executors (tiered routing).
             planner = settings.planner_model or settings.default_model
-            response = await client.chat.completions.create(
-                model=planner,
-                messages=[
-                    {
-                        "role": "user",
-                        "content": PLAN_PROMPT.format(
-                            max_tasks=MAX_PLAN_TASKS, roster=roster, goal=run.goal
-                        ),
-                    }
-                ],
-                temperature=0.2,
-            )
-            plan = parse_plan(response.choices[0].message.content or "", valid_slugs)
+            messages = [
+                {
+                    "role": "user",
+                    "content": PLAN_PROMPT.format(max_tasks=MAX_PLAN_TASKS, roster=roster, goal=goal),
+                }
+            ]
+            plan: list[dict] | None = None
+            for attempt in range(1, PLAN_ATTEMPTS + 1):
+                if attempt > 1:
+                    messages.append({"role": "user", "content": PLAN_RETRY_NUDGE})
+                    live_activity.record(
+                        run_id,
+                        None,
+                        "notice",
+                        f"The planner's answer was not a usable plan — trying again "
+                        f"(try {attempt} of {PLAN_ATTEMPTS})",
+                    )
+                try:
+                    response = await client.chat.completions.create(
+                        model=planner, messages=messages, temperature=0.2
+                    )
+                    reply = response.choices[0].message.content or ""
+                except Exception as exc:
+                    # A provider error is a model-side problem too: retry, and
+                    # if it persists the fallback plan still gives a run.
+                    logger.warning("planner call failed for run %s: %s", run_id, exc)
+                    live_activity.record(
+                        run_id, None, "error", f"The planner model returned an error ({type(exc).__name__})"
+                    )
+                    continue
+                try:
+                    plan = parse_plan(reply, valid_slugs)
+                    break
+                except ValueError as exc:
+                    logger.warning("plan attempt %d for run %s unusable: %s", attempt, run_id, exc)
+                    messages.append({"role": "assistant", "content": reply[:2000]})
+                except Exception as exc:  # malformed JSON etc.
+                    logger.warning("plan attempt %d for run %s unparsable: %s", attempt, run_id, exc)
+                    messages.append({"role": "assistant", "content": reply[:2000]})
+
+            if plan is None:
+                plan = fallback_plan(goal, valid_slugs)
+                run.note = (
+                    f"The planner model couldn't produce a valid plan after {PLAN_ATTEMPTS} tries, "
+                    "so the fleet used its standard research → write → check plan."
+                )
+                live_activity.record(
+                    run_id, None, "notice", "Using the standard research → write → check plan instead"
+                )
             for i, spec in enumerate(plan):
                 session.add(RunTask(run_id=run.id, ordinal=i, **spec))
             run.status = "running"
             await session.commit()
-    except Exception:
+            live_activity.record(
+                run_id,
+                None,
+                "phase",
+                f"Planned {len(plan)} task{'s' if len(plan) != 1 else ''} for "
+                f"{len({s['agent_slug'] for s in plan})} agent"
+                f"{'s' if len({s['agent_slug'] for s in plan}) != 1 else ''}",
+            )
+    except Exception as exc:
         logger.exception("planning failed for run %s", run_id)
-        async with SessionLocal() as session:
-            run = await session.get(Run, run_id)
-            if run:
-                run.status = "failed"
-                await session.commit()
+        try:
+            async with SessionLocal() as session:
+                run = await session.get(Run, run_id)
+                if run:
+                    run.status = "failed"
+                    run.note = _plain_planning_error(exc)
+                    await session.commit()
+        except Exception:
+            logger.exception("could not record planning failure for run %s", run_id)
+        live_activity.record(run_id, None, "error", "Planning failed")
         return
 
     await execute_run(run_id)
@@ -555,6 +699,44 @@ def _effectively_done(task: RunTask, by_ordinal: dict[int, RunTask]) -> bool:
 
 
 async def execute_run(run_id: uuid.UUID) -> None:
+    """Run the DAG; if anything unexpected escapes, never leave the run (or its
+    tasks) stuck "running" — see _fail_run_safely."""
+    try:
+        await _execute_run_inner(run_id)
+    except Exception as exc:
+        logger.exception("execute_run crashed for run %s", run_id)
+        await _fail_run_safely(run_id, exc)
+
+
+async def _fail_run_safely(run_id: uuid.UUID, exc: Exception) -> None:
+    """Mark in-progress tasks failed and put the run into a terminal state with
+    a plain-English note. Best effort: errors here are logged, never raised."""
+    detail = str(exc).strip()
+    reason = f"{type(exc).__name__}: {detail}" if detail else type(exc).__name__
+    try:
+        async with SessionLocal() as session:
+            tasks = (
+                (await session.execute(select(RunTask).where(RunTask.run_id == run_id)))
+                .scalars()
+                .all()
+            )
+            for t in tasks:
+                if t.status == "in_progress":
+                    t.status = "failed"
+                    t.error = _truncate(f"Interrupted: {reason}")
+                    t.finished_at = _now()
+            any_done = any(t.status == "done" for t in tasks)
+            run = await session.get(Run, run_id)
+            if run is not None:
+                run.status = "done_with_issues" if any_done else "failed"
+                run.note = _truncate(f"Something went wrong inside the orchestrator: {reason}", 500)
+            await session.commit()
+        live_activity.record(run_id, None, "error", "Something went wrong inside the orchestrator")
+    except Exception:
+        logger.exception("could not record orchestrator failure for run %s", run_id)
+
+
+async def _execute_run_inner(run_id: uuid.UUID) -> None:
     """Drive the DAG until every task reaches a terminal state, or the run
     pauses for approval. A task's own failure no longer stops the run
     (Claude-Code-style: diagnose and keep going, see _execute_task) — only a
@@ -624,6 +806,7 @@ async def execute_run(run_id: uuid.UUID) -> None:
                 for t in tasks:
                     if t.status == "todo" and set(t.depends_on or []) & blocked:
                         t.status = "skipped"
+                        t.finished_at = _now()
                         blocked.add(t.ordinal)
                         changed = True
 
@@ -652,6 +835,8 @@ async def execute_run(run_id: uuid.UUID) -> None:
                     reviewing = True
                 else:
                     t.status = "in_progress"
+                    t.started_at = _now()
+                    t.finished_at = None
                     ready.append(t.id)
 
             run = await session.get(Run, run_id)
@@ -677,7 +862,10 @@ async def execute_run(run_id: uuid.UUID) -> None:
 
 
 async def _run_turn(
-    conversation_id: uuid.UUID, prompt: str, model_override: str | None = None
+    conversation_id: uuid.UUID,
+    prompt: str,
+    model_override: str | None = None,
+    activity: tuple[uuid.UUID, int] | None = None,
 ) -> tuple[str, dict, str | None, dict]:
     """Run one stream_chat turn to completion. Returns (text, usage, error,
     evidence) — `usage` is {} when the turn errored (stream_chat only emits a
@@ -696,8 +884,13 @@ async def _run_turn(
     (even as None) — this keeps the call shape `stream_chat(conversation_id,
     prompt)` byte-for-byte identical to before this parameter existed on the
     common (unescalated) path, so every test double already monkeypatching
-    `stream_chat` with a 2-argument fake keeps working unchanged."""
+    `stream_chat` with a 2-argument fake keeps working unchanged.
+
+    `activity` = (run_id, task ordinal): when given, every frame is also
+    translated into one short human sentence for the live mission board
+    (services/live_activity.py). Purely decorative — it never affects the turn."""
     text, usage, error = "", {}, None
+    activity_state: dict = {}
     last_tool: str | None = None
     last_tool_output: str | None = None
     guardrail_flags: list | None = None
@@ -710,6 +903,11 @@ async def _run_turn(
         async for frame in stream:
             event = json.loads(frame[6:])  # strip "data: " SSE framing
             etype = event["type"]
+            if activity is not None:
+                try:
+                    live_activity.record_frame(activity[0], activity[1], event, activity_state)
+                except Exception:  # decoration must never break a task
+                    logger.debug("live activity record failed", exc_info=True)
             if etype == "token":
                 # Belt and braces. services/chat.py now normalises provider
                 # content blocks to text at the source, but there are three
@@ -925,6 +1123,7 @@ async def _attempt_replan(
 
                 task.status = "superseded"
                 task.superseded_by = replacement_ordinal
+                task.finished_at = _now()
                 await session.commit()
 
             # Propagate THIS task's own (possibly already-inherited)
@@ -995,7 +1194,14 @@ async def _execute_task(
         # `agent` later: this is attempt 1's model and the ladder's rung-0
         # fallback, needed after this session block closes.
         agent_model = agent.model
-        conversation = Conversation(agent_id=agent.id, title=f"run-task {task.title[:50]}")
+        run_row = await session.get(Run, task.run_id)
+        # user_id: so search_documents sees the visitor's uploads; the
+        # "[mission] " title prefix hides these throwaway chats from history.
+        conversation = Conversation(
+            agent_id=agent.id,
+            user_id=run_row.user_id if run_row is not None else None,
+            title=f"[mission] {task.title[:50]}",
+        )
         session.add(conversation)
         await session.commit()
         conversation_id = conversation.id
@@ -1007,6 +1213,9 @@ async def _execute_task(
         run_id = task.run_id
         task_ordinal = task.ordinal
         task_title = task.title
+
+    live_activity.record(run_id, task_ordinal, "phase", "Started")
+    task_started = time.monotonic()
 
     prior = "\n\n".join(f"[Result of task {d}]\n{context.get(d, '')[:3000]}" for d in deps)
     prompt = f"{prior}\n\nYour task: {brief}" if prior else f"Your task: {brief}"
@@ -1063,7 +1272,9 @@ async def _execute_task(
 
     while True:
         attempts += 1
-        text, usage, error, evidence = await _run_turn(conversation_id, prompt, model_override)
+        text, usage, error, evidence = await _run_turn(
+            conversation_id, prompt, model_override, activity=(run_id, task_ordinal)
+        )
         spent["tokens_in"] += usage.get("tokens_in", 0) or 0
         spent["tokens_out"] += usage.get("tokens_out", 0) or 0
         spent["cost_usd"] += float(usage.get("cost_usd", 0) or 0)
@@ -1280,6 +1491,7 @@ async def _execute_task(
         else:
             task.status = "done"
             task.result = text
+        task.finished_at = _now()
         task.attempts = attempts
         task.heal_log = heal_log
         task.tokens_in = spent["tokens_in"]
@@ -1288,4 +1500,14 @@ async def _execute_task(
         task.latency_ms = spent["latency_ms"] or None
         await session.commit()
         outcome = task.status
+        failure_reason = task.error
+    elapsed = int(round(time.monotonic() - task_started))
+    if outcome == "done":
+        live_activity.record(run_id, task_ordinal, "phase", f"Done in {elapsed} s")
+    elif outcome == "failed":
+        live_activity.record(
+            run_id, task_ordinal, "error", f"Failed: {_truncate(failure_reason, 120)}"
+        )
+    else:
+        live_activity.record(run_id, task_ordinal, "phase", "Replaced by a new step")
     logger.info("task %s -> %s (attempts=%d)", task_id, outcome, attempts)
