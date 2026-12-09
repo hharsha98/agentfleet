@@ -1,0 +1,66 @@
+{
+ "agent_slug": "deep-research",
+ "prompt": "Compare the most used AI agent frameworks in 2026 (for example LangGraph, CrewAI, AutoGen). What is each best at, and where do they struggle? Cite sources.",
+ "captured_at": "2026-12-09T21:13:03Z",
+ "real_duration_ms": 15900,
+ "model_label": "Llama 3.3 70B",
+ "events": [
+  {
+   "t_ms": 1707,
+   "event": {
+    "type": "tool_call",
+    "name": "web_search",
+    "arguments": {
+     "query": "comparison of LangGraph, CrewAI, and AutoGen AI frameworks 2026"
+    }
+   }
+  },
+  {
+   "t_ms": 2360,
+   "event": {
+    "type": "tool_result",
+    "name": "web_search",
+    "preview": "[{\"title\": \"LangGraph vs CrewAI vs AutoGen: Best AI Agent Framework 2026 ...\", \"url\": \"https://www.spheron.network/blog/langgraph-vs-crewai-vs-autogen-2026/\", \"snippet\": \"Aug 18, 2026 · LangGraph vs CrewAI vs AutoGen compared for production: state management, observability, human-in-the-loop recover"
+   }
+  },
+  {
+   "t_ms": 4118,
+   "event": {
+    "type": "tool_call",
+    "name": "fetch_url",
+    "arguments": {
+     "url": "https://www.spheron.network/blog/langgraph-vs-crewai-vs-autogen-2026/"
+    }
+   }
+  },
+  {
+   "t_ms": 4491,
+   "event": {
+    "type": "tool_result",
+    "name": "fetch_url",
+    "preview": "LangGraph vs CrewAI is the wrong comparison on its own. The real question in 2026 is LangGraph vs CrewAI vs AutoGen, and only two of the three are still worth building new production systems on. AutoGen was moved to maintenance mode by Microsoft, meaning it receives bug fixes and security patches bu"
+   }
+  },
+  {
+   "t_ms": 15868,
+   "event": {
+    "type": "token",
+    "content": "Based on the search results and the text of the webpage, here are the key findings:\n\n*   LangGraph is best for low-level control of durable agents, with features like explicit typed state, checkpointing, and a directed graph model.\n*   CrewAI is best for fast role-based teams, with features like autonomous roles, event-driven control, and a hierarchical task pipeline.\n*   AutoGen is no longer recommended, as it has been moved to maintenance mode by Microsoft and is no longer receiving new features.\n\nThe final answer to the user's question is that the choice of AI agent framework depends on the specific needs of the project. LangGraph is suitable for projects that require low-level control and durability, while CrewAI is better for projects that require fast role-based teams and event-driven control. AutoGen is not recommended due to its maintenance mode status.\n\nSources:\n\n*   [https://www.spheron.network/blog/langgraph-vs-crewai-vs-autogen-2026/](https://www.spheron.network/blog/langgraph-vs-crewai-vs-autogen-2026/)\n*   [https://scrimba.com/articles/best-ai-agent-frameworks/](https://scrimba.com/articles/best-ai-agent-frameworks/)\n*   [https://devops.gheware.com/blog/posts/langgraph-vs-crewai-vs-autogen-comparison-2026.html](https://devops.gheware.com/blog/posts/langgraph-vs-crewai-vs-autogen-comparison-2026.html)\n*   [https://decodethefuture.org/en/langgraph-vs-crewai-vs-autogen-2026/](https://decodethefuture.org/en/langgraph-vs-crewai-vs-autogen-2026/)\n*   [https://cordum.io/blog/ai-agent-frameworks-comparison](https://cordum.io/blog/ai-agent-frameworks-comparison)"
+   }
+  },
+  {
+   "t_ms": 15899,
+   "event": {
+    "type": "done",
+    "model": "cloudflare-ai/@cf/meta/llama-3.3-70b-instruct-fp8-fast",
+    "model_label": "Llama 3.3 70B",
+    "usage": {
+     "tokens_in": 4357,
+     "tokens_out": 462,
+     "cost_usd": 0.0,
+     "latency_ms": 15803
+    }
+   }
+  }
+ ]
+}

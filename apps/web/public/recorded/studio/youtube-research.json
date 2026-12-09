@@ -1,0 +1,49 @@
+{
+ "agent_slug": "youtube-research",
+ "prompt": "Find the 3 best YouTube videos to learn LangGraph in 2026 and say what each one teaches.",
+ "captured_at": "2026-12-09T21:12:39Z",
+ "real_duration_ms": 14566,
+ "model_label": "Llama 3.3 70B",
+ "events": [
+  {
+   "t_ms": 4385,
+   "event": {
+    "type": "tool_call",
+    "name": "youtube_search",
+    "arguments": {
+     "query": "LangGraph tutorial 2026",
+     "max_results": "3"
+    }
+   }
+  },
+  {
+   "t_ms": 6363,
+   "event": {
+    "type": "tool_result",
+    "name": "youtube_search",
+    "preview": "Found 3 YouTube videos for “LangGraph tutorial 2026”.\n1. LangGraph Explained in 4 minutes (LangGraph Tutorial) — CodeHead · 4:30 · 128,624 views · 4mo ago\n   https://www.youtube.com/watch?v=A4p8AOu2rMM\n   Git gud at coding for FREE with Scrimba https://scrimba.com/courses:free?via=codehead (and save"
+   }
+  },
+  {
+   "t_ms": 14512,
+   "event": {
+    "type": "token",
+    "content": "Here are the top 3 YouTube videos to learn LangGraph in 2026:\n1. **LangGraph Explained in 4 minutes (LangGraph Tutorial)** by CodeHead, 4:30, 128,624 views, [https://www.youtube.com/watch?v=A4p8AOu2rMM](https://www.youtube.com/watch?v=A4p8AOu2rMM). This video teaches a brief introduction to LangGraph.\n2. **LangGraph Crash Course - Agent Workflows in Python** by NeuralNine, 53:13, 59,117 views, [https://www.youtube.com/watch?v=uWLJAtMOVT0](https://www.youtube.com/watch?v=uWLJAtMOVT0). This video teaches how to use LangGraph for agent workflows in Python.\n3. **LangGraph Complete Course for Beginners – Complex AI Agents with Python** by freeCodeCamp.org, 3:09:52, 1,219,930 views, [https://www.youtube.com/watch?v=jGg_1h0qzaM](https://www.youtube.com/watch?v=jGg_1h0qzaM). This video teaches a comprehensive course on LangGraph for building complex AI agents with Python.\n\nThe #1 video is first because it provides a concise and introductory explanation of LangGraph, making it a great starting point for beginners."
+   }
+  },
+  {
+   "t_ms": 14565,
+   "event": {
+    "type": "done",
+    "model": "cloudflare-ai/@cf/meta/llama-3.3-70b-instruct-fp8-fast",
+    "model_label": "Llama 3.3 70B",
+    "usage": {
+     "tokens_in": 1950,
+     "tokens_out": 321,
+     "cost_usd": 0.0,
+     "latency_ms": 14334
+    }
+   }
+  }
+ ]
+}
