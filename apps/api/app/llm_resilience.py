@@ -1,0 +1,431 @@
+"""Model failover for free, rate-limited LLM endpoints.
+
+Why this exists: the free router alias (`auto/best-chat`) tries dozens of
+models, many retired, and answers HTTP 503 "Maximum combo retry limit
+reached" after ~10 s. A handful of pinned models do work. So every LLM call
+walks an ordered chain of models (Settings.llm_model_chain) and moves on to
+the next one when a model is busy, retired, slow or silent — telling the UI
+what it is doing through "notice" frames instead of going quiet.
+
+With Settings.llm_model_chain empty (default) NOTHING here changes behaviour:
+`ResilientAsyncOpenAI` is a pure pass-through.
+
+Pieces:
+- candidate_models / retry_reason / is_retryable: the rules.
+- notice_sink / emit_notice: a context-local channel the chat loops read to
+  yield `notice` SSE frames. resolved_model(): which model answered.
+- ResilientAsyncOpenAI: wraps any AsyncOpenAI-shaped client.
+- friendly_error: plain-English text for error frames.
+"""
+
+import asyncio
+import contextlib
+import logging
+from collections.abc import AsyncIterator, Callable, Iterator
+from contextvars import ContextVar
+from typing import Any
+
+import httpx
+import openai
+
+from app.config import get_settings
+
+logger = logging.getLogger(__name__)
+
+# The reasoning model burns tokens "thinking" before it writes; with a small
+# max_tokens it returns empty text. Give it room.
+REASONING_MODEL_MARKER = "nemotron"
+REASONING_MIN_TOKENS = 400
+
+_MODEL_LABELS = {
+    "cloudflare-ai/@cf/meta/llama-3.3-70b-instruct-fp8-fast": "Llama 3.3 70B",
+    "cloudflare-ai/@cf/mistralai/mistral-small-3.1-24b-instruct": "Mistral Small 3.1",
+    "cloudflare-ai/@cf/meta/llama-4-scout-17b-16e-instruct": "Llama 4 Scout",
+    "openrouter/nvidia/nemotron-3.5-lightning:free": "Nemotron 3.5 Lightning",
+    "cloudflare-ai/@cf/meta/llama-3.1-8b-instruct-fast": "Llama 3.1 8B",
+    "auto/best-chat": "OmniRoute auto",
+}
+
+
+def model_label(model_id: str | None) -> str:
+    """Short human name for a model id (table in the demo contracts);
+    unknown ids fall back to their last path segment."""
+    if not model_id:
+        return ""
+    if model_id in _MODEL_LABELS:
+        return _MODEL_LABELS[model_id]
+    return model_id.rstrip("/").rsplit("/", 1)[-1]
+
+
+# --- configuration helpers ---------------------------------------------------
+
+
+def _split(value: str) -> list[str]:
+    return [p.strip() for p in (value or "").split(",") if p.strip()]
+
+
+def chain_models() -> list[str]:
+    """The configured fallback chain (empty list = failover off)."""
+    return _split(get_settings().llm_model_chain)
+
+
+def router_aliases() -> set[str]:
+    return set(_split(get_settings().llm_router_aliases))
+
+
+def chain_enabled() -> bool:
+    return bool(chain_models())
+
+
+def candidate_models(requested: str | None) -> list[str]:
+    """Models to try, in order, for a request for `requested`.
+
+    Chain empty -> just [requested] (today's behaviour). Otherwise the
+    requested model goes first unless it is a router alias (those are served
+    by the chain and never called), then the chain; duplicates dropped; capped
+    at Settings.llm_chain_max_attempts.
+    """
+    settings = get_settings()
+    chain = chain_models()
+    if not chain:
+        return [requested] if requested else []
+    ordered: list[str] = []
+    if requested and requested not in router_aliases():
+        ordered.append(requested)
+    ordered.extend(chain)
+    seen: set[str] = set()
+    unique = [m for m in ordered if not (m in seen or seen.add(m))]
+    return unique[: max(1, settings.llm_chain_max_attempts)]
+
+
+# --- what counts as "try the next model" -----------------------------------
+
+
+class EmptyAnswerError(RuntimeError):
+    """A model answered 200 but with no text and no tool calls."""
+
+
+class AllModelsBusyError(RuntimeError):
+    """Every model in the chain failed. The message is plain English and is
+    worded so services/orchestrator.py::classify_failure labels it
+    "transient" ("rate limit" is one of its keywords)."""
+
+    def __init__(self, tried: int, details: list[tuple[str, str]] | None = None) -> None:
+        self.tried = tried
+        self.details = details or []
+        noun = "model is" if tried == 1 else "models are"
+        super().__init__(
+            f"All {tried} free AI {noun} busy or out of quota right now (rate limit). "
+            "Please try again in a minute."
+        )
+
+
+_CATALOG_HINTS = (
+    "not available in the active live catalog",
+    "unknown model",
+    "model not found",
+    "does not exist",
+    "deprecated",
+    "end of life",
+    "decommissioned",
+    "no longer available",
+)
+
+
+def _status_reason(status: int, message: str) -> str | None:
+    lower = (message or "").lower()
+    if status == 429:
+        return "rate-limited (429)"
+    if status == 503:
+        return "busy (503)"
+    if status == 410:
+        return "retired (410)"
+    if status == 404:
+        return "not available (404)"
+    if status == 403:
+        return "blocked by its provider (403)"
+    if status == 408:
+        return "timed out"
+    if status >= 500:
+        return f"having problems ({status})"
+    if status == 400 and any(h in lower for h in _CATALOG_HINTS):
+        return "not available (400)"
+    return None  # 401 and every other 4xx: our bug, do not fail over
+
+
+def _is_empty_response(resp: Any) -> bool:
+    choices = getattr(resp, "choices", None)
+    if not choices:
+        return True
+    message = getattr(choices[0], "message", None)
+    if message is None:
+        return True
+    if getattr(message, "tool_calls", None):
+        return False
+    content = getattr(message, "content", None)
+    if isinstance(content, str):
+        return not content.strip()
+    return not content
+
+
+def retry_reason(obj: Any) -> str | None:
+    """Short human reason when `obj` (an exception or a completion response)
+    means "try the next model"; None when it does not."""
+    if isinstance(obj, BaseException):
+        if isinstance(obj, EmptyAnswerError):
+            return "returned an empty answer"
+        if isinstance(obj, AllModelsBusyError):
+            return None
+        if isinstance(obj, openai.APITimeoutError | TimeoutError | httpx.TimeoutException):
+            return "timed out"
+        if isinstance(obj, openai.APIConnectionError | httpx.TransportError):
+            return "unreachable"
+        if isinstance(obj, openai.APIStatusError):
+            message = getattr(obj, "message", "") or str(obj)
+            return _status_reason(obj.status_code, message)
+        # Other SDKs (pydantic-ai's ModelHTTPError) carry the HTTP status as
+        # a plain attribute; their connection failures are ModelAPIError.
+        status = getattr(obj, "status_code", None)
+        if isinstance(status, int):
+            return _status_reason(status, str(getattr(obj, "body", "") or obj))
+        if type(obj).__name__ == "ModelAPIError":
+            return "unreachable"
+        return None
+    if _is_empty_response(obj):
+        return "returned an empty answer"
+    return None
+
+
+def is_retryable(obj: Any) -> bool:
+    return retry_reason(obj) is not None
+
+
+# --- notices + resolved model (context-local) -------------------------------
+
+_notice_cb: ContextVar[Callable[[dict], None] | None] = ContextVar("llm_notice_cb", default=None)
+_current_model: ContextVar[str | None] = ContextVar("llm_current_model", default=None)
+
+
+@contextlib.contextmanager
+def notice_sink(callback: Callable[[dict], None]) -> Iterator[None]:
+    """Route emit_notice() calls made inside the block (same task/context) to
+    `callback`. Also clears resolved_model() on entry."""
+    token = _notice_cb.set(callback)
+    _current_model.set(None)
+    try:
+        yield
+    finally:
+        try:
+            _notice_cb.reset(token)
+        except ValueError:
+            # Async generators can be finalised from another context; fall
+            # back to clearing instead of failing the request.
+            _notice_cb.set(None)
+
+
+def emit_notice(notice: dict) -> None:
+    cb = _notice_cb.get()
+    if cb is None:
+        return
+    try:
+        cb(notice)
+    except Exception:  # a broken UI callback must never break an LLM call
+        logger.exception("notice callback failed")
+
+
+def resolved_model() -> str | None:
+    """The model that produced the last successful call in this context."""
+    return _current_model.get()
+
+
+def set_resolved_model(model: str | None) -> None:
+    _current_model.set(model)
+
+
+def switch_notice(
+    failed_model: str, reason: str, next_model: str, attempt: int, total: int
+) -> dict:
+    verb = reason if reason in ("timed out", "returned an empty answer") else f"is {reason}"
+    return {
+        "type": "notice",
+        "kind": "model_switch",
+        "message": (
+            f"{model_label(failed_model)} {verb}, so I switched to "
+            f"{model_label(next_model)} (try {attempt} of {total})."
+        ),
+        "attempt": attempt,
+        "of": total,
+        "model_label": model_label(next_model),
+    }
+
+
+def bump_max_tokens(model: str, kwargs: dict) -> dict:
+    """Reasoning models need room to think: raise a too-small max_tokens."""
+    if REASONING_MODEL_MARKER not in (model or "").lower():
+        return kwargs
+    out = dict(kwargs)
+    for key in ("max_tokens", "max_completion_tokens"):
+        value = out.get(key)
+        if value is not None and value < REASONING_MIN_TOKENS:
+            out[key] = REASONING_MIN_TOKENS
+    return out
+
+
+def friendly_error(exc: BaseException) -> str:
+    """Plain-English error text for `error` frames. Keeps the exception class
+    (and HTTP status) in brackets so classify_failure still has a keyword to
+    work with, but never leaves it bare and never echoes provider bodies."""
+    name = type(exc).__name__
+    if isinstance(exc, AllModelsBusyError):
+        return str(exc)
+    if isinstance(exc, EmptyAnswerError):
+        return "The AI model returned an empty answer. Please try again."
+    if isinstance(exc, openai.APITimeoutError | TimeoutError | httpx.TimeoutException):
+        return f"The AI model took too long to answer ({name}, timeout). Please try again."
+    if isinstance(exc, openai.APIConnectionError | httpx.TransportError):
+        return f"Could not reach the AI model service ({name}, connection error). Please try again."
+    if isinstance(exc, openai.APIStatusError):
+        status = exc.status_code
+        if status == 429:
+            return (
+                f"The free AI model is rate limited right now ({name}, HTTP 429). "
+                "Please try again in a minute."
+            )
+        if status >= 500:
+            return (
+                f"The AI model service is having problems ({name}, HTTP {status}). "
+                "Please try again."
+            )
+        return f"The AI model rejected the request ({name}, HTTP {status}). Please try again."
+    status = getattr(exc, "status_code", None)
+    if isinstance(status, int):
+        if status == 429:
+            return (
+                f"The free AI model is rate limited right now ({name}, HTTP 429). "
+                "Please try again in a minute."
+            )
+        if status >= 500:
+            return (
+                f"The AI model service is having problems ({name}, HTTP {status}). "
+                "Please try again."
+            )
+        return f"The AI model rejected the request ({name}, HTTP {status}). Please try again."
+    return f"The AI model run stopped unexpectedly ({name}). Please try again."
+
+
+# --- the wrapper -----------------------------------------------------------
+
+
+async def _close_quietly(stream: Any) -> None:
+    for attr in ("aclose", "close"):
+        fn = getattr(stream, attr, None)
+        if fn is None:
+            continue
+        try:
+            result = fn()
+            if asyncio.iscoroutine(result):
+                await result
+        except Exception:
+            pass
+        return
+
+
+class _PrefetchedStream:
+    """Async iterator that yields an already-read first chunk, then the rest."""
+
+    def __init__(self, first: Any, iterator: AsyncIterator, raw: Any) -> None:
+        self._first = first
+        self._iterator = iterator
+        self._raw = raw
+
+    def __aiter__(self) -> AsyncIterator:
+        return self._gen()
+
+    async def _gen(self) -> AsyncIterator:
+        yield self._first
+        async for chunk in self._iterator:
+            yield chunk
+
+    async def close(self) -> None:
+        await _close_quietly(self._raw)
+
+    def __getattr__(self, name: str) -> Any:
+        return getattr(self._raw, name)
+
+
+class _ResilientCompletions:
+    def __init__(self, inner: Any) -> None:
+        self._inner = inner
+
+    def __getattr__(self, name: str) -> Any:
+        return getattr(self._inner.chat.completions, name)
+
+    async def create(self, **kwargs: Any) -> Any:
+        if not chain_enabled():
+            return await self._inner.chat.completions.create(**kwargs)
+
+        settings = get_settings()
+        candidates = candidate_models(kwargs.get("model"))
+        total = len(candidates)
+        failures: list[tuple[str, str]] = []
+        for index, model in enumerate(candidates, start=1):
+            call_kwargs = bump_max_tokens(model, {**kwargs, "model": model})
+            try:
+                if kwargs.get("stream"):
+                    result = await self._open_stream(call_kwargs, settings)
+                else:
+                    result = await self._inner.chat.completions.create(**call_kwargs)
+                    if _is_empty_response(result):
+                        raise EmptyAnswerError(model)
+            except asyncio.CancelledError:
+                raise
+            except Exception as exc:
+                reason = retry_reason(exc)
+                if reason is None:
+                    raise
+                failures.append((model, reason))
+                logger.warning("model %s failed (%s); trying next", model, reason)
+                if index < total:
+                    emit_notice(switch_notice(model, reason, candidates[index], index + 1, total))
+                    if settings.llm_chain_backoff_seconds > 0:
+                        await asyncio.sleep(settings.llm_chain_backoff_seconds)
+                continue
+            set_resolved_model(model)
+            return result
+        raise AllModelsBusyError(total, failures)
+
+    async def _open_stream(self, call_kwargs: dict, settings: Any) -> Any:
+        stream = await self._inner.chat.completions.create(**call_kwargs)
+        iterator = stream.__aiter__()
+        try:
+            first = await asyncio.wait_for(
+                iterator.__anext__(), timeout=settings.llm_first_token_timeout_seconds
+            )
+        except StopAsyncIteration:
+            await _close_quietly(stream)
+            raise EmptyAnswerError(call_kwargs.get("model", "")) from None
+        except BaseException:
+            await _close_quietly(stream)
+            raise
+        return _PrefetchedStream(first, iterator, stream)
+
+
+class _ResilientChat:
+    def __init__(self, inner: Any) -> None:
+        self._inner = inner
+        self.completions = _ResilientCompletions(inner)
+
+    def __getattr__(self, name: str) -> Any:
+        return getattr(self._inner.chat, name)
+
+
+class ResilientAsyncOpenAI:
+    """Drop-in for AsyncOpenAI: `.chat.completions.create` fails over across
+    the configured model chain; everything else passes through."""
+
+    def __init__(self, inner: Any) -> None:
+        self._inner = inner
+        self.chat = _ResilientChat(inner)
+
+    def __getattr__(self, name: str) -> Any:
+        return getattr(self._inner, name)

@@ -178,3 +178,72 @@ async def test_chat_route_dispatches_by_agent_runtime(monkeypatch) -> None:
         assert "FROM_PYDANTIC_AI" not in lg_res.text
     finally:
         await _cleanup([pai_agent_id, lg_agent_id])
+
+
+async def test_pydantic_runtime_fails_over_across_the_chain_with_a_notice(monkeypatch) -> None:
+    """With a failover chain configured, a model that answers 503 before its
+    first token is skipped, a notice frame says so, and `done` names the
+    model that really answered (the stored message does too)."""
+    from pydantic_ai.models.function import FunctionModel
+
+    from app.config import get_settings
+
+    settings = get_settings()
+    monkeypatch.setattr(settings, "llm_model_chain", "model/a,model/b")
+    # The helper's agent uses "test-model": treat it as the router alias.
+    monkeypatch.setattr(settings, "llm_router_aliases", "test-model")
+    monkeypatch.setattr(settings, "llm_chain_backoff_seconds", 0)
+
+    async def _busy_stream(messages, info):
+        raise ModelHTTPError(status_code=503, model_name="model/a", body=None)
+        yield "never"  # pragma: no cover - makes this an async generator
+
+    def _fake_build(agent_row, base_url, api_key, user_id=None):
+        if agent_row.model == "model/a":
+            model = FunctionModel(stream_function=_busy_stream)
+        else:
+            model = TestModel(custom_output_text="answer from b")
+        return PydanticAgent(model, system_prompt=agent_row.system_prompt)
+
+    monkeypatch.setattr(pydantic_runtime, "build_pydantic_agent", _fake_build)
+
+    agent_id, conversation_id = await _make_agent_and_conversation(runtime="pydantic-ai")
+    await engine.dispose()
+    try:
+        frames = [
+            json.loads(f[6:]) async for f in pydantic_runtime.stream_chat_pydantic(conversation_id, "hi")
+        ]
+        types = [f["type"] for f in frames]
+        assert types.index("notice") < types.index("token")
+        notice = frames[types.index("notice")]
+        assert notice["kind"] == "model_switch"
+        assert (notice["attempt"], notice["of"]) == (2, 2)
+        assert "a is busy (503)" in notice["message"]
+        assert frames[-1]["type"] == "done"
+        assert frames[-1]["model"] == "model/b"
+        assert frames[-1]["model_label"] == "b"
+    finally:
+        await _cleanup([agent_id])
+
+
+async def test_pydantic_runtime_done_names_the_agents_own_model_without_a_chain(
+    monkeypatch,
+) -> None:
+    from app.config import get_settings
+
+    monkeypatch.setattr(get_settings(), "llm_model_chain", "")
+
+    def _fake_build(agent_row, base_url, api_key, user_id=None):
+        return PydanticAgent(TestModel(custom_output_text="ok"), system_prompt="x")
+
+    monkeypatch.setattr(pydantic_runtime, "build_pydantic_agent", _fake_build)
+    agent_id, conversation_id = await _make_agent_and_conversation(runtime="pydantic-ai")
+    await engine.dispose()
+    try:
+        frames = [
+            json.loads(f[6:]) async for f in pydantic_runtime.stream_chat_pydantic(conversation_id, "hi")
+        ]
+        assert frames[-1]["type"] == "done"
+        assert frames[-1]["model"] == "test-model"
+    finally:
+        await _cleanup([agent_id])

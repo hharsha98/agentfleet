@@ -22,6 +22,7 @@ import asyncio
 import json
 import logging
 import time
+import types
 import uuid
 from collections.abc import AsyncGenerator
 
@@ -35,6 +36,15 @@ from sqlalchemy import select
 from app.config import get_settings
 from app.costs import cost_usd
 from app.db import SessionLocal
+from app.llm_resilience import (
+    AllModelsBusyError,
+    EmptyAnswerError,
+    candidate_models,
+    friendly_error,
+    model_label,
+    retry_reason,
+    switch_notice,
+)
 from app.models import Agent, Conversation, Message
 from app.services.budget import check_budget
 from app.services.chat import MAX_HISTORY_MESSAGES
@@ -158,41 +168,78 @@ async def stream_chat_pydantic(conversation_id: uuid.UUID, user_text: str) -> As
         errored = False
         interrupted: BaseException | None = None
 
+        # Failover: one attempt per candidate model (just the agent's own
+        # model when no chain is configured). A model that fails or stays
+        # silent BEFORE its first token is skipped; once text streams the
+        # answer is committed to it.
+        candidates = candidate_models(agent.model) or [agent.model]
+        total = len(candidates)
+        used_model = agent.model
+        first_token_timeout = settings.llm_first_token_timeout_seconds
         try:
-            pai_agent = build_pydantic_agent(
-                agent, settings.free_llm_base_url, settings.free_llm_key, conversation.user_id
-            )
-            # Streaming path: the installed pydantic-ai-slim (2.11.0)
-            # supports run_stream + stream_text(delta=True) cleanly against
-            # our OpenAI-compatible proxy (verified live), so we stream real
-            # deltas rather than emitting one final-text token event.
-            async with pai_agent.run_stream(
-                user_text,
-                message_history=message_history,
-                model_settings={"temperature": agent.temperature},
-            ) as result:
-                async for chunk in result.stream_text(delta=True):
-                    if chunk:
-                        parts.append(chunk)
-                        yield _sse({"type": "token", "content": chunk})
-                usage = result.usage
-                tokens_in += usage.input_tokens or 0
-                tokens_out += usage.output_tokens or 0
+            for idx, name in enumerate(candidates):
+                attempt_row = types.SimpleNamespace(
+                    model=name, system_prompt=agent.system_prompt, tools=agent.tools
+                )
+                started_text = False
+                try:
+                    pai_agent = build_pydantic_agent(
+                        attempt_row,
+                        settings.free_llm_base_url,
+                        settings.free_llm_key,
+                        conversation.user_id,
+                    )
+                    # Streaming path: the installed pydantic-ai-slim (2.11.0)
+                    # supports run_stream + stream_text(delta=True) cleanly
+                    # against our OpenAI-compatible proxy (verified live), so
+                    # we stream real deltas rather than emitting one
+                    # final-text token event.
+                    async with pai_agent.run_stream(
+                        user_text,
+                        message_history=message_history,
+                        model_settings={"temperature": agent.temperature},
+                    ) as result:
+                        iterator = result.stream_text(delta=True).__aiter__()
+                        while True:
+                            try:
+                                chunk = await asyncio.wait_for(
+                                    iterator.__anext__(),
+                                    timeout=None if started_text else first_token_timeout,
+                                )
+                            except StopAsyncIteration:
+                                break
+                            if chunk:
+                                started_text = True
+                                parts.append(chunk)
+                                yield _sse({"type": "token", "content": chunk})
+                        usage = result.usage
+                        tokens_in += usage.input_tokens or 0
+                        tokens_out += usage.output_tokens or 0
+                    if not started_text and total > 1:
+                        raise EmptyAnswerError(name)
+                except (asyncio.CancelledError, GeneratorExit):
+                    raise
+                except Exception as exc:
+                    reason = retry_reason(exc)
+                    if started_text or reason is None or total == 1:
+                        raise
+                    logger.warning("pydantic-ai model %s failed (%s); trying next", name, reason)
+                    if idx + 1 >= total:
+                        raise AllModelsBusyError(total) from exc
+                    yield _sse(switch_notice(name, reason, candidates[idx + 1], idx + 2, total))
+                    await asyncio.sleep(settings.llm_chain_backoff_seconds)
+                    continue
+                used_model = name
+                break
         except AgentRunError as exc:
-            # Base class for every Pydantic AI run-time failure (auth,
-            # rate limit, malformed response, timeout, ...) — sanitized
-            # message only, like graph_runtime/chat.py's provider-error path.
+            # Base class for every Pydantic AI run-time failure (auth, rate
+            # limit, malformed response, timeout, ...) — plain-English message
+            # with the class name in brackets, never a provider body.
             errored = True
             logger.warning(
                 "pydantic-ai provider error for conversation %s", conversation_id, exc_info=True
             )
-            yield _sse(
-                {
-                    "type": "error",
-                    "message": f"The model provider returned an error ({type(exc).__name__}). "
-                    "Please try again.",
-                }
-            )
+            yield _sse({"type": "error", "message": friendly_error(exc)})
         except (asyncio.CancelledError, GeneratorExit) as exc:
             # Client disconnected mid-stream — persist the partial turn
             # below, then re-raise so the ASGI layer sees the cancellation.
@@ -200,13 +247,7 @@ async def stream_chat_pydantic(conversation_id: uuid.UUID, user_text: str) -> As
         except Exception as exc:
             errored = True
             logger.exception("pydantic-ai run failed for conversation %s", conversation_id)
-            yield _sse(
-                {
-                    "type": "error",
-                    "message": f"The model provider returned an error ({type(exc).__name__}). "
-                    "Please try again.",
-                }
-            )
+            yield _sse({"type": "error", "message": friendly_error(exc)})
 
         full_text = "".join(parts)
         latency_ms = int((time.monotonic() - started) * 1000)
@@ -223,10 +264,10 @@ async def stream_chat_pydantic(conversation_id: uuid.UUID, user_text: str) -> As
                         conversation_id=conversation.id,
                         role="assistant",
                         content=full_text,
-                        model=agent.model,
+                        model=used_model,
                         tokens_in=tokens_in,
                         tokens_out=tokens_out,
-                        cost_usd=cost_usd(agent.model, tokens_in, tokens_out),
+                        cost_usd=cost_usd(used_model, tokens_in, tokens_out),
                         latency_ms=latency_ms,
                     )
                 )
@@ -243,10 +284,12 @@ async def stream_chat_pydantic(conversation_id: uuid.UUID, user_text: str) -> As
             yield _sse(
                 {
                     "type": "done",
+                    "model": used_model,
+                    "model_label": model_label(used_model),
                     "usage": {
                         "tokens_in": tokens_in,
                         "tokens_out": tokens_out,
-                        "cost_usd": cost_usd(agent.model, tokens_in, tokens_out),
+                        "cost_usd": cost_usd(used_model, tokens_in, tokens_out),
                         "latency_ms": latency_ms,
                     },
                 }

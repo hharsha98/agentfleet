@@ -9,6 +9,7 @@ providers that abort the stream on malformed model tool calls.
 """
 
 import asyncio
+import contextlib
 import json
 import logging
 import time
@@ -21,6 +22,7 @@ from sqlalchemy import select
 from app.costs import cost_usd
 from app.db import SessionLocal
 from app.models import Agent, Conversation, Message
+from app.llm_resilience import friendly_error, model_label, notice_sink, resolved_model
 from app.providers import get_llm_client
 from app.services.budget import check_budget
 from app.services.guardrails import wrap_tool_output
@@ -138,6 +140,19 @@ async def stream_chat(
         tool_log: list[dict] = []
         findings_texts: list[str] = []  # fuller tool output, for forced-answer notes
         client = get_llm_client()
+        # Failover notices ("X is busy, switched to Y") queue up here while a
+        # completion call is being opened and are yielded as `notice` frames
+        # right after it returns (or fails). ExitStack instead of a `with`
+        # keeps the big loop below at its current indentation.
+        notices: list[dict] = []
+        sink_stack = contextlib.ExitStack()
+        sink_stack.enter_context(notice_sink(notices.append))
+
+        def drain_notices() -> list[str]:
+            frames = [_sse(n) for n in notices]
+            notices.clear()
+            return frames
+
         started = time.monotonic()
         parts: list[str] = []
         tokens_in = tokens_out = 0
@@ -199,6 +214,11 @@ async def stream_chat(
                             # Only these mean "provider rejects stream_options" — anything
                             # else (auth, network) must propagate, not trigger a second call.
                             stream = await client.chat.completions.create(**kwargs)
+                        for frame in drain_notices():
+                            yield frame
+                        # Stick with the model that just answered, so later tool
+                        # rounds do not re-walk the models that already failed.
+                        model = resolved_model() or model
 
                         async for chunk in stream:
                             if getattr(chunk, "usage", None):
@@ -318,13 +338,13 @@ async def stream_chat(
                 # embed key fragments and internal URLs (review finding).
                 errored = True
                 logger.exception("provider stream failed for conversation %s", conversation_id)
-                yield _sse(
-                    {
-                        "type": "error",
-                        "message": f"The model provider returned an error ({type(exc).__name__}). "
-                        "Please try again.",
-                    }
-                )
+                for frame in drain_notices():
+                    yield frame
+                yield _sse({"type": "error", "message": friendly_error(exc)})
+
+        sink_stack.close()
+        # The model that really answered (the chain may have swapped it).
+        used_model = resolved_model() or model
 
         full_text = "".join(parts)
         latency_ms = int((time.monotonic() - started) * 1000)
@@ -341,10 +361,10 @@ async def stream_chat(
                         role="assistant",
                         content=full_text,
                         tool_calls=tool_log or None,
-                        model=model,
+                        model=used_model,
                         tokens_in=tokens_in,
                         tokens_out=tokens_out,
-                        cost_usd=cost_usd(model, tokens_in, tokens_out),
+                        cost_usd=cost_usd(used_model, tokens_in, tokens_out),
                         latency_ms=latency_ms,
                     )
                 )
@@ -359,10 +379,12 @@ async def stream_chat(
             yield _sse(
                 {
                     "type": "done",
+                    "model": used_model,
+                    "model_label": model_label(used_model),
                     "usage": {
                         "tokens_in": tokens_in,
                         "tokens_out": tokens_out,
-                        "cost_usd": cost_usd(model, tokens_in, tokens_out),
+                        "cost_usd": cost_usd(used_model, tokens_in, tokens_out),
                         "latency_ms": latency_ms,
                     },
                 }

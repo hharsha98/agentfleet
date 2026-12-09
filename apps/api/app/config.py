@@ -106,6 +106,40 @@ class Settings(BaseSettings):
     # latency; anything beyond that is self-heal's job, not the SDK's.
     llm_max_retries: int = 1
 
+    # Model failover chain (app/llm_resilience.py). Free-tier models get
+    # retired or rate-limited without warning, so every LLM call can walk an
+    # ordered list of known-good models instead of failing on the first 503.
+    #
+    # Comma-separated, best model first, e.g.
+    # "cloudflare-ai/@cf/meta/llama-3.3-70b-instruct-fp8-fast,cloudflare-ai/@cf/meta/llama-3.1-8b-instruct-fast".
+    # EMPTY (default) -> failover is OFF and every call behaves exactly as
+    # before this setting existed (one model, errors propagate unchanged).
+    llm_model_chain: str = ""
+    # Model ids that mean "the router decides" (e.g. OmniRoute's
+    # auto/best-chat, which tries dozens of models and often exhausts its own
+    # retry budget). When the chain above is non-empty, a request for one of
+    # these is served by the chain instead and the alias itself is never
+    # called. Comma-separated.
+    llm_router_aliases: str = "auto/best-chat"
+    # Most models tried for ONE call (the requested model + chain, capped).
+    llm_chain_max_attempts: int = 6
+    # Short pause before moving to the next model, in seconds. Tests set 0.
+    llm_chain_backoff_seconds: float = 0.4
+    # Streaming calls: how long to wait for the FIRST chunk from a model
+    # before giving up on it and trying the next one. Once a chunk has
+    # arrived the stream is committed to that model (no mid-answer switch).
+    llm_first_token_timeout_seconds: float = 40.0
+
+    # Self-Improving Lab (read with getattr by the lab worker's code): the
+    # model that plays the support team, the coach that rewrites the
+    # playbook, and the judge that scores replies. Empty -> the lab picks
+    # its own default from the chain. cycles_per_day caps how many improve
+    # cycles visitors may start per day (each one spends free-model quota).
+    lab_team_model: str = ""
+    lab_coach_model: str = ""
+    lab_judge_model: str = ""
+    lab_cycles_per_day: int = 20
+
     # Shared HS256 JWT signing secret (Phase 12 B): same value the web app
     # uses to mint tokens. Blank -> app.auth.current_user fails CLOSED (503),
     # never open. Env: AUTH_SECRET.

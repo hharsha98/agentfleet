@@ -9,6 +9,7 @@ client returning canned streaming chunks — no network, no real model, same
 promise as test_orchestrator_self_heal.py.
 """
 
+import json
 import uuid
 from types import SimpleNamespace
 
@@ -161,5 +162,133 @@ async def test_stream_chat_override_used_for_call_and_metering(monkeypatch) -> N
         done_frames = [f for f in frames if '"type": "done"' in f]
         assert done_frames, "expected a done frame"
         assert '"cost_usd"' in done_frames[0]
+    finally:
+        await _cleanup(agent_id)
+
+
+# --- model failover: notices, resolved model, plain-English errors -----------
+
+
+class _ChainInner:
+    """Inner client for ResilientAsyncOpenAI: `script` maps model id -> an
+    Exception to raise, or a list of chunks to stream."""
+
+    def __init__(self, script: dict) -> None:
+        self.script = script
+        self.calls: list[str] = []
+        self.chat = SimpleNamespace(completions=SimpleNamespace(create=self._create))
+
+    async def _create(self, **kwargs):
+        self.calls.append(kwargs["model"])
+        outcome = self.script[kwargs["model"]]
+        if isinstance(outcome, Exception):
+            raise outcome
+
+        async def _gen():
+            for c in outcome:
+                yield c
+
+        return _gen()
+
+
+def _http_error(status: int):
+    import httpx
+    import openai
+
+    response = httpx.Response(status, request=httpx.Request("POST", "http://router.test"))
+    return openai.APIStatusError("busy", response=response, body=None)
+
+
+def _use_chain(monkeypatch, models: list[str]) -> None:
+    from app.config import get_settings
+
+    settings = get_settings()
+    monkeypatch.setattr(settings, "llm_model_chain", ",".join(models))
+    monkeypatch.setattr(settings, "llm_chain_backoff_seconds", 0)
+
+
+async def test_stream_chat_emits_notice_and_reports_the_model_that_answered(monkeypatch) -> None:
+    from app.llm_resilience import ResilientAsyncOpenAI
+
+    first, second = "cloudflare-ai/@cf/meta/llama-3.3-70b-instruct-fp8-fast", "other/model-b"
+    _use_chain(monkeypatch, [first, second])
+    await engine.dispose()
+    agent_id = await _make_agent(f"chat-chain-{uuid.uuid4().hex[:8]}", "auto/best-chat")
+    try:
+        conversation_id = await _make_conversation(agent_id)
+        inner = _ChainInner(
+            {
+                first: _http_error(503),
+                second: [
+                    _chunk("hi there"),
+                    _chunk(usage=SimpleNamespace(prompt_tokens=3, completion_tokens=2)),
+                ],
+            }
+        )
+        monkeypatch.setattr(chat_module, "get_llm_client", lambda: ResilientAsyncOpenAI(inner))
+
+        frames = [json.loads(f[6:]) for f in [x async for x in stream_chat(conversation_id, "hi")]]
+
+        types = [f["type"] for f in frames]
+        # The notice arrives before the first token and says what happened.
+        assert types.index("notice") < types.index("token")
+        notice = frames[types.index("notice")]
+        assert notice["kind"] == "model_switch"
+        assert (notice["attempt"], notice["of"]) == (2, 2)
+        assert notice["model_label"] == "model-b"
+        assert "Llama 3.3 70B is busy (503)" in notice["message"]
+        done = frames[-1]
+        assert done["type"] == "done"
+        assert done["model"] == second
+        assert done["model_label"] == "model-b"
+        assert (await _last_assistant_message(conversation_id)).model == second
+    finally:
+        await _cleanup(agent_id)
+
+
+async def test_stream_chat_all_models_busy_gives_a_plain_english_transient_error(
+    monkeypatch,
+) -> None:
+    from app.llm_resilience import ResilientAsyncOpenAI
+    from app.services.orchestrator import classify_failure
+
+    models = ["model/a", "model/b"]
+    _use_chain(monkeypatch, models)
+    await engine.dispose()
+    agent_id = await _make_agent(f"chat-busy-{uuid.uuid4().hex[:8]}", "auto/best-chat")
+    try:
+        conversation_id = await _make_conversation(agent_id)
+        inner = _ChainInner({m: _http_error(503) for m in models})
+        monkeypatch.setattr(chat_module, "get_llm_client", lambda: ResilientAsyncOpenAI(inner))
+
+        frames = [json.loads(f[6:]) for f in [x async for x in stream_chat(conversation_id, "hi")]]
+
+        assert frames[-1]["type"] == "error"
+        message = frames[-1]["message"]
+        assert message.startswith("All 2 free AI models are busy or out of quota")
+        assert classify_failure(message) == "transient"
+        assert not any(f["type"] == "done" for f in frames)
+    finally:
+        await _cleanup(agent_id)
+
+
+async def test_stream_chat_other_errors_are_not_a_bare_class_name(monkeypatch) -> None:
+    class _Boom:
+        chat = SimpleNamespace(completions=SimpleNamespace(create=None))
+
+    async def _create(**kwargs):
+        raise _http_error(429)
+
+    boom = _Boom()
+    boom.chat.completions.create = _create
+    await engine.dispose()
+    agent_id = await _make_agent(f"chat-429-{uuid.uuid4().hex[:8]}", "test-model")
+    try:
+        conversation_id = await _make_conversation(agent_id)
+        monkeypatch.setattr(chat_module, "get_llm_client", lambda: boom)
+        frames = [json.loads(f[6:]) for f in [x async for x in stream_chat(conversation_id, "hi")]]
+        message = frames[-1]["message"]
+        assert frames[-1]["type"] == "error"
+        assert "rate limited" in message and "HTTP 429" in message
     finally:
         await _cleanup(agent_id)
