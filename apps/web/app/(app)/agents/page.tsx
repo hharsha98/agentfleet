@@ -1,5 +1,6 @@
 "use client";
 
+import Link from "next/link";
 import { useEffect, useState } from "react";
 
 import { AgentGlyph } from "@/components/agent-visual";
@@ -801,6 +802,13 @@ export default function AgentsPage() {
                   </div>
                 </div>
                 <div className="flex shrink-0 gap-2">
+                  <Link
+                    href={`/agents/${a.slug}`}
+                    aria-label={`Open ${a.name} studio`}
+                    className="rounded-md border border-accent/40 px-3 py-1.5 text-xs text-accent transition-colors duration-200 hover:bg-accent/10 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent"
+                  >
+                    Open studio →
+                  </Link>
                   <button
                     type="button"
                     onClick={() => openEditForm(a)}

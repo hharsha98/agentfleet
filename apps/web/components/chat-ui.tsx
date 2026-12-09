@@ -1,5 +1,6 @@
 "use client";
 
+import Link from "next/link";
 import { useEffect, useRef, useState } from "react";
 import type { ReactNode } from "react";
 
@@ -12,6 +13,7 @@ import { MicButton } from "@/components/mic-button";
 import { Term } from "@/components/term";
 import { apiFetch } from "@/lib/api";
 import { parseMessageParts, type Artifact } from "@/lib/artifacts";
+import { chatStarters } from "@/lib/studio-presets";
 
 // The empty-state explainer, in the same three-card shape /agents, /evals,
 // /guardrails and /voice already use. Descriptions are plain strings because
@@ -42,20 +44,9 @@ const CHAT_STEPS: ExplainerStep[] = [
   },
 ];
 
-// Concrete first messages. The third is deliberately a code request: it is
-// the shortest reliable way to see an artifact chip appear, which is the one
-// affordance on this screen nothing else explains by example.
-const CHAT_STARTERS: { text: string; shows: string }[] = [
-  { text: "What can you do, and which tools do you have?", shows: "the agent's own answer" },
-  {
-    text: "Search my uploaded documents and tell me what's in them.",
-    shows: "a tool call card",
-  },
-  {
-    text: "Write a short Python function that removes duplicates from a list.",
-    shows: "an artifact chip",
-  },
-];
+// Starter prompts now come from lib/studio-presets.ts (first three presets of
+// the active agent), so they mean something for the agent that is selected.
+// They still drop into the message box instead of sending.
 
 function ChartGlyph() {
   return (
@@ -95,6 +86,7 @@ type Usage = {
   tokens_out: number;
   cost_usd: number;
   latency_ms: number;
+  model_label?: string;
 };
 
 type ToolActivity = {
@@ -109,6 +101,7 @@ type ChatMessage = {
   content: string;
   usage?: Usage;
   tools?: ToolActivity[];
+  notices?: string[];
 };
 
 export function ChatUI({ agents }: { agents: AgentInfo[] }) {
@@ -122,6 +115,13 @@ export function ChatUI({ agents }: { agents: AgentInfo[] }) {
   const scrollRef = useRef<HTMLDivElement>(null);
   const abortRef = useRef<AbortController | null>(null);
   const inputRef = useRef<HTMLInputElement>(null);
+
+  useEffect(() => {
+    // "Open in Chat" from an agent studio links to /chat?agent=<slug>.
+    const wanted = new URLSearchParams(window.location.search).get("agent");
+    const match = wanted ? agents.find((a) => a.slug === wanted) : null;
+    if (match) setAgent(match);
+  }, [agents]);
 
   useEffect(() => {
     // Follow the stream only while the reader is already near the bottom —
@@ -208,8 +208,13 @@ export function ChatUI({ agents }: { agents: AgentInfo[] }) {
               if (idx >= 0) tools[idx] = { ...tools[idx], done: true, preview: data.preview };
               return { ...m, tools };
             });
+          } else if (data.type === "notice" && typeof data.message === "string") {
+            patchLast((m) => ({ ...m, notices: [...(m.notices ?? []), data.message] }));
           } else if (data.type === "done") {
-            patchLast((m) => ({ ...m, usage: data.usage }));
+            patchLast((m) => ({
+              ...m,
+              usage: data.usage ? { ...data.usage, model_label: data.model_label } : data.usage,
+            }));
           } else if (data.type === "error") {
             patchLast((m) => ({ ...m, content: `${m.content}\n⚠ ${data.message}` }));
           }
@@ -317,18 +322,18 @@ export function ChatUI({ agents }: { agents: AgentInfo[] }) {
                 Send.
               </p>
               <div className="mt-3 flex flex-col gap-1.5">
-                {CHAT_STARTERS.map((starter) => (
+                {chatStarters(agent?.slug ?? "").map((starter) => (
                   <button
-                    key={starter.text}
+                    key={starter.title}
                     type="button"
                     onClick={() => {
-                      setInput(starter.text);
+                      setInput(starter.prompt);
                       inputRef.current?.focus();
                     }}
                     className="cursor-pointer rounded-lg border border-hairline px-3 py-2 text-left text-sm text-muted transition-colors duration-200 hover:border-accent/40 hover:bg-accent/15 hover:text-foreground"
                   >
-                    {starter.text}
-                    <span className="ml-2 font-mono text-[10px] text-muted">{starter.shows}</span>
+                    {starter.title}
+                    <span className="mt-0.5 line-clamp-2 block text-xs text-muted">{starter.prompt}</span>
                   </button>
                 ))}
               </div>
@@ -389,6 +394,11 @@ export function ChatUI({ agents }: { agents: AgentInfo[] }) {
                   </pre>
                 </details>
               ))}
+              {m.notices?.map((n, j) => (
+                <p key={`n${j}`} className="mb-2 rounded-md border border-hue-amber/30 bg-hue-amber/10 px-2 py-1 text-xs text-hue-amber">
+                  {n}
+                </p>
+              ))}
               {m.role === "assistant"
                 ? parseMessageParts(m.content).map((part, k) =>
                     part.kind === "text" ? (
@@ -414,6 +424,7 @@ export function ChatUI({ agents }: { agents: AgentInfo[] }) {
                 <div className="mt-2 border-t border-hairline pt-1 font-mono text-[10px] text-muted">
                   ↑{m.usage.tokens_in} ↓{m.usage.tokens_out} tok · {m.usage.latency_ms}ms · $
                   {m.usage.cost_usd.toFixed(4)}
+                  {m.usage.model_label ? ` · ${m.usage.model_label}` : ""}
                 </div>
               )}
             </div>
@@ -509,6 +520,16 @@ function ConversationInfoRail({
             <dt className="text-muted">Active agent</dt>
             <dd className="truncate font-medium">{agent?.name ?? "—"}</dd>
           </div>
+          {agent && (
+            <div>
+              <Link
+                href={`/agents/${agent.slug}`}
+                className="text-xs text-accent transition-opacity duration-200 hover:opacity-80"
+              >
+                Open {agent.name} studio →
+              </Link>
+            </div>
+          )}
           <div className="flex items-center justify-between gap-2">
             <dt className="text-muted">Model</dt>
             <dd className="truncate font-mono text-xs text-muted">{agent?.model ?? "—"}</dd>

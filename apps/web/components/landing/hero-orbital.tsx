@@ -13,6 +13,7 @@
 // pointer, same as before — the scene then sits flat with every orbit ring
 // and node in its static (unrotated, upright) resting position.
 
+import Link from "next/link";
 import { useEffect, useRef } from "react";
 
 import { AGENT_VISUALS, AgentGlyph } from "@/components/agent-visual";
@@ -142,7 +143,11 @@ function OrbitNodeTile({ node, ring }: { node: OrbitNode; ring: Ring }) {
         className={ring.reverse ? "animate-orbit-spin" : "animate-orbit-spin-reverse"}
         style={{ animationDuration: `${ring.durationSec}s` }}
       >
-        <div className="group relative">
+        <Link
+          href={`/agents/${node.slug}`}
+          aria-label={`Open ${node.name}`}
+          className="group pointer-events-auto relative block rounded-lg focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent focus-visible:ring-offset-2 focus-visible:ring-offset-background"
+        >
           {/* State tier, not ambient: an orbit node is a *lit* agent, and
               it is the hero's whole subject. The ambient 14% recipe reads
               as almost-off at this tile size against pure black. */}
@@ -151,10 +156,10 @@ function OrbitNodeTile({ node, ring }: { node: OrbitNode; ring: Ring }) {
           >
             <AgentGlyph slug={node.slug} name={node.name} size="md" />
           </div>
-          <span className="pointer-events-none absolute left-1/2 top-full mt-1.5 -translate-x-1/2 whitespace-nowrap font-mono text-[9px] text-muted opacity-0 transition-opacity duration-200 group-hover:opacity-100">
+          <span className="pointer-events-none absolute left-1/2 top-full mt-1.5 -translate-x-1/2 whitespace-nowrap font-mono text-[9px] text-muted opacity-0 transition-opacity duration-200 group-hover:opacity-100 group-focus-visible:opacity-100">
             {node.name}
           </span>
-        </div>
+        </Link>
       </div>
     </div>
   );
@@ -226,7 +231,8 @@ export function HeroOrbital() {
   return (
     <div
       ref={containerRef}
-      aria-hidden
+      role="group"
+      aria-label="The agent fleet. Each icon opens that agent."
       className="relative mx-auto aspect-square w-[280px] sm:w-[380px] lg:w-[520px]"
       style={{ perspective: "1000px" }}
     >
@@ -237,6 +243,7 @@ export function HeroOrbital() {
       >
         {/* (a) Starfield — back layer. */}
         <div
+          aria-hidden
           className="absolute inset-0"
           style={{ transform: "translateZ(-40px)" }}
         >
@@ -259,7 +266,7 @@ export function HeroOrbital() {
         {RINGS.map((ring) => (
           <div
             key={ring.key}
-            className={`absolute rounded-full border border-hairline/60 ${
+            className={`pointer-events-none absolute rounded-full border border-hairline/60 ${
               ring.reverse ? "animate-orbit-spin-reverse" : "animate-orbit-spin"
             }`}
             style={{

@@ -1,0 +1,61 @@
+/* Keyframes for the Studio run view. They live here (not in globals.css) and
+   all of them are switched off under prefers-reduced-motion: the final state
+   is shown instead. */
+
+.spinner {
+  display: inline-block;
+  width: 14px;
+  height: 14px;
+  border-radius: 9999px;
+  border: 2px solid currentColor;
+  border-top-color: transparent;
+  animation: studio-spin 0.8s linear infinite;
+}
+
+.stepIn {
+  animation: studio-step-in 0.28s ease-out both;
+}
+
+.checkPath {
+  stroke-dasharray: 24;
+  stroke-dashoffset: 24;
+  animation: studio-draw 0.5s 0.1s ease-out forwards;
+}
+
+@keyframes studio-spin {
+  to {
+    transform: rotate(360deg);
+  }
+}
+
+@keyframes studio-step-in {
+  from {
+    opacity: 0;
+    transform: translateY(6px);
+  }
+  to {
+    opacity: 1;
+    transform: none;
+  }
+}
+
+@keyframes studio-draw {
+  to {
+    stroke-dashoffset: 0;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .spinner {
+    animation: none;
+    border-top-color: currentColor;
+    opacity: 0.6;
+  }
+  .stepIn {
+    animation: none;
+  }
+  .checkPath {
+    animation: none;
+    stroke-dashoffset: 0;
+  }
+}
