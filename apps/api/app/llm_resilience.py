@@ -27,6 +27,15 @@ from typing import Any
 
 import httpx
 import openai
+from openai.types.chat import ChatCompletionChunk
+from openai.types.chat.chat_completion_chunk import (
+    Choice as ChunkChoice,
+)
+from openai.types.chat.chat_completion_chunk import (
+    ChoiceDelta,
+    ChoiceDeltaToolCall,
+    ChoiceDeltaToolCallFunction,
+)
 
 from app.config import get_settings
 
@@ -271,6 +280,93 @@ def bump_max_tokens(model: str, kwargs: dict) -> dict:
     return out
 
 
+def destream_models_match(model: str | None) -> bool:
+    """True when `model` is on a router whose real streams drop number-only
+    chunks (Settings.llm_destream_prefixes)."""
+    prefixes = _split(get_settings().llm_destream_prefixes)
+    return bool(model) and any(model.startswith(p) for p in prefixes)
+
+
+# A de-streamed call must finish the WHOLE answer, not just a first token.
+DESTREAM_MIN_TIMEOUT_SECONDS = 90.0
+
+
+def synthesize_stream_chunks(resp: Any, include_usage: bool) -> list[ChatCompletionChunk]:
+    """Replay a full ChatCompletion as stream chunks: one chunk with the whole
+    message, one with the finish_reason, and (when asked) one usage-only chunk
+    with empty choices."""
+    base = {
+        "id": getattr(resp, "id", None) or "chatcmpl-destream",
+        "created": getattr(resp, "created", None) or 0,
+        "model": getattr(resp, "model", None) or "",
+        "object": "chat.completion.chunk",
+    }
+    choice = resp.choices[0] if getattr(resp, "choices", None) else None
+    message = getattr(choice, "message", None)
+    content = getattr(message, "content", None)
+    tool_calls = [
+        ChoiceDeltaToolCall(
+            index=i,
+            id=tc.id,
+            type="function",
+            function=ChoiceDeltaToolCallFunction(
+                name=tc.function.name, arguments=tc.function.arguments
+            ),
+        )
+        for i, tc in enumerate(getattr(message, "tool_calls", None) or [])
+    ]
+    delta = ChoiceDelta(role="assistant", content=content or None, tool_calls=tool_calls or None)
+    chunks = [
+        ChatCompletionChunk(
+            **base, choices=[ChunkChoice(index=0, delta=delta, finish_reason=None)]
+        ),
+        ChatCompletionChunk(
+            **base,
+            choices=[
+                ChunkChoice(
+                    index=0,
+                    delta=ChoiceDelta(),
+                    finish_reason=getattr(choice, "finish_reason", None) or "stop",
+                )
+            ],
+        ),
+    ]
+    usage = getattr(resp, "usage", None)
+    if include_usage and usage is not None:
+        chunks.append(ChatCompletionChunk(**base, choices=[], usage=usage))
+    return chunks
+
+
+class _SyntheticStream:
+    """Stream-shaped replay of an already complete response (same surface as
+    _PrefetchedStream: async iteration, async with, close/aclose)."""
+
+    def __init__(self, chunks: list[ChatCompletionChunk]) -> None:
+        self._chunks = list(chunks)
+        self._index = 0
+
+    def __aiter__(self) -> "_SyntheticStream":
+        return self
+
+    async def __anext__(self) -> ChatCompletionChunk:
+        if self._index >= len(self._chunks):
+            raise StopAsyncIteration
+        chunk = self._chunks[self._index]
+        self._index += 1
+        return chunk
+
+    async def __aenter__(self) -> "_SyntheticStream":
+        return self
+
+    async def __aexit__(self, *exc: Any) -> None:
+        await self.close()
+
+    async def close(self) -> None:
+        self._index = len(self._chunks)
+
+    aclose = close
+
+
 def with_default_max_tokens(kwargs: dict) -> dict:
     """Send an output cap on every completion: the router's own default (256
     tokens on the free models) truncates answers. An explicit max_tokens or
@@ -361,6 +457,14 @@ class _PrefetchedStream:
     async def close(self) -> None:
         await _close_quietly(self._raw)
 
+    aclose = close
+
+    async def __aenter__(self) -> "_PrefetchedStream":
+        return self
+
+    async def __aexit__(self, *exc: Any) -> None:
+        await self.close()
+
     def __getattr__(self, name: str) -> Any:
         return getattr(self._raw, name)
 
@@ -372,9 +476,24 @@ class _ResilientCompletions:
     def __getattr__(self, name: str) -> Any:
         return getattr(self._inner.chat.completions, name)
 
+    async def _destreamed(self, call_kwargs: dict) -> Any:
+        """One normal call for a model whose streams are lossy, replayed as
+        a stream. Errors surface here, before anything is returned."""
+        settings = get_settings()
+        include_usage = bool((call_kwargs.get("stream_options") or {}).get("include_usage"))
+        plain = {k: v for k, v in call_kwargs.items() if k not in ("stream", "stream_options")}
+        plain["stream"] = False
+        plain["timeout"] = max(DESTREAM_MIN_TIMEOUT_SECONDS, settings.llm_read_timeout_seconds)
+        resp = await self._inner.chat.completions.create(**plain)
+        if _is_empty_response(resp):
+            raise EmptyAnswerError(call_kwargs.get("model", ""))
+        return _SyntheticStream(synthesize_stream_chunks(resp, include_usage))
+
     async def create(self, **kwargs: Any) -> Any:
         kwargs = with_default_max_tokens(kwargs)
         if not chain_enabled():
+            if kwargs.get("stream") and destream_models_match(kwargs.get("model")):
+                return await self._destreamed(kwargs)
             return await self._inner.chat.completions.create(**kwargs)
 
         settings = get_settings()
@@ -384,7 +503,9 @@ class _ResilientCompletions:
         for index, model in enumerate(candidates, start=1):
             call_kwargs = bump_max_tokens(model, {**kwargs, "model": model})
             try:
-                if kwargs.get("stream"):
+                if kwargs.get("stream") and destream_models_match(model):
+                    result = await self._destreamed(call_kwargs)
+                elif kwargs.get("stream"):
                     result = await self._open_stream(call_kwargs, settings)
                 else:
                     result = await self._inner.chat.completions.create(**call_kwargs)

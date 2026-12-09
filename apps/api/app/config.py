@@ -134,6 +134,12 @@ class Settings(BaseSettings):
     # free Cloudflare models) and answers are cut mid-sentence. Callers that
     # pass max_tokens / max_completion_tokens themselves keep their value.
     llm_max_output_tokens: int = 1500
+    # Comma-separated model-id prefixes whose real token streams are LOSSY:
+    # the free router drops stream chunks that are only a number ("2026",
+    # "12"), so streamed answers lose digits. For these models a stream=True
+    # request is answered with one normal (non-stream) call and replayed to
+    # the caller as stream chunks, so the text arrives complete. Empty = off.
+    llm_destream_prefixes: str = "cloudflare-ai/"
 
     # Self-Improving Lab (read with getattr by the lab worker's code): the
     # model that plays the support team, the coach that rewrites the

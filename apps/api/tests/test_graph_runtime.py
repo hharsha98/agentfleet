@@ -375,3 +375,64 @@ async def test_graph_builds_chat_models_with_the_output_cap(monkeypatch) -> None
         assert seen and all(kw["max_tokens"] == 1234 for kw in seen)
     finally:
         await _cleanup_agent(agent_id)
+
+
+async def test_graph_keeps_every_number_for_a_lossy_streaming_router(monkeypatch) -> None:
+    """End to end through the real graph and a real ChatOpenAI against a fake
+    HTTP router: for a cloudflare-ai/ model the request is NOT a stream, the
+    whole answer (digits included) reaches the `token` events, and usage is
+    the single 50/20 of that one call."""
+    settings = get_settings()
+    monkeypatch.setattr(settings, "llm_model_chain", "")
+    monkeypatch.setattr(settings, "llm_destream_prefixes", "cloudflare-ai/")
+    seen_bodies: list[dict] = []
+
+    def _router(request: httpx.Request) -> httpx.Response:
+        body = json.loads(request.content)
+        seen_bodies.append(body)
+        return httpx.Response(
+            200,
+            json={
+                "id": "chatcmpl-1",
+                "object": "chat.completion",
+                "created": 1700000000,
+                "model": body["model"],
+                "choices": [
+                    {
+                        "index": 0,
+                        "finish_reason": "stop",
+                        "message": {
+                            "role": "assistant",
+                            "content": "Prices rose 12 percent to 49 euros in 2026; 3 of 7 grew.",
+                        },
+                    }
+                ],
+                "usage": {"prompt_tokens": 50, "completion_tokens": 20, "total_tokens": 70},
+            },
+        )
+
+    http_client = httpx.AsyncClient(transport=httpx.MockTransport(_router))
+
+    def _real_chat(**kwargs):
+        return graph_runtime.FinalUsageChatOpenAI(http_async_client=http_client, **kwargs)
+
+    async def _saver():
+        return MemorySaver()
+
+    monkeypatch.setattr(graph_runtime, "ChatOpenAI", _real_chat)
+    monkeypatch.setattr(graph_runtime, "get_checkpointer", _saver)
+    monkeypatch.setattr(settings, "free_llm_base_url", "http://router.test/v1")
+    monkeypatch.setattr(settings, "free_llm_key", "test-key-not-real")
+    await engine.dispose()
+    agent_id, conversation_id = await _agent_and_conversation("cloudflare-ai/@cf/meta/llama-x")
+    try:
+        frames = await _frames(conversation_id)
+        text = "".join(f["content"] for f in frames if f["type"] == "token")
+        assert text == "Prices rose 12 percent to 49 euros in 2026; 3 of 7 grew."
+        assert seen_bodies and not seen_bodies[0].get("stream")
+        assert frames[-1]["type"] == "done"
+        assert (frames[-1]["usage"]["tokens_in"], frames[-1]["usage"]["tokens_out"]) == (50, 20)
+        rows = await _assistant_rows(conversation_id)
+        assert rows[0].content == text
+    finally:
+        await _cleanup_agent(agent_id)

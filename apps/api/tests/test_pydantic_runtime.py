@@ -105,7 +105,9 @@ async def test_pydantic_runtime_happy_path_streams_tokens_and_done(monkeypatch) 
         await _cleanup([agent_id])
 
 
-async def test_pydantic_runtime_provider_error_yields_error_event_not_exception(monkeypatch) -> None:
+async def test_pydantic_runtime_provider_error_yields_error_event_not_exception(
+    monkeypatch,
+) -> None:
     """If the model provider fails (auth, rate-limit, malformed response —
     all surface as pydantic_ai.exceptions.AgentRunError subclasses), the
     turn must end with a sanitized `error` SSE frame, never an unhandled
@@ -211,7 +213,8 @@ async def test_pydantic_runtime_fails_over_across_the_chain_with_a_notice(monkey
     await engine.dispose()
     try:
         frames = [
-            json.loads(f[6:]) async for f in pydantic_runtime.stream_chat_pydantic(conversation_id, "hi")
+            json.loads(f[6:])
+            async for f in pydantic_runtime.stream_chat_pydantic(conversation_id, "hi")
         ]
         types = [f["type"] for f in frames]
         assert types.index("notice") < types.index("token")
@@ -241,9 +244,58 @@ async def test_pydantic_runtime_done_names_the_agents_own_model_without_a_chain(
     await engine.dispose()
     try:
         frames = [
-            json.loads(f[6:]) async for f in pydantic_runtime.stream_chat_pydantic(conversation_id, "hi")
+            json.loads(f[6:])
+            async for f in pydantic_runtime.stream_chat_pydantic(conversation_id, "hi")
         ]
         assert frames[-1]["type"] == "done"
         assert frames[-1]["model"] == "test-model"
+    finally:
+        await _cleanup([agent_id])
+
+
+async def test_pydantic_runtime_runs_lossy_router_models_without_streaming(monkeypatch) -> None:
+    """A cloudflare-ai/ model loses number-only stream chunks, so the runtime
+    makes one non-stream run: the exact text arrives as a single token event
+    and usage is reported once (50 in / 20 out)."""
+    from pydantic_ai.messages import ModelResponse, TextPart
+    from pydantic_ai.models.function import FunctionModel
+    from pydantic_ai.usage import RequestUsage
+
+    from app.config import get_settings
+
+    settings = get_settings()
+    monkeypatch.setattr(settings, "llm_model_chain", "cloudflare-ai/@cf/meta/llama-x")
+    monkeypatch.setattr(settings, "llm_router_aliases", "test-model")
+    monkeypatch.setattr(settings, "llm_destream_prefixes", "cloudflare-ai/")
+    streamed = []
+
+    async def _stream_fn(messages, info):  # must never be used
+        streamed.append(1)
+        yield "should not stream"
+
+    def _answer(messages, info):
+        return ModelResponse(
+            parts=[TextPart("Prices rose 12 percent to 49 euros in 2026.")],
+            usage=RequestUsage(input_tokens=50, output_tokens=20),
+        )
+
+    def _fake_build(agent_row, base_url, api_key, user_id=None):
+        assert agent_row.model == "cloudflare-ai/@cf/meta/llama-x"
+        return PydanticAgent(FunctionModel(_answer, stream_function=_stream_fn), system_prompt="x")
+
+    monkeypatch.setattr(pydantic_runtime, "build_pydantic_agent", _fake_build)
+    agent_id, conversation_id = await _make_agent_and_conversation(runtime="pydantic-ai")
+    await engine.dispose()
+    try:
+        frames = [
+            json.loads(f[6:])
+            async for f in pydantic_runtime.stream_chat_pydantic(conversation_id, "hi")
+        ]
+        tokens = [f["content"] for f in frames if f["type"] == "token"]
+        assert tokens == ["Prices rose 12 percent to 49 euros in 2026."]
+        assert not streamed
+        assert frames[-1]["type"] == "done"
+        assert frames[-1]["model"] == "cloudflare-ai/@cf/meta/llama-x"
+        assert (frames[-1]["usage"]["tokens_in"], frames[-1]["usage"]["tokens_out"]) == (50, 20)
     finally:
         await _cleanup([agent_id])

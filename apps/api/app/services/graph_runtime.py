@@ -58,6 +58,7 @@ from app.llm_resilience import (
     AllModelsBusyError,
     EmptyAnswerError,
     candidate_models,
+    destream_models_match,
     friendly_error,
     model_label,
     retry_reason,
@@ -141,7 +142,9 @@ def build_candidate_models(
             base_url=settings.free_llm_base_url,
             api_key=settings.free_llm_key,
             temperature=temperature,
-            streaming=True,
+            # Lossy routers drop number-only stream chunks: those models are
+            # called without streaming (the whole answer arrives at once).
+            streaming=not destream_models_match(name),
             stream_usage=True,
             # Without a cap the router cuts answers at 256 tokens.
             max_tokens=settings.llm_max_output_tokens,
@@ -367,7 +370,7 @@ async def _salvage_final_answer(
             base_url=base_url,
             api_key=api_key,
             temperature=temperature,
-            streaming=True,
+            streaming=not destream_models_match(name),
             stream_usage=True,
             max_tokens=get_settings().llm_max_output_tokens,
             timeout=get_settings().llm_read_timeout_seconds,

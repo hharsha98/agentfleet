@@ -45,6 +45,9 @@ def chain(monkeypatch):
     monkeypatch.setattr(settings, "llm_chain_max_attempts", 6)
     monkeypatch.setattr(settings, "llm_chain_backoff_seconds", 0)
     monkeypatch.setattr(settings, "llm_first_token_timeout_seconds", 0.2)
+    # These tests exercise real-stream failover on cloudflare ids; the
+    # de-stream path has its own tests below.
+    monkeypatch.setattr(settings, "llm_destream_prefixes", "")
     return settings
 
 
@@ -536,3 +539,120 @@ async def test_max_tokens_default_applies_with_the_chain_and_nemotron_bump_still
         model=NEMOTRON, messages=[], max_tokens=10
     )
     assert inner2.calls[0]["max_tokens"] == 400
+
+
+# --- lossy streams: de-streamed models (the router drops number-only chunks) -------
+
+from openai.types.chat import ChatCompletion  # noqa: E402
+
+
+def full_completion(model: str = LLAMA70) -> ChatCompletion:
+    return ChatCompletion.model_validate(
+        {
+            "id": "chatcmpl-1",
+            "object": "chat.completion",
+            "created": 1700000000,
+            "model": model,
+            "choices": [
+                {
+                    "index": 0,
+                    "finish_reason": "tool_calls",
+                    "message": {
+                        "role": "assistant",
+                        "content": "Prices rose 12 percent to 49 euros in 2026.",
+                        "tool_calls": [
+                            {
+                                "id": "call_1",
+                                "type": "function",
+                                "function": {"name": "web_search", "arguments": '{"query": "x"}'},
+                            }
+                        ],
+                    },
+                }
+            ],
+            "usage": {"prompt_tokens": 50, "completion_tokens": 20, "total_tokens": 70},
+        }
+    )
+
+
+@pytest.fixture
+def destream(monkeypatch):
+    settings = get_settings()
+    monkeypatch.setattr(settings, "llm_destream_prefixes", "cloudflare-ai/")
+    monkeypatch.setattr(settings, "llm_model_chain", "")
+    return settings
+
+
+async def _drain(stream) -> list:
+    return [c async for c in stream]
+
+
+@pytest.mark.parametrize("use_chain", [False, True])
+async def test_destreamed_model_replays_the_full_answer_as_chunks(destream, use_chain) -> None:
+    if use_chain:
+        destream.llm_model_chain = LLAMA70
+        destream.llm_chain_backoff_seconds = 0
+    inner = FakeClient({LLAMA70: [full_completion()]})
+    client = ResilientAsyncOpenAI(inner)
+    with notice_sink(lambda n: None):
+        stream = await client.chat.completions.create(
+            model=LLAMA70,
+            messages=[],
+            stream=True,
+            stream_options={"include_usage": True},
+        )
+        async with stream as s:
+            chunks = await _drain(s)
+        assert resolved_model() == (LLAMA70 if use_chain else None)
+    # The underlying call was a normal one, with the cap and a generous timeout.
+    call = inner.calls[0]
+    assert call["stream"] is False
+    assert "stream_options" not in call
+    assert call["max_tokens"] == destream.llm_max_output_tokens
+    assert call["timeout"] >= 90
+    # Reassembled: text, tool call, finish reason, usage exactly once.
+    text = "".join(c.choices[0].delta.content or "" for c in chunks if c.choices)
+    assert text == "Prices rose 12 percent to 49 euros in 2026."
+    calls = [tc for c in chunks if c.choices for tc in (c.choices[0].delta.tool_calls or [])]
+    assert len(calls) == 1
+    assert (calls[0].index, calls[0].id, calls[0].type) == (0, "call_1", "function")
+    assert calls[0].function.name == "web_search"
+    assert calls[0].function.arguments == '{"query": "x"}'
+    assert [c.choices[0].finish_reason for c in chunks if c.choices] == [None, "tool_calls"]
+    assert chunks[0].choices[0].delta.role == "assistant"
+    usage_chunks = [c for c in chunks if c.usage is not None]
+    assert len(usage_chunks) == 1 and usage_chunks[0].choices == []
+    assert (usage_chunks[0].usage.prompt_tokens, usage_chunks[0].usage.completion_tokens) == (50, 20)
+    assert {c.id for c in chunks} == {"chatcmpl-1"}
+    assert {c.model for c in chunks} == {LLAMA70}
+
+
+async def test_destreamed_without_include_usage_sends_no_usage_chunk(destream) -> None:
+    inner = FakeClient({LLAMA70: [full_completion()]})
+    stream = await ResilientAsyncOpenAI(inner).chat.completions.create(
+        model=LLAMA70, messages=[], stream=True
+    )
+    assert all(c.usage is None for c in await _drain(stream))
+
+
+async def test_destreamed_errors_fail_over_before_anything_is_returned(chain) -> None:
+    chain.llm_destream_prefixes = "cloudflare-ai/"
+    inner = FakeClient({LLAMA70: [status_error(503)], MISTRAL: [full_completion(MISTRAL)]})
+    client = ResilientAsyncOpenAI(inner)
+    with notice_sink(lambda n: None):
+        stream = await client.chat.completions.create(
+            model="auto/best-chat", messages=[], stream=True
+        )
+        assert resolved_model() == MISTRAL
+    assert (await _drain(stream))[0].choices[0].delta.content.startswith("Prices")
+    assert [c["stream"] for c in inner.calls] == [False, False]
+
+
+async def test_non_matching_model_still_streams_for_real(destream) -> None:
+    inner = FakeClient({"openrouter/x": [FakeStream([chunk("a"), chunk("b")])]})
+    stream = await ResilientAsyncOpenAI(inner).chat.completions.create(
+        model="openrouter/x", messages=[], stream=True, stream_options={"include_usage": True}
+    )
+    assert inner.calls[0]["stream"] is True
+    assert inner.calls[0]["stream_options"] == {"include_usage": True}
+    assert await _read(stream) == ["a", "b"]

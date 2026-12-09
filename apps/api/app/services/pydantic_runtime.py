@@ -40,6 +40,7 @@ from app.llm_resilience import (
     AllModelsBusyError,
     EmptyAnswerError,
     candidate_models,
+    destream_models_match,
     friendly_error,
     model_label,
     retry_reason,
@@ -90,9 +91,7 @@ def _make_tool_wrapper(name: str, user_id: uuid.UUID | None = None):
     """
 
     async def _tool(query: str, max_results: int = 5) -> str:
-        return await run_tool(
-            name, {"query": query, "max_results": max_results}, user_id=user_id
-        )
+        return await run_tool(name, {"query": query, "max_results": max_results}, user_id=user_id)
 
     _tool.__name__ = name
     return _tool
@@ -138,7 +137,9 @@ def _history_to_pydantic(history: list[Message]) -> list[ModelMessage]:
     return messages
 
 
-async def stream_chat_pydantic(conversation_id: uuid.UUID, user_text: str) -> AsyncGenerator[str, None]:
+async def stream_chat_pydantic(
+    conversation_id: uuid.UUID, user_text: str
+) -> AsyncGenerator[str, None]:
     async with SessionLocal() as session:
         try:
             conversation = await session.get(Conversation, conversation_id)
@@ -169,9 +170,7 @@ async def stream_chat_pydantic(conversation_id: uuid.UUID, user_text: str) -> As
             session.add(Message(conversation_id=conversation.id, role="user", content=user_text))
             await session.commit()
         except Exception:
-            logger.exception(
-                "pydantic-ai chat setup failed for conversation %s", conversation_id
-            )
+            logger.exception("pydantic-ai chat setup failed for conversation %s", conversation_id)
             yield _sse({"type": "error", "message": "Could not start the reply. Please try again."})
             return
 
@@ -208,31 +207,55 @@ async def stream_chat_pydantic(conversation_id: uuid.UUID, user_text: str) -> As
                     # against our OpenAI-compatible proxy (verified live), so
                     # we stream real deltas rather than emitting one
                     # final-text token event.
-                    async with pai_agent.run_stream(
-                        user_text,
-                        message_history=message_history,
-                        model_settings={
-                            "temperature": agent.temperature,
-                            "max_tokens": settings.llm_max_output_tokens,
-                            "openai_continuous_usage_stats": True,
-                        },
-                    ) as result:
-                        iterator = result.stream_text(delta=True).__aiter__()
-                        while True:
-                            try:
-                                chunk = await asyncio.wait_for(
-                                    iterator.__anext__(),
-                                    timeout=None if started_text else first_token_timeout,
-                                )
-                            except StopAsyncIteration:
-                                break
-                            if chunk:
-                                started_text = True
-                                parts.append(chunk)
-                                yield _sse({"type": "token", "content": chunk})
-                        usage = result.usage
-                        tokens_in += usage.input_tokens or 0
-                        tokens_out += usage.output_tokens or 0
+                    if destream_models_match(name):
+                        # Lossy router: real token streams drop number-only
+                        # chunks, so run without streaming and emit the final
+                        # text as one token event.
+                        run = await asyncio.wait_for(
+                            pai_agent.run(
+                                user_text,
+                                message_history=message_history,
+                                model_settings={
+                                    "temperature": agent.temperature,
+                                    "max_tokens": settings.llm_max_output_tokens,
+                                },
+                            ),
+                            timeout=max(90.0, settings.llm_read_timeout_seconds),
+                        )
+                        text = run.output if isinstance(run.output, str) else str(run.output)
+                        if text:
+                            started_text = True
+                            parts.append(text)
+                            yield _sse({"type": "token", "content": text})
+                        run_usage = run.usage
+                        tokens_in += run_usage.input_tokens or 0
+                        tokens_out += run_usage.output_tokens or 0
+                    else:
+                        async with pai_agent.run_stream(
+                            user_text,
+                            message_history=message_history,
+                            model_settings={
+                                "temperature": agent.temperature,
+                                "max_tokens": settings.llm_max_output_tokens,
+                                "openai_continuous_usage_stats": True,
+                            },
+                        ) as result:
+                            iterator = result.stream_text(delta=True).__aiter__()
+                            while True:
+                                try:
+                                    chunk = await asyncio.wait_for(
+                                        iterator.__anext__(),
+                                        timeout=None if started_text else first_token_timeout,
+                                    )
+                                except StopAsyncIteration:
+                                    break
+                                if chunk:
+                                    started_text = True
+                                    parts.append(chunk)
+                                    yield _sse({"type": "token", "content": chunk})
+                            usage = result.usage
+                            tokens_in += usage.input_tokens or 0
+                            tokens_out += usage.output_tokens or 0
                     if not started_text and total > 1:
                         raise EmptyAnswerError(name)
                 except (asyncio.CancelledError, GeneratorExit):
