@@ -289,10 +289,26 @@ def retry_reason(obj: Any) -> str | None:
             return _status_reason(status, str(getattr(obj, "body", "") or obj))
         if type(obj).__name__ == "ModelAPIError":
             return "unreachable"
+        if is_rate_limit_text_error(obj):
+            return "rate-limited (429)"
         return None
     if _is_empty_response(obj):
         return "returned an empty answer"
     return None
+
+
+# The router can report a limit inside the stream, with no HTTP status:
+# "All credentials for model ... are cooling down" (seen on 9 Dec).
+_RATE_LIMIT_TEXT = re.compile(r"cooling down|rate.?limit|too many requests", re.IGNORECASE)
+
+
+def is_rate_limit_text_error(exc: BaseException) -> bool:
+    """A plain openai.APIError (no HTTP status) whose text says rate limit."""
+    return (
+        isinstance(exc, openai.APIError)
+        and not isinstance(exc, openai.APIStatusError)
+        and bool(_RATE_LIMIT_TEXT.search(str(exc)))
+    )
 
 
 def is_retryable(obj: Any) -> bool:
@@ -596,6 +612,11 @@ def friendly_error(exc: BaseException) -> str:
                 "Please try again."
             )
         return f"The AI model rejected the request ({name}, HTTP {status}). Please try again."
+    if is_rate_limit_text_error(exc):
+        return (
+            f"The free AI model is rate limited right now ({name}, rate limit). "
+            "Please try again in a minute."
+        )
     return f"The AI model run stopped unexpectedly ({name}). Please try again."
 
 

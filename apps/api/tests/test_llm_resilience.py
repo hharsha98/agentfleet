@@ -236,6 +236,20 @@ def test_the_final_answer_step_switches_thinking_off_only_for_a_reasoning_model(
     assert salvage_max_tokens(LLAMA70) == get_settings().llm_max_output_tokens
 
 
+def test_a_limit_reported_inside_the_stream_counts_as_a_rate_limit() -> None:
+    request = httpx.Request("POST", "http://omniroute.test/v1/chat/completions")
+    cooling = openai.APIError(
+        "All credentials for model nvidia/nemotron-3.5-lightning:free are cooling down",
+        request=request,
+        body=None,
+    )
+    assert retry_reason(cooling) == "rate-limited (429)"
+    assert "rate limited right now" in friendly_error(cooling)
+    other = openai.APIError("stream ended oddly", request=request, body=None)
+    assert retry_reason(other) is None
+    assert "stopped unexpectedly" in friendly_error(other)
+
+
 def test_daily_quota_wording_is_found_even_in_a_wrapped_error() -> None:
     from app.llm_resilience import is_daily_quota_error
 
