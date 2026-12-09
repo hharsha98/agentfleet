@@ -1143,6 +1143,37 @@ async def _attempt_replan(
     return replacement_ordinal, note
 
 
+DUPLICATE_ERROR = "The answer repeated an earlier step's result instead of doing this step."
+PRIOR_CONTEXT_NOTE = (
+    "The results above come from earlier steps of this mission. Use them as input, "
+    "but do not repeat them: answer only your own step with new work."
+)
+_MIN_DUPLICATE_CHARS = 40  # a short upstream result (e.g. "42") may legitimately recur
+
+
+def _norm_ws(text: str) -> str:
+    return " ".join((text or "").split())
+
+
+def _repeats_dependency(text: str, deps: list[int], context: dict) -> int | None:
+    """The ordinal of a dependency whose result `text` merely repeats
+    (identical after whitespace normalisation, or one contains the other and
+    the shorter is at least 90% of the longer), else None."""
+    mine = _norm_ws(text)
+    if not mine:
+        return None
+    for d in deps:
+        theirs = _norm_ws(context.get(d, "") or "")
+        if len(theirs) < _MIN_DUPLICATE_CHARS:
+            continue
+        if mine == theirs:
+            return d
+        short, long_ = sorted((mine, theirs), key=len)
+        if len(short) >= 0.9 * len(long_) and short in long_:
+            return d
+    return None
+
+
 async def _execute_task(
     task_id: uuid.UUID, context: dict[int, str], deadlines: dict[int, float]
 ) -> None:
@@ -1218,7 +1249,9 @@ async def _execute_task(
     task_started = time.monotonic()
 
     prior = "\n\n".join(f"[Result of task {d}]\n{context.get(d, '')[:3000]}" for d in deps)
-    prompt = f"{prior}\n\nYour task: {brief}" if prior else f"Your task: {brief}"
+    prompt = (
+        f"{prior}\n\n{PRIOR_CONTEXT_NOTE}\n\nYour task: {brief}" if prior else f"Your task: {brief}"
+    )
     # Kept verbatim so every repair turn can re-state the real deliverable
     # rather than drifting into a conversation about the error.
     prompt_original = prompt
@@ -1242,6 +1275,10 @@ async def _execute_task(
     heal_log: list[dict] = []
     text, usage, error = "", {}, None
     evidence: dict = {}
+    # Text a model returned that only repeated an upstream result: kept aside
+    # while the attempt counts as failed, restored if no retry does better.
+    duplicate_text: str | None = None
+    duplicate_retried = False
     # Set by a successful _attempt_replan call (capability/stall branches,
     # below) — non-None means this task ended "superseded", not
     # "done"/"failed", and the final status block must not override it.
@@ -1279,6 +1316,14 @@ async def _execute_task(
         spent["tokens_out"] += usage.get("tokens_out", 0) or 0
         spent["cost_usd"] += float(usage.get("cost_usd", 0) or 0)
         spent["latency_ms"] += usage.get("latency_ms", 0) or 0
+        duplicate_text = None
+        if text and not error:
+            repeated = _repeats_dependency(text, deps, context)
+            if repeated is not None:
+                # Treat as a failed attempt so the normal self-heal path runs.
+                duplicate_text = text
+                text, error = "", DUPLICATE_ERROR
+                evidence = {"duplicate_of_task": repeated}
         if not (error and not text):
             if heal_log:
                 heal_log[-1]["resolved"] = True
@@ -1366,6 +1411,22 @@ async def _execute_task(
                     )
                 )
             break
+
+        if duplicate_text is not None:
+            if duplicate_retried:
+                heal_log.append(
+                    _heal_entry(
+                        attempts,
+                        error,
+                        "Stopping: the retry repeated the earlier result again — kept "
+                        "the answer, but it may not be this step's own work.",
+                        classification,
+                        evidence,
+                        model_used,
+                    )
+                )
+                break
+            duplicate_retried = True
 
         signature = _error_signature(error)
         if prior_signature is not None and signature == prior_signature:
@@ -1485,6 +1546,11 @@ async def _execute_task(
             # applies: every attempt this (now-superseded) task actually
             # made still cost real tokens/time and belongs on its row.
             pass
+        elif error == DUPLICATE_ERROR and duplicate_text is not None:
+            # Still a repeat after the retry: keep the text rather than lose
+            # the step; the unresolved heal_log entry says what happened.
+            task.status = "done"
+            task.result = duplicate_text
         elif error and not text:
             task.status = "failed"
             task.error = _truncate(error)

@@ -206,9 +206,7 @@ async def test_repeated_same_error_signature_stalls_and_gives_up(monkeypatch) ->
             # Different raw text each call (embeds a fresh uuid, like a real
             # request id) but the SAME underlying issue — proves stall
             # detection compares NORMALIZED signatures, not raw strings.
-            yield _frame(
-                {"type": "error", "message": f"upstream 503 (request-id {uuid.uuid4()})"}
-            )
+            yield _frame({"type": "error", "message": f"upstream 503 (request-id {uuid.uuid4()})"})
 
         monkeypatch.setattr("app.services.orchestrator.stream_chat", fake_stream_chat)
         # Layer 3: stalling now also asks for a repair plan before giving up
@@ -410,7 +408,9 @@ async def test_no_fixed_attempt_cap_retries_until_deadline(monkeypatch) -> None:
 
         task = await _get_task(run_id, 0)
         assert task.status == "failed"
-        assert task.attempts >= 6, f"expected retries well past a small fixed cap, got {task.attempts}"
+        assert task.attempts >= 6, (
+            f"expected retries well past a small fixed cap, got {task.attempts}"
+        )
         assert "deadline" in task.heal_log[-1]["diagnosis"]
 
         run = await _get_run(run_id)
@@ -438,7 +438,9 @@ def test_classify_failure_transient_cases() -> None:
 
 def test_classify_failure_capability_cases() -> None:
     # Bugs in OUR OWN code — structurally unfixable by retrying.
-    assert classify_failure("TypeError: can only concatenate str (not 'list') to str") == "capability"
+    assert (
+        classify_failure("TypeError: can only concatenate str (not 'list') to str") == "capability"
+    )
     assert (
         classify_failure("AttributeError: 'NoneType' object has no attribute 'content'")
         == "capability"
@@ -455,9 +457,7 @@ def test_classify_failure_capability_cases() -> None:
 def test_classify_failure_approach_cases() -> None:
     assert classify_failure("BadRequestError: malformed tool arguments") == "approach"
     assert classify_failure("Tool returned: not found") == "approach"
-    assert (
-        classify_failure("Guardrail tripped mid-turn", {"guardrail": ["pii"]}) == "approach"
-    )
+    assert classify_failure("Guardrail tripped mid-turn", {"guardrail": ["pii"]}) == "approach"
     assert classify_failure("provider rejected the call", {"status_code": 400}) == "approach"
     # Unrecognized shape defaults to approach (still gets a repair turn).
     assert classify_failure("something entirely novel happened") == "approach"
@@ -482,7 +482,9 @@ async def test_capability_failure_stops_without_llm_repair_turn(monkeypatch) -> 
 
         async def fake_stream_chat(conversation_id, prompt):
             calls["n"] += 1
-            yield _frame({"type": "error", "message": "AuthenticationError: invalid api key provided"})
+            yield _frame(
+                {"type": "error", "message": "AuthenticationError: invalid api key provided"}
+            )
 
         monkeypatch.setattr("app.services.orchestrator.stream_chat", fake_stream_chat)
         # Layer 3: a capability failure now also asks for a repair plan
@@ -580,7 +582,9 @@ async def test_approach_failure_goes_through_repair_turn_then_succeeds(monkeypat
             prompts_seen.append(prompt)
             calls["n"] += 1
             if calls["n"] == 1:
-                yield _frame({"type": "error", "message": "BadRequestError: malformed tool arguments"})
+                yield _frame(
+                    {"type": "error", "message": "BadRequestError: malformed tool arguments"}
+                )
             else:
                 yield _frame({"type": "token", "content": "done"})
                 yield _frame(
@@ -623,9 +627,7 @@ async def test_approach_failure_escalates_ladder_rung_by_rung(monkeypatch) -> No
     run_id: uuid.UUID | None = None
     try:
         settings = get_settings()
-        monkeypatch.setattr(
-            settings, "self_heal_escalation_models", "model-rung-1,model-rung-2"
-        )
+        monkeypatch.setattr(settings, "self_heal_escalation_models", "model-rung-1,model-rung-2")
 
         run_id = await _make_run(
             agent_slug, [{"ordinal": 0, "title": "Needs escalation", "description": "do it"}]
@@ -638,13 +640,17 @@ async def test_approach_failure_escalates_ladder_rung_by_rung(monkeypatch) -> No
             calls["n"] += 1
             seen_models.append(model_override)
             if calls["n"] == 1:
-                yield _frame({"type": "error", "message": "BadRequestError: malformed tool arguments"})
+                yield _frame(
+                    {"type": "error", "message": "BadRequestError: malformed tool arguments"}
+                )
             elif calls["n"] == 2:
                 # DIFFERENT text from attempt 1's error (not just a different
                 # digit run) — proves this is escalation, not the ordinary
                 # stall detector; a repeated signature would stop the task
                 # instead of reaching rung 2 at all.
-                yield _frame({"type": "error", "message": "BadRequestError: invalid argument shape"})
+                yield _frame(
+                    {"type": "error", "message": "BadRequestError: invalid argument shape"}
+                )
             else:
                 yield _frame({"type": "token", "content": "fixed by a stronger model"})
                 yield _frame(
@@ -690,9 +696,7 @@ async def test_transient_failure_does_not_advance_ladder(monkeypatch) -> None:
     run_id: uuid.UUID | None = None
     try:
         settings = get_settings()
-        monkeypatch.setattr(
-            settings, "self_heal_escalation_models", "model-rung-1,model-rung-2"
-        )
+        monkeypatch.setattr(settings, "self_heal_escalation_models", "model-rung-1,model-rung-2")
         monkeypatch.setattr(settings, "self_heal_transient_backoff_seconds", 0)
 
         run_id = await _make_run(
@@ -823,9 +827,13 @@ async def test_empty_ladder_behaves_like_today(monkeypatch) -> None:
             calls["n"] += 1
             seen_models.append(model_override)
             if calls["n"] == 1:
-                yield _frame({"type": "error", "message": "BadRequestError: malformed tool arguments"})
+                yield _frame(
+                    {"type": "error", "message": "BadRequestError: malformed tool arguments"}
+                )
             elif calls["n"] == 2:
-                yield _frame({"type": "error", "message": "BadRequestError: invalid argument shape"})
+                yield _frame(
+                    {"type": "error", "message": "BadRequestError: invalid argument shape"}
+                )
             else:
                 yield _frame({"type": "token", "content": "done"})
                 yield _frame(
@@ -874,9 +882,7 @@ async def test_repair_prompt_includes_tool_name_and_output_on_failure(monkeypatc
             prompts_seen.append(prompt)
             calls["n"] += 1
             if calls["n"] == 1:
-                yield _frame(
-                    {"type": "tool_call", "name": "search_web", "arguments": {"q": "x"}}
-                )
+                yield _frame({"type": "tool_call", "name": "search_web", "arguments": {"q": "x"}})
                 yield _frame(
                     {
                         "type": "tool_result",
@@ -884,7 +890,9 @@ async def test_repair_prompt_includes_tool_name_and_output_on_failure(monkeypatc
                         "preview": "NO_RESULTS_FOUND_MARKER",
                     }
                 )
-                yield _frame({"type": "error", "message": "BadRequestError: malformed tool arguments"})
+                yield _frame(
+                    {"type": "error", "message": "BadRequestError: malformed tool arguments"}
+                )
             else:
                 yield _frame({"type": "token", "content": "done"})
                 yield _frame(
@@ -912,3 +920,129 @@ async def test_repair_prompt_includes_tool_name_and_output_on_failure(monkeypatc
         assert run.status == "done"
     finally:
         await _cleanup(run_id, agent_id)
+
+
+# --- a dependent step must not just repeat the upstream result -------------------
+
+UPSTREAM = "LangGraph, CrewAI and AutoGen are the three most used agent frameworks in 2026."
+
+
+def _done_frames(text: str) -> list[str]:
+    return [
+        _frame({"type": "token", "content": text}),
+        _frame(
+            {
+                "type": "done",
+                "usage": {"tokens_in": 5, "tokens_out": 5, "cost_usd": 0.0, "latency_ms": 1},
+            }
+        ),
+    ]
+
+
+async def _run_two_step_mission(monkeypatch, answer_for_step_two) -> tuple[uuid.UUID, list[str]]:
+    """Task 0 returns UPSTREAM; task 1 depends on it and answers via
+    answer_for_step_two(call_number). Returns (run_id, prompts task 1 saw)."""
+    monkeypatch.setattr(get_settings(), "self_heal_transient_backoff_seconds", 0)
+    seen: list[str] = []
+    calls = {"n": 0}
+
+    async def fake_stream_chat(conversation_id, prompt, *args):
+        if "Your task: research" in prompt:
+            for f in _done_frames(UPSTREAM):
+                yield f
+            return
+        seen.append(prompt)
+        calls["n"] += 1
+        for f in _done_frames(answer_for_step_two(calls["n"])):
+            yield f
+
+    monkeypatch.setattr("app.services.orchestrator.stream_chat", fake_stream_chat)
+    monkeypatch.setattr("app.services.orchestrator.get_llm_client", _no_plan_llm_client)
+    return seen, fake_stream_chat  # type: ignore[return-value]
+
+
+async def _two_step(monkeypatch, answer_for_step_two):
+    agent_slug = f"dup-guard-{uuid.uuid4().hex[:8]}"
+    agent_id = await _make_agent(agent_slug)
+    run_id = None
+    try:
+        seen, _ = await _run_two_step_mission(monkeypatch, answer_for_step_two)
+        run_id = await _make_run(
+            agent_slug,
+            [
+                {"ordinal": 0, "title": "Research", "description": "research the frameworks"},
+                {
+                    "ordinal": 1,
+                    "title": "Compare",
+                    "description": "compare them on cost",
+                    "depends_on": [0],
+                },
+            ],
+        )
+        await execute_run(run_id)
+        return seen, await _get_task(run_id, 1), await _get_run(run_id)
+    finally:
+        await _cleanup(run_id, agent_id)
+
+
+async def test_dependent_prompt_tells_the_model_not_to_repeat_earlier_results(monkeypatch) -> None:
+    await engine.dispose()
+    seen, task, _ = await _two_step(monkeypatch, lambda n: "Cost comparison: all three are free.")
+    prompt = seen[0]
+    assert "[Result of task 0]" in prompt and UPSTREAM in prompt
+    assert "do not repeat them: answer only your own step with new work" in prompt
+    assert (
+        prompt.index(UPSTREAM)
+        < prompt.index("do not repeat them")
+        < prompt.index("Your task: compare them on cost")
+    )
+    # A genuinely new answer is untouched: one attempt, no heal entry.
+    assert task.status == "done" and task.attempts == 1 and task.heal_log == []
+    assert task.result == "Cost comparison: all three are free."
+
+
+async def test_echoed_upstream_result_is_retried_once_then_answers_properly(monkeypatch) -> None:
+    await engine.dispose()
+
+    def answer(n: int) -> str:
+        return "  " + UPSTREAM.replace(" ", "  ") + "\n" if n == 1 else "Real comparison: costs."
+
+    seen, task, run = await _two_step(monkeypatch, answer)
+    assert task.status == "done"
+    assert task.result == "Real comparison: costs."
+    assert task.attempts == 2
+    assert len(task.heal_log) == 1
+    entry = task.heal_log[0]
+    assert (
+        entry["error"] == "The answer repeated an earlier step's result instead of doing this step."
+    )
+    assert entry["classification"] == "approach"
+    assert entry["resolved"] is True
+    # The repair turn restates the full original prompt (context + instruction + task).
+    assert "do not repeat them" in seen[1] and "Your task: compare them on cost" in seen[1]
+    assert run.status == "done"
+
+
+async def test_a_contained_near_copy_counts_as_a_repeat(monkeypatch) -> None:
+    await engine.dispose()
+    _, task, _ = await _two_step(
+        monkeypatch, lambda n: ("Note: " + UPSTREAM) if n == 1 else "Different work."
+    )
+    assert task.result == "Different work." and task.attempts == 2
+
+
+async def test_still_repeating_after_the_retry_keeps_the_text_and_says_so(monkeypatch) -> None:
+    await engine.dispose()
+    _, task, run = await _two_step(monkeypatch, lambda n: UPSTREAM)
+    assert task.status == "done"  # kept, not lost
+    assert task.result == UPSTREAM
+    assert task.attempts == 2
+    assert task.heal_log[-1]["resolved"] is False
+    assert "repeated the earlier result again" in task.heal_log[-1]["diagnosis"]
+
+
+def test_duplicate_error_is_an_approach_problem() -> None:
+    assert (
+        classify_failure("The answer repeated an earlier step's result instead of doing this step.")
+        == "approach"
+    )
