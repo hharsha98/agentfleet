@@ -21,6 +21,7 @@ if config.config_file_name is not None:
 from app.config import get_settings
 from app.database_url import settings_prepared_url
 from app.models import Base
+import app.lab_models  # noqa: F401  (registers the lab tables on Base.metadata)
 
 _settings = get_settings()
 _prepared_url = settings_prepared_url()
