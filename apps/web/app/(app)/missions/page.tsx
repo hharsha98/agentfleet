@@ -1046,7 +1046,10 @@ export default function MissionsPage() {
         )}
       </div>
 
-      <div className="mt-6 grid items-start gap-4">
+      {/* minmax(0,1fr): let the column shrink below the history strip's
+          content width, so the strip scrolls inside its panel instead of
+          widening the whole page. */}
+      <div className="mt-6 grid grid-cols-[minmax(0,1fr)] items-start gap-4">
         <Panel
           title="Missions"
           description="History — pick one to view its board"
