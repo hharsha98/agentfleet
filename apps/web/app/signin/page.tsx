@@ -1,4 +1,5 @@
 import Link from "next/link";
+import { headers } from "next/headers";
 
 import { signIn } from "@/auth";
 import { Wordmark } from "@/components/brand/logo";
@@ -7,13 +8,28 @@ import { publicConfigFromEnv } from "@/lib/public-config";
 
 export const dynamic = "force-dynamic";
 
-function safeRedirectTo(raw: string | string[] | undefined): string {
+// Auth.js sends the visitor here with an ABSOLUTE callbackUrl
+// (https://<this host>/agents/...), so accept that too — but only for this
+// same host, reduced to its path — otherwise deep links (landing page → an
+// agent's studio) always ended on /chat. Anything else falls back to /chat,
+// so this can never become an open redirect.
+function safeRedirectTo(raw: string | string[] | undefined, host: string | null): string {
   const value = Array.isArray(raw) ? raw[0] : raw;
   if (!value || typeof value !== "string") return "/chat";
-  if (!value.startsWith("/") || value.startsWith("//") || value.includes("://")) {
-    return "/chat";
+  if (value.startsWith("/") && !value.startsWith("//") && !value.includes("://")) {
+    return value;
   }
-  return value;
+  try {
+    const url = new URL(value);
+    const sameHost = host !== null && url.host === host;
+    const path = `${url.pathname}${url.search}${url.hash}`;
+    if ((url.protocol === "https:" || url.protocol === "http:") && sameHost && !path.startsWith("//")) {
+      return path || "/chat";
+    }
+  } catch {
+    // not a URL at all
+  }
+  return "/chat";
 }
 
 export default async function SignInPage({
@@ -22,7 +38,9 @@ export default async function SignInPage({
   searchParams: Promise<{ callbackUrl?: string | string[] }>;
 }) {
   const params = await searchParams;
-  const redirectTo = safeRedirectTo(params.callbackUrl);
+  const requestHeaders = await headers();
+  const host = requestHeaders.get("x-forwarded-host") ?? requestHeaders.get("host");
+  const redirectTo = safeRedirectTo(params.callbackUrl, host);
   const { demoLogin, googleLogin } = publicConfigFromEnv();
 
   return (
