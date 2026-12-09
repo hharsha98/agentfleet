@@ -64,6 +64,7 @@ from app.llm_resilience import (
     fix_null_assistant_content,
     friendly_error,
     guard_salvage_answer,
+    answering_first,
     model_label,
     note_model_failure,
     retry_reason,
@@ -374,6 +375,9 @@ async def _salvage_final_answer(
     ]
     # No .bind_tools() call here — that's the whole point: strip tool
     # bindings so a strict provider cannot reject or re-attempt tool syntax.
+    # The list was built when the run started; models refused since then
+    # with a 429 go last, so this step starts on one that still answers.
+    candidates = answering_first(candidates)
     total = len(candidates)
     for idx, name in enumerate(candidates):
         salvage_model = ChatOpenAI(

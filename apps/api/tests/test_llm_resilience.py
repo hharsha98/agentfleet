@@ -184,6 +184,14 @@ def test_the_cool_down_ends_and_all_cooling_keeps_the_order(chain) -> None:
     assert candidate_models("auto/best-chat") == CHAIN
 
 
+def test_answering_first_reorders_a_list_built_earlier() -> None:
+    from app.llm_resilience import answering_first
+
+    note_model_failure(LLAMA70, "rate-limited (429)")
+    note_model_failure(SCOUT, "rate-limited (429)")
+    assert answering_first(CHAIN) == [MISTRAL, NEMOTRON, LLAMA8, LLAMA70, SCOUT]
+
+
 async def test_after_a_429_the_next_call_starts_on_a_model_that_answers(chain) -> None:
     inner = FakeClient({LLAMA70: [status_error(429)], MISTRAL: [reply("one"), reply("two")]})
     client = ResilientAsyncOpenAI(inner)
@@ -729,3 +737,17 @@ def test_guard_salvage_answer_cuts_echoed_instructions() -> None:
         SALVAGE_FALLBACK
     )
     assert guard_salvage_answer("   ") == SALVAGE_FALLBACK
+
+
+def test_guard_salvage_answer_refuses_a_tool_call_written_as_text() -> None:
+    from app.llm_resilience import SALVAGE_FALLBACK, guard_salvage_answer
+
+    # seen live from Nemotron after the tool loop hit its cap
+    call = 'fetch_url {"url": "https://fluid.ai/blogs/single-agent-vs-multi-agent-ai-systems"}'
+    assert guard_salvage_answer(call) == SALVAGE_FALLBACK
+    assert guard_salvage_answer(f'{call}\nweb_search {{"query": "x"}}') == SALVAGE_FALLBACK
+    # real answers that merely mention braces are kept
+    assert guard_salvage_answer("Use {name} as a placeholder.") == "Use {name} as a placeholder."
+    assert guard_salvage_answer("LangGraph is a library {see docs}.") == (
+        "LangGraph is a library {see docs}."
+    )

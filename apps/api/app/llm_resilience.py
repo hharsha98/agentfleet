@@ -22,6 +22,7 @@ Pieces:
 import asyncio
 import contextlib
 import logging
+import re
 import time
 from collections.abc import AsyncIterator, Callable, Iterator
 from contextvars import ContextVar
@@ -116,6 +117,13 @@ def _cooling_models(models: list[str]) -> set[str]:
     return {m for m in models if m in _rate_limited_until}
 
 
+def answering_first(models: list[str]) -> list[str]:
+    """`models` with the rate-limited ones moved to the end, keeping their
+    usual order; unchanged when every model is cooling down."""
+    cooling = _cooling_models(models)
+    return [m for m in models if m not in cooling] + [m for m in models if m in cooling]
+
+
 def candidate_models(requested: str | None) -> list[str]:
     """Models to try, in order, for a request for `requested`.
 
@@ -134,11 +142,7 @@ def candidate_models(requested: str | None) -> list[str]:
     ordered.extend(chain)
     seen: set[str] = set()
     unique = [m for m in ordered if not (m in seen or seen.add(m))]
-    # Rate-limited models go last, keeping their usual order; when every
-    # model is cooling down, the order is unchanged.
-    cooling = _cooling_models(unique)
-    unique = [m for m in unique if m not in cooling] + [m for m in unique if m in cooling]
-    return unique[: max(1, settings.llm_chain_max_attempts)]
+    return answering_first(unique)[: max(1, settings.llm_chain_max_attempts)]
 
 
 # --- what counts as "try the next model" -----------------------------------
@@ -440,15 +444,23 @@ def salvage_user_message(user_text: str, notes: str) -> str:
     return f"{user_text}\n\nResearch notes:\n{notes}"
 
 
+# A model that, with tools switched off, still "calls" one in plain text:
+# `fetch_url {"url": "..."}`. That is not an answer.
+_TOOL_CALL_TEXT = re.compile(r"^[A-Za-z_][\w.-]*\s*\{.*\}$", re.DOTALL)
+
+
 def guard_salvage_answer(text: str) -> str:
     """Cut an echoed instruction block off a salvage answer; when nothing
-    useful remains, return an honest short message instead."""
+    useful remains (or only a tool call written as text), return an honest
+    short message instead."""
     cut = len(text)
     for marker in _ECHO_MARKERS:
         i = text.find(marker)
         if i != -1:
             cut = min(cut, i)
     cleaned = text[:cut].strip()
+    if _TOOL_CALL_TEXT.match(cleaned):
+        return SALVAGE_FALLBACK
     return cleaned or SALVAGE_FALLBACK
 
 
