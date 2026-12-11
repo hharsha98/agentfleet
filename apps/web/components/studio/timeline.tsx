@@ -3,31 +3,19 @@
 // The live step timeline and the strip above it. Everything shown here comes
 // from real stream frames: a step appears when its tool_call frame arrives,
 // finishes when its tool_result arrives, and shows the real elapsed time.
+// Tool steps open to show what the tool returned, and light up together with
+// the sources they found (see components/results/source-match.ts).
 
-import { Icon, type IconName } from "@/components/landing/icons";
+import { useState } from "react";
+
+import { cx } from "@/components/kit/kit-logic";
+import { Icon } from "@/components/landing/icons";
+import { stepDuration, stepIcon, stepLabel, stepSummary, statusWord } from "@/components/results/step-view";
+import type { LinkedHighlight } from "@/components/results/use-linked-highlight";
 
 import styles from "./studio.module.css";
-import { formatDuration, toolKind, type ToolKind } from "./tool-meta";
+import { formatDuration } from "./tool-meta";
 import type { RunMode, RunStatus, Step } from "./use-studio-run";
-
-const KIND_ICON: Record<ToolKind, IconName> = {
-  youtube: "play",
-  search: "search",
-  page: "globe",
-  docs: "file-text",
-  sql: "database",
-  other: "plug",
-};
-
-function StepIcon({ step }: { step: Step }) {
-  const name: IconName =
-    step.kind === "write"
-      ? "sparkle"
-      : step.kind === "notice" || step.kind === "guard"
-        ? "activity"
-        : KIND_ICON[toolKind(step.tool ?? "")];
-  return <Icon name={name} className="h-3.5 w-3.5 shrink-0" />;
-}
 
 function StatusDot({ step }: { step: Step }) {
   const amber = step.kind === "notice" || step.kind === "guard";
@@ -73,16 +61,40 @@ function StatusDot({ step }: { step: Step }) {
   );
 }
 
-export function StepTimeline({ steps, mode }: { steps: Step[]; mode: RunMode }) {
+export function StepTimeline({
+  steps,
+  mode,
+  link,
+  nowMs,
+}: {
+  steps: Step[];
+  mode: RunMode;
+  link?: LinkedHighlight;
+  /** The run's own clock in ms, so a running step shows real elapsed time. */
+  nowMs?: number;
+}) {
+  const [openId, setOpenId] = useState<number | null>(null);
   if (steps.length === 0) return null;
   return (
     <ol className="m-0 list-none p-0" aria-label="What the agent is doing">
       {steps.map((s) => {
         const amber = s.kind === "notice" || s.kind === "guard";
-        const duration =
-          mode !== "history" && s.endedAt !== undefined && s.kind === "tool"
-            ? formatDuration(s.endedAt - s.startedAt)
-            : null;
+        const duration = mode === "history" ? null : stepDuration(s, nowMs);
+        const summary = s.status === "running" ? undefined : stepSummary(s);
+        const active = link?.stepActive(s.id) ?? false;
+        const canOpen = s.kind === "tool";
+        const isOpen = openId === s.id;
+        const body = (
+          <>
+            <span className={`flex items-start gap-1.5 text-sm ${amber ? "text-hue-amber" : "text-foreground"}`}>
+              <span className={`mt-0.5 ${amber ? "text-hue-amber" : "text-muted"}`}>
+                <Icon name={stepIcon(s)} className="h-3.5 w-3.5 shrink-0" />
+              </span>
+              <span className="min-w-0 break-words text-left">{stepLabel(s)}</span>
+            </span>
+            {summary ? <span className="mt-0.5 block break-words pl-5 text-left text-xs text-muted">{summary}</span> : null}
+          </>
+        );
         return (
           <li
             key={s.id}
@@ -90,19 +102,56 @@ export function StepTimeline({ steps, mode }: { steps: Step[]; mode: RunMode }) 
           >
             <StatusDot step={s} />
             <div className="min-w-0 flex-1 pt-0.5">
-              <p className={`flex items-start gap-1.5 text-sm ${amber ? "text-hue-amber" : "text-foreground"}`}>
-                <span className={`mt-0.5 ${amber ? "text-hue-amber" : "text-muted"}`}>
-                  <StepIcon step={s} />
-                </span>
-                <span className="min-w-0 break-words">{s.label}</span>
-              </p>
-              {s.summary && (
-                <p className="mt-0.5 break-words pl-5 text-xs text-muted">{s.summary}</p>
+              {canOpen ? (
+                <button
+                  type="button"
+                  aria-expanded={isOpen}
+                  aria-controls={`timeline-detail-${s.id}`}
+                  onClick={() => setOpenId(isOpen ? null : s.id)}
+                  onMouseEnter={() => link?.hoverStep(s.id)}
+                  onMouseLeave={() => link?.hoverStep(null)}
+                  onFocus={() => link?.hoverStep(s.id)}
+                  onBlur={() => link?.hoverStep(null)}
+                  className={cx(
+                    "kit-t kit-focus -mx-2 -my-1 block w-[calc(100%+1rem)] rounded-lg border px-2 py-1 text-left",
+                    active ? "border-accent bg-accent/10" : "border-transparent hover:bg-white/[0.03]",
+                  )}
+                >
+                  <span className="sr-only">{statusWord(s)}. </span>
+                  {body}
+                </button>
+              ) : (
+                <div>{body}</div>
               )}
+              {isOpen ? (
+                <div
+                  id={`timeline-detail-${s.id}`}
+                  role="region"
+                  aria-label={`Details of: ${stepLabel(s)}`}
+                  className="kit-fade-in mt-2 rounded-lg border border-hairline bg-surface-0 p-3"
+                >
+                  <p className="text-xs font-medium text-muted">What it found</p>
+                  {s.preview ? (
+                    <pre className="mt-1.5 max-h-48 overflow-auto whitespace-pre-wrap break-words font-mono text-[11px] leading-relaxed text-foreground/90">
+                      {s.preview}
+                    </pre>
+                  ) : (
+                    <p className="mt-1 text-sm text-muted">
+                      {s.status === "running" ? "Still working. The result shows here when it arrives." : "This step did not return any text."}
+                    </p>
+                  )}
+                </div>
+              ) : null}
             </div>
-            {duration && (
-              <span className="shrink-0 pt-1 font-mono text-[11px] text-muted">{duration}</span>
-            )}
+            {duration ? (
+              // A ticking time is not read out; the final time is.
+              <span
+                aria-hidden={s.status === "running" || undefined}
+                className="shrink-0 pt-1 text-[11px] tabular-nums text-muted"
+              >
+                {duration}
+              </span>
+            ) : null}
           </li>
         );
       })}
@@ -134,15 +183,15 @@ export function RunStrip({
   return (
     <div className="grid grid-cols-3 gap-px overflow-hidden rounded-lg border border-hairline bg-hairline text-center">
       <div className="bg-surface-1 px-3 py-2.5">
-        <p className="font-mono text-lg font-semibold tabular-nums">{formatDuration(elapsedMs)}</p>
+        <p className="text-lg font-semibold tabular-nums">{formatDuration(elapsedMs)}</p>
         <p className="text-[11px] text-muted">{label}</p>
       </div>
       <div className="bg-surface-1 px-3 py-2.5">
-        <p className="font-mono text-lg font-semibold tabular-nums">{steps}</p>
+        <p className="text-lg font-semibold tabular-nums">{steps}</p>
         <p className="text-[11px] text-muted">{steps === 1 ? "step" : "steps"}</p>
       </div>
       <div className="bg-surface-1 px-3 py-2.5">
-        <p className="font-mono text-lg font-semibold tabular-nums">{sources}</p>
+        <p className="text-lg font-semibold tabular-nums">{sources}</p>
         <p className="text-[11px] text-muted">{sources === 1 ? "source" : "sources"}</p>
       </div>
     </div>

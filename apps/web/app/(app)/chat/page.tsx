@@ -1,9 +1,20 @@
 import { ChatUI, type AgentInfo } from "@/components/chat-ui";
+import { clampPrompt, queryValue } from "@/components/chat/logic";
 import { Icon } from "@/components/landing/icons";
 import { Term } from "@/components/term";
 import { apiFetchServer } from "@/lib/api";
 
-export default async function ChatPage() {
+export default async function ChatPage({
+  searchParams,
+}: {
+  searchParams: Promise<{ agent?: string | string[]; prompt?: string | string[] }>;
+}) {
+  // /chat?agent=<slug>&prompt=<text> opens that agent with the text waiting in
+  // the message box. It is only ever prefilled, never sent.
+  const query = await searchParams;
+  const wantedAgent = queryValue(query.agent) || undefined;
+  const wantedPrompt = clampPrompt(queryValue(query.prompt)) || undefined;
+
   let agents: AgentInfo[] = [];
   try {
     const res = await apiFetchServer("/api/v1/agents", { cache: "no-store" });
@@ -59,11 +70,18 @@ export default async function ChatPage() {
             and open its <Term k="artifact">artifacts</Term> as it works.
           </p>
         </div>
-        <span className="shrink-0 font-mono text-xs text-muted">
+        <span className="shrink-0 text-xs tabular-nums text-muted">
           {agents.length} agents online
         </span>
       </div>
-      <ChatUI agents={agents} />
+      {/* The key remounts the chat when the link changes (for example a
+          hand-off chip from another agent), so the new agent and prompt apply. */}
+      <ChatUI
+        key={`${wantedAgent ?? ""}:${wantedPrompt ?? ""}`}
+        agents={agents}
+        initialAgentSlug={wantedAgent}
+        initialPrompt={wantedPrompt}
+      />
     </div>
   );
 }

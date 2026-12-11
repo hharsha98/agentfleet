@@ -85,7 +85,7 @@ export function ControlPanel({
                 {s}×
               </button>
             ))}
-            <span className="ml-auto font-mono text-xs text-muted">
+            <span className="ml-auto text-xs tabular-nums text-muted">
               {replay.done ? "Replay finished" : `${formatElapsed(replay.pos)} into the recording`}
             </span>
           </div>
@@ -154,8 +154,8 @@ export function ControlPanel({
           <p className="text-xs text-muted">
             Models in use:
             {models.team ? ` team ${models.team}` : ""}
-            {models.coach ? ` · coach ${models.coach}` : ""}
-            {models.judge ? ` · judge ${models.judge}` : ""}
+            {models.coach ? `${models.team ? "," : ""} coach ${models.coach}` : ""}
+            {models.judge ? `${models.team || models.coach ? "," : ""} judge ${models.judge}` : ""}
           </p>
         ) : null}
         {!replay ? (
@@ -213,7 +213,7 @@ export function WhatHappened({
               <span aria-hidden className="h-2 w-2 animate-pulse-soft rounded-full bg-accent" />
             ) : null}
             {running ? phaseWords(cycle.phase) : cycle.status === "failed" ? "The cycle stopped" : "Cycle finished"}
-            <span className="font-mono text-xs font-normal text-muted">
+            <span className="text-xs font-normal tabular-nums text-muted">
               {formatElapsed(cycle.elapsed_ms)}
             </span>
           </p>

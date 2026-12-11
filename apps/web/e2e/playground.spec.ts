@@ -36,5 +36,5 @@ test("running both variants shows two outputs and two usage footers", async ({ p
   await page.getByRole("button", { name: "Run both" }).click();
 
   await expect(page.getByText("No output yet.")).toHaveCount(0, { timeout: 60_000 });
-  await expect(page.getByText(/↑\d+ ↓\d+ tok/)).toHaveCount(2, { timeout: 60_000 });
+  await expect(page.getByTestId("result-usage")).toHaveCount(2, { timeout: 60_000 });
 });

@@ -1,11 +1,13 @@
 "use client";
 
-// This agent's past runs. Hidden quietly when the history endpoint is not
-// available (older API) or when it fails, so the page never shows an error
-// for a nice-to-have panel.
+// This agent's past runs. The panel hides quietly when the history endpoint
+// does not exist (an older API). Any other failure says so in plain words and
+// offers Retry, so "empty" and "could not load" never look the same.
 
-import { useEffect, useState } from "react";
+import { useCallback, useEffect, useState } from "react";
 
+import { Button, Skeleton, StatusPill } from "@/components/kit";
+import { cx } from "@/components/kit/kit-logic";
 import { apiFetch } from "@/lib/api";
 
 import { relativeTime } from "./tool-meta";
@@ -17,7 +19,15 @@ type HistoryItem = {
   preview?: string;
   message_count?: number;
   answered?: boolean;
+  /** Seeded demo conversation (title starts with "[demo]"). */
+  sample?: boolean;
 };
+
+/** The first line of a history row, without the "[demo]" marker. */
+export function historyTitle(it: Pick<HistoryItem, "preview" | "title">): string {
+  const raw = (it.preview || it.title || "").trim();
+  return raw.replace(/^\[demo\]\s*/i, "") || "Untitled run";
+}
 
 export function HistoryPanel({
   agentId,
@@ -35,7 +45,9 @@ export function HistoryPanel({
 }) {
   const [items, setItems] = useState<HistoryItem[] | null>(null);
   const [unavailable, setUnavailable] = useState(false);
+  const [failed, setFailed] = useState(false);
   const [openError, setOpenError] = useState(false);
+  const [attempt, setAttempt] = useState(0);
 
   useEffect(() => {
     let cancelled = false;
@@ -44,32 +56,56 @@ export function HistoryPanel({
         const res = await apiFetch(
           `/api/v1/conversations?agent_id=${encodeURIComponent(agentId)}&limit=20`,
         );
+        if (cancelled) return;
+        if (res.status === 404 || res.status === 405) {
+          setUnavailable(true);
+          return;
+        }
         if (!res.ok) {
-          if (!cancelled) setUnavailable(true);
+          setFailed(true);
           return;
         }
         const data = (await res.json()) as unknown;
-        if (!cancelled) {
-          setItems(Array.isArray(data) ? (data as HistoryItem[]) : []);
-          setUnavailable(false);
-        }
+        if (cancelled) return;
+        setItems(Array.isArray(data) ? (data as HistoryItem[]) : []);
+        setFailed(false);
+        setUnavailable(false);
       } catch {
-        if (!cancelled) setUnavailable(true);
+        if (!cancelled) setFailed(true);
       }
     })();
     return () => {
       cancelled = true;
     };
-  }, [agentId, refreshKey]);
+  }, [agentId, refreshKey, attempt]);
+
+  const retry = useCallback(() => {
+    setFailed(false);
+    setItems(null);
+    setAttempt((n) => n + 1);
+  }, []);
 
   if (unavailable) return null;
+
+  if (failed && items === null) {
+    return (
+      <div role="alert" className="rounded-lg border border-hue-amber/30 bg-hue-amber/10 p-3">
+        <p className="text-sm text-foreground">We could not load your past runs just now.</p>
+        <div className="mt-2">
+          <Button size="sm" variant="secondary" icon="refresh" onClick={retry}>
+            Try again
+          </Button>
+        </div>
+      </div>
+    );
+  }
 
   return (
     <div>
       {items === null ? (
-        <div className="space-y-2" aria-hidden>
+        <div className="space-y-2" aria-busy="true" aria-label="Loading your past runs">
           {[0, 1, 2].map((i) => (
-            <div key={i} className="h-12 animate-pulse-soft rounded-md bg-surface-2" />
+            <Skeleton key={i} height={48} />
           ))}
         </div>
       ) : items.length === 0 ? (
@@ -77,41 +113,52 @@ export function HistoryPanel({
           Nothing here yet. Your finished runs with this agent will show up in this list.
         </p>
       ) : (
-        <ul className="space-y-1.5">
+        <ul className="m-0 list-none space-y-1.5 p-0">
           {items.map((it) => (
             <li key={it.id}>
               <button
                 type="button"
                 disabled={disabled}
+                aria-pressed={activeId === it.id}
                 onClick={async () => {
                   setOpenError(false);
                   const ok = await onOpen(it.id);
                   if (!ok) setOpenError(true);
                 }}
-                className={`flex min-h-11 w-full cursor-pointer flex-col items-start gap-0.5 rounded-md border px-3 py-2 text-left transition-colors duration-200 hover:border-accent/40 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent disabled:cursor-not-allowed disabled:opacity-50 ${
-                  activeId === it.id ? "border-accent/60 bg-accent/10" : "border-hairline"
-                }`}
+                className={cx(
+                  "kit-t kit-focus kit-press flex min-h-12 w-full flex-col items-start gap-1 rounded-lg border px-3 py-2 text-left",
+                  "disabled:cursor-not-allowed disabled:opacity-50",
+                  activeId === it.id ? "border-accent/60 bg-accent/10" : "border-hairline hover:border-white/20",
+                )}
               >
-                <span className="line-clamp-2 text-sm text-foreground">
-                  {it.preview || it.title || "Untitled run"}
-                </span>
-                <span className="flex items-center gap-2 font-mono text-[11px] text-muted">
-                  <span>{relativeTime(it.created_at)}</span>
-                  <span aria-hidden>·</span>
-                  <span className={it.answered ? "text-hue-green" : "text-muted"}>
-                    {it.answered ? "answered" : "no answer"}
-                  </span>
+                <span className="line-clamp-2 break-words text-sm text-foreground">{historyTitle(it)}</span>
+                <span className="flex flex-wrap items-center gap-x-2 gap-y-1 text-[11px] text-muted">
+                  <span className="tabular-nums">{relativeTime(it.created_at)}</span>
+                  {it.answered ? (
+                    <StatusPill status="done" label="Answered" />
+                  ) : (
+                    <StatusPill status="not-run" label="No answer" />
+                  )}
+                  {it.sample ? <StatusPill status="sample" label="Sample" /> : null}
                 </span>
               </button>
             </li>
           ))}
         </ul>
       )}
-      {openError && (
+      {failed && items !== null ? (
+        <p className="mt-2 text-xs text-hue-amber" role="status">
+          The list could not refresh.{" "}
+          <button type="button" onClick={retry} className="kit-focus rounded underline underline-offset-2">
+            Try again
+          </button>
+        </p>
+      ) : null}
+      {openError ? (
         <p className="mt-2 text-xs text-hue-amber" role="status">
           That run could not be opened right now.
         </p>
-      )}
+      ) : null}
     </div>
   );
 }

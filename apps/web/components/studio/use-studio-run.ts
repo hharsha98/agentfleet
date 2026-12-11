@@ -31,6 +31,8 @@ export type Step = {
   endedAt?: number;
   summary?: string;
   preview?: string;
+  /** The tool call's arguments (used to link a source to the step that read it). */
+  args?: Record<string, unknown>;
 };
 
 export type RunStatus = "idle" | "running" | "done" | "error" | "stopped";
@@ -70,7 +72,8 @@ function closeRunning(steps: Step[], at: number, to: StepStatus): Step[] {
   return steps.map((s) => (s.status === "running" ? { ...s, status: to, endedAt: at } : s));
 }
 
-function applyFrame(state: RunState, frame: ChatFrame, at: number): RunState {
+/** Fold one stream frame into a run. Shared by Studio and Chat. */
+export function applyFrame(state: RunState, frame: ChatFrame, at: number): RunState {
   if (state.status !== "running") return state;
   const nextId = state.steps.length + 1;
   switch (frame.type) {
@@ -86,6 +89,7 @@ function applyFrame(state: RunState, frame: ChatFrame, at: number): RunState {
             label: describeCall(frame.name, frame.arguments),
             status: "running",
             startedAt: at,
+            args: frame.arguments,
           },
         ],
       };
@@ -180,27 +184,42 @@ function applyFrame(state: RunState, frame: ChatFrame, at: number): RunState {
   }
 }
 
+/** A run that ended with an error (network, rate limit, server). */
+export function failedRun(state: RunState, message: string, at: number): RunState {
+  return {
+    ...state,
+    status: "error",
+    error: message,
+    steps: closeRunning(state.steps, at, "failed"),
+    finishedMs: at,
+  };
+}
+
+/** A run the person stopped. The answer so far is kept. */
+export function stoppedRun(state: RunState, at: number): RunState {
+  return {
+    ...state,
+    status: "stopped",
+    steps: closeRunning(state.steps, at, "done"),
+    finishedMs: at,
+  };
+}
+
+/** A fresh run that has just started. */
+export function beginRun(prompt: string, mode: RunMode = "live"): RunState {
+  return { ...IDLE_RUN, status: "running", mode, prompt };
+}
+
 function reducer(state: RunState, action: Action): RunState {
   switch (action.type) {
     case "begin":
-      return { ...IDLE_RUN, status: "running", mode: action.mode, prompt: action.prompt };
+      return beginRun(action.prompt, action.mode);
     case "frame":
       return applyFrame(state, action.frame, action.at);
     case "fail":
-      return {
-        ...state,
-        status: "error",
-        error: action.message,
-        steps: closeRunning(state.steps, action.at, "failed"),
-        finishedMs: action.at,
-      };
+      return failedRun(state, action.message, action.at);
     case "stopped":
-      return {
-        ...state,
-        status: "stopped",
-        steps: closeRunning(state.steps, action.at, "done"),
-        finishedMs: action.at,
-      };
+      return stoppedRun(state, action.at);
     case "load":
       return action.state;
     case "reset":
@@ -290,6 +309,7 @@ export function runFromConversation(messages: RawMessage[]): RunState {
           label: describeCall(name, args),
           status: "done",
           startedAt: 0,
+          args,
         });
       }
       if (m.content) answer = m.content;

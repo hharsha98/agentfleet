@@ -49,9 +49,11 @@ test("changelog shows the release timeline", async ({ page }) => {
   await expectNoNextErrorOverlay(page);
 });
 
-test("voice page shows the not-configured empty state", async ({ page }) => {
+test("voice page: Vapi mode shows the not-configured empty state", async ({ page }) => {
   await page.goto("/voice");
-  // Config is fetched client-side on mount — give it a moment.
+  // Browser voice is the default; the Vapi flow sits behind the second choice.
+  await page.getByRole("radio", { name: /Vapi/ }).click();
+  // Config is fetched client-side when that mode opens — give it a moment.
   await expect(page.getByText("Voice is not configured")).toBeVisible({ timeout: 10_000 });
   await expectNoNextErrorOverlay(page);
 });

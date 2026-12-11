@@ -1,5 +1,6 @@
 import Link from "next/link";
 
+import { Icon } from "@/components/landing/icons";
 import { StudioClient, type StudioAgent } from "@/components/studio/studio-client";
 import { apiFetchServer } from "@/lib/api";
 
@@ -53,7 +54,7 @@ export default async function AgentStudioPage({
             : "The link may be old, or the agent may have been renamed. Here are some you can open instead."}
         </p>
         {suggestions.length > 0 && (
-          <ul className="mt-6 grid gap-3 sm:grid-cols-2">
+          <ul className="mt-6 grid grid-cols-1 gap-3 sm:grid-cols-2">
             {suggestions.map((a) => (
               <li key={a.slug}>
                 <Link
@@ -70,7 +71,8 @@ export default async function AgentStudioPage({
           href="/agents"
           className="mt-6 inline-flex min-h-10 items-center text-sm text-accent hover:opacity-80"
         >
-          See all agents →
+          See all agents
+          <Icon name="arrow-right" className="ml-1.5 h-3.5 w-3.5" />
         </Link>
       </div>
     );

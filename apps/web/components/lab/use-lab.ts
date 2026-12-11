@@ -200,7 +200,7 @@ export function useLab() {
         return;
       }
       if (res.status === 409 && body?.cycle_id) {
-        setStartNote({ kind: "info", text: "A cycle is already running — watching it live." });
+        setStartNote({ kind: "info", text: "A cycle is already running, so you are watching it live." });
         attach(body.cycle_id);
         return;
       }

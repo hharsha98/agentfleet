@@ -3,6 +3,8 @@
 import { useState } from "react";
 
 import { BTN_PRIMARY, BTN_SECONDARY, VERDICT_LABEL, VERDICT_PILL } from "./lab-ui";
+import { Icon } from "@/components/landing/icons";
+
 import type { Note } from "./use-lab";
 import type { CycleBody, Playbook } from "./types";
 
@@ -66,7 +68,7 @@ export function DecisionBar({
     <section
       aria-label="Your decision"
       className={`flex flex-col gap-3 rounded-xl border border-hairline bg-surface-1 p-4 ${
-        candidate ? "sticky bottom-0 z-20 shadow-[0_-8px_24px_rgba(0,0,0,0.5)] sm:static sm:shadow-none" : ""
+        candidate ? "sticky bottom-0 z-20 shadow-[var(--e3)] sm:static sm:shadow-none" : ""
       }`}
     >
       {candidate ? (
@@ -145,9 +147,9 @@ export function DecisionBar({
             type="button"
             onClick={onDismissNote}
             aria-label="Dismiss message"
-            className="inline-flex min-h-10 min-w-10 cursor-pointer items-center justify-center text-lg leading-none focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent"
+            className="inline-flex min-h-10 min-w-10 cursor-pointer items-center justify-center focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent"
           >
-            ×
+            <Icon name="x" className="h-4 w-4" />
           </button>
         </div>
       ) : null}

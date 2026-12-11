@@ -22,7 +22,7 @@ function Meter({
     <div className="flex flex-col gap-1.5">
       <div className="flex items-baseline justify-between gap-2 text-sm">
         <span className="text-muted">{label}</span>
-        <span className="font-mono text-xs">
+        <span className="text-xs tabular-nums">
           {used.toLocaleString("en-GB")} <span className="text-muted">of</span>{" "}
           {max.toLocaleString("en-GB")} {unit}
         </span>
@@ -36,8 +36,8 @@ function Meter({
         className="h-1.5 overflow-hidden rounded-full bg-surface-3"
       >
         <div
-          className={`h-full rounded-full transition-[width] duration-500 ${hot ? "bg-hue-amber" : "bg-accent"}`}
-          style={{ width: `${pct}%` }}
+          className={`h-full w-full origin-left rounded-full transition-transform duration-500 motion-reduce:transition-none ${hot ? "bg-hue-amber" : "bg-accent"}`}
+          style={{ transform: `scaleX(${pct / 100})` }}
         />
       </div>
     </div>
@@ -82,7 +82,7 @@ export function BudgetMeter({
         )}
         <p className="border-t border-hairline pt-3 text-sm">
           <span className="text-muted">Cycles today:</span>{" "}
-          <span className="font-mono">
+          <span className="tabular-nums">
             {limits.cycles_today} of {limits.cycles_per_day}
           </span>
         </p>

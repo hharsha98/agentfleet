@@ -12,6 +12,7 @@ import {
   mergeActivity,
   parseRecordedMission,
   parseTime,
+  plainTaskFailure,
   pollDelayFor,
   recordedLabel,
   reportFileName,
@@ -230,11 +231,11 @@ test("recording frames are scheduled by elapsed time", () => {
 test("recordedLabel always says it is recorded", () => {
   assert.equal(
     recordedLabel({ captured_at: "2026-12-09T23:10:00Z", real_duration_ms: 108_000, speed: 3 }),
-    "Recorded run · captured 9 Dec, 23:10 UTC · the real run took 1 min 48 s · replayed at 3×",
+    "Recorded run, captured 9 Dec, 23:10 UTC. The real run took 1 min 48 s. Replayed at 3×.",
   );
   assert.equal(
     recordedLabel({ captured_at: null, real_duration_ms: 38_000, speed: 1 }),
-    "Recorded run · the real run took 38 s",
+    "Recorded run. The real run took 38 s.",
   );
 });
 
@@ -250,4 +251,13 @@ test("parseRecordedMission rejects empty or malformed recordings", () => {
     ],
   });
   assert.equal(ok?.frames[0].t_ms, 0);
+});
+
+test("plainTaskFailure explains common failures in plain words", () => {
+  assert.equal(plainTaskFailure(null), "The agent stopped without saying why.");
+  assert.match(plainTaskFailure("HTTP 429 Too Many Requests"), /busy/);
+  assert.match(plainTaskFailure("Request timed out after 60s"), /too long/);
+  assert.match(plainTaskFailure("connection reset by peer"), /could not reach/);
+  assert.equal(plainTaskFailure("Model returned no text"), "Model returned no text");
+  assert.ok(plainTaskFailure("x".repeat(400)).length <= 220);
 });

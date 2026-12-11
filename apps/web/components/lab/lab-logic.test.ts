@@ -207,6 +207,6 @@ test("buildChartPoints without a running cycle uses stored scores only", () => {
 
 test("replayLabel names the capture time, the real duration and the speed", () => {
   const label = replayLabel("2026-12-09T23:10:00", 96_000, 3);
-  assert.match(label, /^Recorded run · captured 9 Dec, 23:10 · the real run took 1 min 36 s · replayed at 3×$/);
+  assert.match(label, /^Recorded run, captured 9 Dec, 23:10\. The real run took 1 min 36 s\. Replayed at 3×\.$/);
   assert.doesNotMatch(replayLabel("2026-12-09T23:10:00", 96_000, 1), /replayed/);
 });

@@ -2,6 +2,8 @@
 
 import Link from "next/link";
 
+import { Icon } from "@/components/landing/icons";
+
 import { formatDelta, formatScore, scoreDelta } from "./lab-logic";
 import { BTN_PRIMARY, BTN_SECONDARY } from "./lab-ui";
 import type { CycleBody } from "./types";
@@ -61,10 +63,7 @@ export function FinishCard({
       aria-label="Cycle result"
       className={`af-card rounded-xl border bg-surface-1 p-5 sm:p-6 ${tone}`}
     >
-      <p className="font-mono text-xs uppercase tracking-[0.16em] text-muted">
-        {failed ? "Cycle stopped" : "Cycle finished"}
-      </p>
-      <h2 className="mt-2 text-xl font-semibold tracking-tight sm:text-2xl">{headline}</h2>
+      <h2 className="text-xl font-semibold tracking-tight sm:text-2xl">{headline}</h2>
       <p className="mt-2 max-w-3xl text-sm leading-relaxed text-muted">{body}</p>
 
       {verdict === "recommended" && !failed ? (
@@ -86,7 +85,7 @@ export function FinishCard({
       ) : null}
 
       <div className="mt-5 border-t border-hairline pt-4">
-        <h3 className="text-xs font-semibold uppercase tracking-[0.14em] text-muted">
+        <h3 className="text-xs font-medium text-muted">
           Try this next
         </h3>
         <div className="mt-3 flex flex-col gap-2 sm:flex-row">
@@ -94,7 +93,8 @@ export function FinishCard({
             Run another cycle
           </button>
           <Link href="/missions" className={BTN_SECONDARY}>
-            Open Missions →
+            Open Missions
+            <Icon name="arrow-right" className="h-3.5 w-3.5" />
           </Link>
         </div>
       </div>

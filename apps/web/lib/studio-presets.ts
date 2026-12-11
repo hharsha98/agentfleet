@@ -409,6 +409,430 @@ export function getStudioConfig(slug: string): StudioConfig {
   return CONFIGS[slug] ?? GENERIC;
 }
 
+/** True for the built-in agents that have their own curated content. */
+export function hasStudioConfig(slug: string): boolean {
+  return slug in CONFIGS;
+}
+
+/** Two follow-ups every answer can get, on top of the agent's own. */
+export const FOLLOW_UP_EXTRAS = ["Make it shorter", "Turn it into a table"];
+
+export function followUpsFor(slug: string): string[] {
+  const own = getStudioConfig(slug).followUps;
+  return [...own, ...FOLLOW_UP_EXTRAS.filter((e) => !own.includes(e))];
+}
+
+// -- Agent groups (the Chat page's left rail) -------------------------------------
+
+export const AGENT_GROUPS = [
+  "Research",
+  "Market",
+  "Writing",
+  "Data",
+  "Engineering",
+  "Operations",
+] as const;
+export const CUSTOM_GROUP = "Made in the builder";
+export type AgentGroup = (typeof AGENT_GROUPS)[number] | typeof CUSTOM_GROUP;
+
+const GROUP_OF: Record<string, (typeof AGENT_GROUPS)[number]> = {
+  "deep-research": "Research",
+  "fact-checker": "Research",
+  "youtube-research": "Research",
+  "clinical-research": "Research",
+  "web-navigator": "Research",
+  "patent-scout": "Research",
+  "market-intelligence": "Market",
+  "competitor-monitor": "Market",
+  "creative-writer": "Writing",
+  outreach: "Writing",
+  "resume-builder": "Writing",
+  "sql-analytics": "Data",
+  "data-analyst": "Data",
+  "system-architect": "Engineering",
+  "code-reviewer": "Engineering",
+  orchestrator: "Operations",
+  "meeting-notes": "Operations",
+};
+
+/** Which rail group an agent belongs to. Unknown slugs are custom agents. */
+export function agentGroup(slug: string): AgentGroup {
+  return GROUP_OF[slug] ?? CUSTOM_GROUP;
+}
+
+// -- Guided forms (declarative) -------------------------------------------------------
+//
+// One FormSpec per agent: a few friendly fields plus a composer that turns the
+// choices into a full, concrete prompt. The Studio's "Make it yours" panel and
+// Chat's inline task form both render the same spec.
+
+export type FormValues = Record<string, string | string[]>;
+
+type FieldBase = { id: string; label: string; hint?: string };
+export type FormField =
+  | (FieldBase & { kind: "text"; placeholder: string; suggestions?: string[]; maxLength?: number })
+  | (FieldBase & { kind: "longtext"; placeholder: string })
+  | (FieldBase & { kind: "segmented"; options: string[]; default: string })
+  | (FieldBase & { kind: "chips"; options: string[]; default: string[]; multi?: boolean });
+
+export type FormSpec = {
+  /** Short name of the form, e.g. "Plan a goal". */
+  title: string;
+  /** Label of the button that runs it. */
+  submitLabel: string;
+  fields: FormField[];
+  compose: (values: FormValues) => string;
+};
+
+function textOf(values: FormValues, id: string, fallback = ""): string {
+  const v = values[id];
+  const s = typeof v === "string" ? v : Array.isArray(v) ? v.join(", ") : "";
+  return s.trim() || fallback;
+}
+
+function listOf(values: FormValues, id: string): string[] {
+  const v = values[id];
+  if (Array.isArray(v)) return v.filter((x) => typeof x === "string" && x.trim());
+  return typeof v === "string" && v.trim() ? [v.trim()] : [];
+}
+
+/** "a", "a and b", "a, b and c". */
+export function joinNatural(items: string[]): string {
+  if (items.length <= 1) return items.join("");
+  return `${items.slice(0, -1).join(", ")} and ${items[items.length - 1]}`;
+}
+
+export function defaultFormValues(spec: FormSpec): FormValues {
+  const out: FormValues = {};
+  for (const f of spec.fields) {
+    out[f.id] = f.kind === "chips" ? [...f.default] : f.kind === "segmented" ? f.default : "";
+  }
+  return out;
+}
+
+/** Pick one of the allowed options, or the first when the value is unknown. */
+function oneOf<T extends string>(value: string, allowed: readonly T[]): T {
+  return (allowed as readonly string[]).includes(value) ? (value as T) : allowed[0];
+}
+
+const SAMPLE_TRANSCRIPTS: Record<string, string> = {
+  "Product sync":
+    "Anna: We ship the new onboarding on 12 January. Ben: QA still needs two days. Anna: Then Ben, please confirm the test plan by Friday. Chloe: I will update the help-centre text. Anna: Good. Decision: we keep the old pricing until March.",
+  "Customer call":
+    "Customer: Our drivers complain the charger map is slow. Sam: We can fix the map loading within two weeks. Customer: Please also add a filter for fast chargers. Sam: Added to the roadmap, I will send a date on Monday.",
+  Planning:
+    "Dana: Budget for Q1 is fixed at 40,000 euros. Eli: I need a decision on the vendor by the 20th. Dana: Eli decides, Fay reviews the contract. Fay: Contract review takes one week.",
+  Retro:
+    "Gus: Deploys took too long. Hana: Let us automate the release checklist. Gus: Reviews waited two days. Hana: We agree on a same-day review rule.",
+};
+
+const FORM_SPECS: Record<string, FormSpec> = {
+  "youtube-research": {
+    title: "Find videos to learn from",
+    submitLabel: "Find videos",
+    fields: [
+      { id: "topic", kind: "text", label: "Topic", placeholder: "e.g. LangGraph, fast EV charging, RAG", suggestions: ["LangGraph", "How fast EV charging works", "RAG for beginners"], maxLength: 200 },
+      { id: "level", kind: "segmented", label: "Your level", options: [...YOUTUBE_LEVELS], default: "Beginner" },
+      { id: "count", kind: "segmented", label: "How many videos", options: ["3", "5"], default: "3" },
+    ],
+    compose: (v) =>
+      composeYoutubePrompt(
+        textOf(v, "topic"),
+        oneOf(textOf(v, "level"), YOUTUBE_LEVELS),
+        textOf(v, "count") === "5" ? 5 : 3,
+      ),
+  },
+  "market-intelligence": {
+    title: "Research a market",
+    submitLabel: "Research it",
+    fields: [
+      { id: "subject", kind: "text", label: "Company or market", placeholder: "e.g. EV charging, AI coding assistants", suggestions: ["EV charging", "AI coding assistants", "Battery makers"], maxLength: 200 },
+      { id: "region", kind: "segmented", label: "Region", options: [...MARKET_REGIONS], default: "Germany" },
+      { id: "focus", kind: "chips", label: "What to look at (pick any)", options: [...MARKET_FOCUS], default: ["Players"], multi: true },
+    ],
+    compose: (v) =>
+      composeMarketPrompt(
+        textOf(v, "subject"),
+        oneOf(textOf(v, "region"), MARKET_REGIONS),
+        listOf(v, "focus").filter((f): f is MarketFocus => (MARKET_FOCUS as readonly string[]).includes(f)),
+      ),
+  },
+  "deep-research": {
+    title: "Ask a research question",
+    submitLabel: "Start research",
+    fields: [
+      { id: "question", kind: "text", label: "Your question", placeholder: "e.g. How do AI agents decide which tool to use?", suggestions: ["How do multi-agent systems differ from a chatbot?", "How is EV charging in Europe developing?", "When should I use RAG instead of fine-tuning?"], maxLength: 300 },
+      { id: "depth", kind: "segmented", label: "How deep", options: [...RESEARCH_DEPTHS], default: "Balanced" },
+    ],
+    compose: (v) =>
+      composeResearchPrompt(textOf(v, "question"), oneOf(textOf(v, "depth"), RESEARCH_DEPTHS)),
+  },
+  orchestrator: {
+    title: "Plan a goal",
+    submitLabel: "Make the plan",
+    fields: [
+      { id: "goal", kind: "text", label: "Your goal", placeholder: "e.g. launch a new developer tool", suggestions: ["Launch a developer tool", "Prepare a customer demo", "Research an EV market"], maxLength: 200 },
+      { id: "time", kind: "segmented", label: "Time frame", options: ["One week", "Four weeks", "One quarter"], default: "Four weeks" },
+      { id: "extras", kind: "chips", label: "Also include (pick any)", options: ["The biggest risks", "What we need first", "Order by priority"], default: ["The biggest risks"], multi: true },
+    ],
+    compose: (v) => {
+      const extras = listOf(v, "extras").map((e) => e.toLowerCase());
+      return `Plan this goal: ${textOf(v, "goal", "launch a new developer tool for AI agents")}. The time frame is ${textOf(v, "time", "Four weeks").toLowerCase()}. Break it into clear steps and say which kind of specialist does each one.${extras.length ? ` Also include ${joinNatural(extras)}.` : ""}`;
+    },
+  },
+  "creative-writer": {
+    title: "Write something",
+    submitLabel: "Write it",
+    fields: [
+      { id: "topic", kind: "text", label: "What is it about?", placeholder: "e.g. an app that shows AI agents working", suggestions: ["An app that shows AI agents working", "An EV charging app", "A small AI team"], maxLength: 200 },
+      { id: "format", kind: "segmented", label: "Format", options: ["Launch post", "Taglines", "Short story", "Email"], default: "Launch post" },
+      { id: "tone", kind: "chips", label: "Tone", options: ["Friendly", "Confident", "Playful", "Formal"], default: ["Friendly"] },
+    ],
+    compose: (v) => {
+      const topic = textOf(v, "topic", "an app that lets teams watch AI agents work step by step");
+      const format = textOf(v, "format", "Launch post");
+      const base =
+        format === "Taglines"
+          ? `Give me five short taglines for ${topic}. Make them different from each other.`
+          : format === "Short story"
+            ? `Write a short story of about 150 words about ${topic}.`
+            : format === "Email"
+              ? `Write a short email about ${topic}. Three sentences and a clear question at the end.`
+              : `Write a 120-word launch post about ${topic}.`;
+      return `${base} Tone: ${textOf(v, "tone", "Friendly").toLowerCase()}. No buzzwords.`;
+    },
+  },
+  "system-architect": {
+    title: "Design a system",
+    submitLabel: "Design it",
+    fields: [
+      { id: "system", kind: "text", label: "What should it do?", placeholder: "e.g. an AI support chat inside an EV charging app", suggestions: ["An AI support chat for an EV app", "A multi-agent research pipeline", "An event-driven order system"], maxLength: 200 },
+      { id: "scale", kind: "segmented", label: "How big", options: ["Small team", "200,000 users", "Millions of users"], default: "200,000 users" },
+      { id: "include", kind: "chips", label: "Include (pick any)", options: ["A diagram", "The main risks", "Cost ideas"], default: ["A diagram", "The main risks"], multi: true },
+    ],
+    compose: (v) => {
+      const scale = textOf(v, "scale", "200,000 users");
+      const scaleText =
+        scale === "Small team" ? "a small team and a few hundred users" : scale === "Millions of users" ? "millions of users" : "200,000 users";
+      const include = listOf(v, "include").map((i) =>
+        i === "A diagram" ? "a diagram I can paste into a document" : i === "Cost ideas" ? "two ideas to keep cost down" : "the main risks",
+      );
+      return `Design the architecture for ${textOf(v, "system", "an AI support chat inside an EV charging app")}. Plan for ${scaleText}. Include ${include.length ? joinNatural(include) : "the main components"}.`;
+    },
+  },
+  "sql-analytics": {
+    title: "Ask the sales data",
+    submitLabel: "Run the query",
+    fields: [
+      { id: "metric", kind: "segmented", label: "What to measure", options: ["Revenue", "Customers"], default: "Revenue" },
+      { id: "by", kind: "segmented", label: "Split by", options: ["Region", "Plan", "Month"], default: "Region" },
+      { id: "order", kind: "segmented", label: "Order", options: ["Highest first", "Lowest first"], default: "Highest first" },
+    ],
+    compose: (v) => {
+      const metric = textOf(v, "metric", "Revenue") === "Customers" ? "number of customers" : "total revenue";
+      const order = textOf(v, "order", "Highest first") === "Lowest first" ? "lowest to highest" : "highest to lowest";
+      return `What is the ${metric} by ${textOf(v, "by", "Region").toLowerCase()}, from ${order}? Show the numbers and the SQL you used. If the demo database cannot answer it, say so.`;
+    },
+  },
+  "competitor-monitor": {
+    title: "Watch a competitor",
+    submitLabel: "Check for news",
+    fields: [
+      { id: "company", kind: "text", label: "Company", placeholder: "e.g. Ionity, Vercel, LangChain", suggestions: ["Ionity", "LangChain", "Vercel", "Tesla"], maxLength: 120 },
+      { id: "look", kind: "chips", label: "Look at (pick any)", options: ["Pricing", "New products", "Partnerships", "Leadership"], default: ["Pricing", "New products"], multi: true },
+    ],
+    compose: (v) => {
+      const look = listOf(v, "look").map((l) => l.toLowerCase());
+      return `What material changes have happened recently at ${textOf(v, "company", "Ionity")}? Look at ${look.length ? joinNatural(look) : "pricing, products and partnerships"}. Only material changes, and cite each source.`;
+    },
+  },
+  "meeting-notes": {
+    title: "Turn a meeting into notes",
+    submitLabel: "Make the notes",
+    fields: [
+      { id: "kind", kind: "segmented", label: "Sample meeting", options: ["Product sync", "Customer call", "Planning", "Retro"], default: "Product sync" },
+      { id: "output", kind: "chips", label: "Include (pick any)", options: ["Decisions", "Action items", "Open questions"], default: ["Decisions", "Action items"], multi: true },
+      { id: "transcript", kind: "longtext", label: "Or paste your own transcript", placeholder: "Leave empty to use the sample meeting above" },
+    ],
+    compose: (v) => {
+      const own = textOf(v, "transcript");
+      const kind = textOf(v, "kind", "Product sync");
+      const transcript = own || SAMPLE_TRANSCRIPTS[kind] || SAMPLE_TRANSCRIPTS["Product sync"];
+      const out = listOf(v, "output").map((o) => o.toLowerCase());
+      return `Make structured notes from this transcript. Include ${out.length ? joinNatural(out) : "decisions and action items"}, with owners and dates where they are mentioned.\n\n${transcript}`;
+    },
+  },
+  outreach: {
+    title: "Draft an email",
+    submitLabel: "Draft it",
+    fields: [
+      { id: "company", kind: "text", label: "Who is it for?", placeholder: "e.g. Wallbox, Vercel, Mistral AI", suggestions: ["Wallbox", "Vercel", "Mistral AI"], maxLength: 120 },
+      { id: "aim", kind: "segmented", label: "Goal", options: ["Share an idea", "Offer a demo", "Ask for a call"], default: "Offer a demo" },
+      { id: "length", kind: "segmented", label: "Length", options: ["Short", "Very short"], default: "Short" },
+    ],
+    compose: (v) =>
+      `Research ${textOf(v, "company", "Wallbox")} and draft one personal outreach email. Goal: ${textOf(v, "aim", "Offer a demo").toLowerCase()}. Keep it ${textOf(v, "length", "Short") === "Very short" ? "under 70 words" : "under 120 words"}. Do not invent facts about them.`,
+  },
+  "fact-checker": {
+    title: "Check a claim",
+    submitLabel: "Check it",
+    fields: [
+      { id: "claim", kind: "text", label: "The claim", placeholder: "Paste or type the claim to check", suggestions: ["Electric cars lose most of their range every winter.", "More than half of all websites run on WordPress.", "The first website went online in 1991."], maxLength: 300 },
+      { id: "style", kind: "segmented", label: "Answer style", options: ["Quick verdict", "Detailed"], default: "Quick verdict" },
+    ],
+    compose: (v) =>
+      `Fact-check this claim: '${textOf(v, "claim", "Electric cars lose most of their range every winter.")}'. Say what is true and what is exaggerated, and cite sources. ${textOf(v, "style", "Quick verdict") === "Detailed" ? "Explain in short sections." : "Start with a one-line verdict."}`,
+  },
+  "data-analyst": {
+    title: "Chart the sales data",
+    submitLabel: "Make the chart",
+    fields: [
+      { id: "subject", kind: "chips", label: "What to look at", options: ["Revenue by region", "Monthly revenue", "New customers per month", "Top products by region"], default: ["Revenue by region"] },
+      { id: "chart", kind: "segmented", label: "Show it as", options: ["Bar chart", "Line chart", "Table"], default: "Bar chart" },
+    ],
+    compose: (v) => {
+      const chart = textOf(v, "chart", "Bar chart").toLowerCase();
+      const article = chart === "table" ? "a table" : `a ${chart}`;
+      switch (textOf(v, "subject", "Revenue by region")) {
+        case "Monthly revenue":
+          return `Show monthly revenue as ${article}, and tell me whether the trend is going up or down.`;
+        case "New customers per month":
+          return `How many new customers signed up per month, split by plan? Show it as ${article} and show the SQL.`;
+        case "Top products by region":
+          return `For each region, which product sells the most units? Show it as ${article} and add a short comment.`;
+        default:
+          return `Show total revenue by region as ${article}, and tell me which region leads.`;
+      }
+    },
+  },
+  "patent-scout": {
+    title: "Search patents",
+    submitLabel: "Search patents",
+    fields: [
+      { id: "tech", kind: "text", label: "Technology", placeholder: "e.g. wireless EV charging", suggestions: ["Wireless EV charging", "Battery thermal management", "Over-the-air updates"], maxLength: 160 },
+      { id: "count", kind: "segmented", label: "How many", options: ["3", "5", "8"], default: "5" },
+    ],
+    compose: (v) =>
+      `Find ${textOf(v, "count", "5")} notable patents about ${textOf(v, "tech", "wireless (inductive) charging for electric vehicles")}. List patent numbers, owners, links and a one-line summary each.`,
+  },
+  "code-reviewer": {
+    title: "Review a pull request",
+    submitLabel: "Review it",
+    fields: [
+      { id: "url", kind: "text", label: "Public pull request link", placeholder: "https://github.com/owner/repo/pull/1", suggestions: ["https://github.com/octocat/Hello-World/pull/6"], maxLength: 300 },
+      { id: "mode", kind: "segmented", label: "What you want", options: ["Full review", "Risks only", "Plain words", "Suggest tests"], default: "Full review" },
+    ],
+    compose: (v) => {
+      const url = textOf(v, "url", "https://github.com/octocat/Hello-World/pull/6");
+      switch (textOf(v, "mode", "Full review")) {
+        case "Risks only":
+          return `Read this pull request and list anything risky or unclear: ${url}`;
+        case "Plain words":
+          return `Explain what this pull request changes in plain words, for a non-engineer: ${url}`;
+        case "Suggest tests":
+          return `Read this pull request and suggest three tests that would protect the change: ${url}`;
+        default:
+          return `Review this pull request: ${url}`;
+      }
+    },
+  },
+  "resume-builder": {
+    title: "Work on your resume",
+    submitLabel: "Start",
+    fields: [
+      { id: "role", kind: "text", label: "Target role", placeholder: "e.g. AI engineer at a European software company", suggestions: ["AI engineer", "Developer-tools company", "A role building AI agents"], maxLength: 160 },
+      { id: "goal", kind: "segmented", label: "What you want", options: ["Tailor it", "Strongest points", "Honest gaps", "New summary"], default: "Tailor it" },
+    ],
+    compose: (v) => {
+      const role = textOf(v, "role", "an AI engineer role at a European software company");
+      switch (textOf(v, "goal", "Tailor it")) {
+        case "Strongest points":
+          return `Read my uploaded resume and tell me the three strongest points to lead with for ${role}. Only use what is in my resume.`;
+        case "Honest gaps":
+          return `Read my uploaded resume and point out honest gaps for ${role}. Do not invent anything.`;
+        case "New summary":
+          return `Read my uploaded resume and rewrite the summary at the top in three sentences for ${role}, using only facts from the resume.`;
+        default:
+          return `Read my uploaded resume and suggest how to tailor it for ${role}. Only use what is in my resume.`;
+      }
+    },
+  },
+  "clinical-research": {
+    title: "Learn from published studies",
+    submitLabel: "Search studies",
+    fields: [
+      { id: "topic", kind: "text", label: "Topic", placeholder: "e.g. AI tools for reading medical images", suggestions: ["AI tools for reading medical images", "How clinical trials are registered", "Wearable health trackers"], maxLength: 200 },
+      { id: "goal", kind: "segmented", label: "What you want", options: ["Overview", "Study design", "Limits"], default: "Overview" },
+    ],
+    compose: (v) => {
+      const goal = textOf(v, "goal", "Overview");
+      const ask =
+        goal === "Study design"
+          ? "Explain how the main studies were designed and what that means for the results."
+          : goal === "Limits"
+            ? "Explain the main limits of the evidence."
+            : "Give a short overview of what the research says.";
+      return `Look at published research on ${textOf(v, "topic", "AI tools for reading medical images")}. ${ask} Cite journals or registries. Keep it general, not personal advice.`;
+    },
+  },
+  "web-navigator": {
+    title: "Read web pages",
+    submitLabel: "Read the page",
+    fields: [
+      { id: "url", kind: "text", label: "Page link", placeholder: "https://en.wikipedia.org/wiki/Charging_station", suggestions: ["https://en.wikipedia.org/wiki/Charging_station", "https://en.wikipedia.org/wiki/Large_language_model"], maxLength: 300 },
+      { id: "task", kind: "segmented", label: "What you want", options: ["Summarize", "Key facts", "Compare two pages"], default: "Summarize" },
+      { id: "url2", kind: "text", label: "Second page (only to compare)", placeholder: "Leave empty to compare with a sample page", maxLength: 300 },
+    ],
+    compose: (v) => {
+      const url = textOf(v, "url", "https://en.wikipedia.org/wiki/Charging_station");
+      switch (textOf(v, "task", "Summarize")) {
+        case "Key facts":
+          return `Read ${url} and list the five most important facts for a beginner.`;
+        case "Compare two pages":
+          return `Read ${url} and ${textOf(v, "url2", "https://en.wikipedia.org/wiki/Electric_vehicle")} and compare what each one says. Say where they differ.`;
+        default:
+          return `Read ${url} and summarize it in five bullet points.`;
+      }
+    },
+  },
+};
+
+const GENERIC_FORM: FormSpec = {
+  title: "Describe what you need",
+  submitLabel: "Start",
+  fields: [
+    { id: "task", kind: "text", label: "What do you need?", placeholder: "e.g. Explain what you can do with three examples", suggestions: ["What can you do? Give me three examples.", "Help me start with something small."], maxLength: 300 },
+    { id: "format", kind: "segmented", label: "Answer style", options: ["Short answer", "Step by step", "Bullet list"], default: "Short answer" },
+  ],
+  compose: (v) => {
+    const format = textOf(v, "format", "Short answer");
+    const how =
+      format === "Step by step" ? "Answer step by step." : format === "Bullet list" ? "Answer as a short bullet list." : "Keep it short, about five sentences.";
+    return `${textOf(v, "task", "What can you do for me? Give me three concrete examples.")} ${how}`;
+  },
+};
+
+/** The guided form for an agent. Custom agents get a small generic one. */
+export function getFormSpec(slug: string): FormSpec {
+  return FORM_SPECS[slug] ?? GENERIC_FORM;
+}
+
+/** Slugs that have their own curated form (used by tests). */
+export function formSpecSlugs(): string[] {
+  return Object.keys(FORM_SPECS);
+}
+
+/** Cards on the Chat start screen: three one-click tasks and one guided form. */
+export type TaskCard =
+  | { kind: "send"; title: string; prompt: string }
+  | { kind: "form"; title: string; description: string };
+
+export function chatTaskCards(slug: string): TaskCard[] {
+  const cards: TaskCard[] = chatStarters(slug).map((p) => ({ kind: "send" as const, title: p.title, prompt: p.prompt }));
+  cards.push({ kind: "form", title: "Make it yours", description: "Pick a few options and we write the request for you." });
+  return cards;
+}
+
 /** First three presets, used as Chat's starter prompts for that agent. */
 export function chatStarters(slug: string): Preset[] {
   return getStudioConfig(slug).presets.slice(0, 3);

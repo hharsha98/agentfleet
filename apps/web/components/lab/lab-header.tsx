@@ -48,7 +48,7 @@ export function LabHeader({
               }`}
             >
               <span
-                className={`mt-0.5 flex h-6 w-6 shrink-0 items-center justify-center rounded-full border font-mono text-[11px] ${
+                className={`mt-0.5 flex h-6 w-6 shrink-0 items-center justify-center rounded-full border text-[11px] tabular-nums ${
                   active
                     ? "border-accent bg-accent text-white"
                     : done
@@ -56,7 +56,7 @@ export function LabHeader({
                       : "border-hairline text-muted"
                 }`}
               >
-                {done ? "✓" : i + 1}
+                {done ? <Icon name="check" className="h-3.5 w-3.5" /> : i + 1}
               </span>
               <span className="min-w-0">
                 <span className="block text-sm font-medium text-foreground">{label}</span>

@@ -51,7 +51,7 @@ function Cell({ cell, side }: { cell: DiffRow["left"]; side: "left" | "right" })
 function Section({ title, rows }: { title: string; rows: DiffRow[] }) {
   return (
     <section className="flex flex-col gap-2">
-      <h3 className="text-xs font-semibold uppercase tracking-[0.14em] text-muted">{title}</h3>
+      <h3 className="text-xs font-medium text-muted">{title}</h3>
       {rows.length === 0 ? (
         <p className="text-sm text-muted">Nothing here.</p>
       ) : (
@@ -121,11 +121,16 @@ export function PlaybookDiff({
         <div className="flex flex-col gap-5">
           {before ? (
             <div className="hidden grid-cols-2 gap-2 text-xs font-medium sm:grid">
-              <span className="text-muted">
-                G{before.generation} · {before.status}
+              <span className="flex flex-wrap gap-x-3 text-muted">
+                <span>G{before.generation}</span>
+                <span>{before.status}</span>
               </span>
-              <span className="text-foreground">
-                G{after.generation} · {after.status} · {changes} {changes === 1 ? "change" : "changes"}
+              <span className="flex flex-wrap gap-x-3 text-foreground">
+                <span>G{after.generation}</span>
+                <span>{after.status}</span>
+                <span className="tabular-nums">
+                  {changes} {changes === 1 ? "change" : "changes"}
+                </span>
               </span>
             </div>
           ) : null}
@@ -133,13 +138,13 @@ export function PlaybookDiff({
           <Section title="Checklist" rows={checkRows} />
           {notes.length > 0 ? (
             <section className="flex flex-col gap-2">
-              <h3 className="text-xs font-semibold uppercase tracking-[0.14em] text-muted">
+              <h3 className="text-xs font-medium text-muted">
                 More notes from the Coach
               </h3>
               <ul className="flex flex-col gap-1.5 text-xs text-muted">
                 {notes.map((n, i) => (
                   <li key={i} className="border-l-2 border-hue-green/50 pl-3">
-                    <span className="text-foreground/90">{n.text}</span> — {n.why}
+                    <span className="text-foreground/90">{n.text}</span>, {n.why}
                   </li>
                 ))}
               </ul>

@@ -52,7 +52,7 @@ export function StatCard({
         {pulse ? (
           <span className="relative flex h-2 w-2 shrink-0 translate-y-0.5" aria-hidden="true">
             <span
-              className={`absolute inline-flex h-full w-full animate-pulse-soft rounded-full ${c.icon.replace("text-", "bg-")}`}
+              className={`absolute inline-flex h-full w-full animate-pulse-soft motion-reduce:animate-none rounded-full ${c.icon.replace("text-", "bg-")}`}
             />
             <span className={`relative inline-flex h-2 w-2 rounded-full ${c.icon.replace("text-", "bg-")}`} />
           </span>
@@ -70,7 +70,7 @@ export function StatCard({
         ) : null}
       </div>
       <p
-        className={`mt-1 truncate font-mono ${
+        className={`mt-1 truncate tabular-nums ${
           isPlaceholder
             ? "text-xl font-normal text-muted/70"
             : "text-2xl font-medium sm:text-3xl"

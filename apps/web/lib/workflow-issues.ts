@@ -51,7 +51,7 @@ const ISSUE_COPY: Record<string, WorkflowIssueCopy> = {
   },
   cycle: {
     sentence: "These steps depend on each other in a loop, so none of them can go first.",
-    fix: "Remove one connection in the loop — select a step and use Outgoing edges.",
+    fix: "Remove one connection in the loop, then select a step and use Outgoing edges.",
   },
 
   // --- warnings (legal, but probably not what you meant) --------------------

@@ -73,7 +73,7 @@ export const WORKFLOW_EXAMPLES: WorkflowExample[] = [
     name: "Verified explainer",
     description:
       "Check a claim against live sources, gather the numbers behind it, then write a short explainer that only uses what was verified.",
-    shape: "3 steps in a straight line — 3 waves, one step per wave.",
+    shape: "3 steps in a straight line: 3 waves, one step per wave.",
     graph: {
       schema_version: 1,
       nodes: [
@@ -116,7 +116,7 @@ export const WORKFLOW_EXAMPLES: WorkflowExample[] = [
     name: "Competitor teardown",
     description:
       "Two research steps run side by side, a third combines them into a positioning brief, and the last one posts a digest to Slack once you approve it.",
-    shape: "Fan-out then fan-in — 2 steps share wave 1, so wave 2 waits for both.",
+    shape: "Fan-out then fan-in: 2 steps share wave 1, so wave 2 waits for both.",
     graph: {
       schema_version: 1,
       nodes: [
@@ -169,7 +169,7 @@ export const WORKFLOW_EXAMPLES: WorkflowExample[] = [
     name: "Quarterly sales review",
     description:
       "Three SQL queries run at the same time against the demo sales schema, then one step turns their real numbers into a written review.",
-    shape: "Three-way fan-out into one step — only 2 waves for 4 steps.",
+    shape: "Three-way fan-out into one step: only 2 waves for 4 steps.",
     graph: {
       schema_version: 1,
       nodes: [
@@ -178,7 +178,7 @@ export const WORKFLOW_EXAMPLES: WorkflowExample[] = [
           agent_slug: "sql-analytics",
           title: "Revenue by region",
           instruction:
-            "Query analytics_sales for total revenue (SUM(quantity * unit_price)) grouped by region over the last 90 days, ordered highest first. Show the exact SQL you ran in a ```sql block and report the real numbers it returned — never estimate.",
+            "Query analytics_sales for total revenue (SUM(quantity * unit_price)) grouped by region over the last 90 days, ordered highest first. Show the exact SQL you ran in a ```sql block and report the real numbers it returned. Never estimate.",
           needs_approval: false,
           position: { x: 0, y: 0 },
         },
@@ -222,7 +222,7 @@ export const WORKFLOW_EXAMPLES: WorkflowExample[] = [
     name: "Architecture decision record",
     description:
       "Survey the real options for a technical choice, design the simplest one that fits, then write it up as a one-page ADR.",
-    shape: "3 steps in a straight line — each one reads the step before it.",
+    shape: "3 steps in a straight line: each one reads the step before it.",
     graph: {
       schema_version: 1,
       nodes: [
@@ -249,7 +249,7 @@ export const WORKFLOW_EXAMPLES: WorkflowExample[] = [
           agent_slug: "creative-writer",
           title: "Write it up as an ADR",
           instruction:
-            "Turn the decision above into a one-page architecture decision record with exactly four sections: Context, Decision, Consequences, and Alternatives considered. Stay under 400 words. Preserve the trade-offs exactly as the previous step stated them — do not soften or drop any of them, and add no new claims.",
+            "Turn the decision above into a one-page architecture decision record with exactly four sections: Context, Decision, Consequences, and Alternatives considered. Stay under 400 words. Preserve the trade-offs exactly as the previous step stated them. Do not soften or drop any of them, and add no new claims.",
           needs_approval: false,
           position: { x: COL * 2, y: 0 },
         },

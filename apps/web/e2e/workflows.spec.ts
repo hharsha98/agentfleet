@@ -31,6 +31,7 @@ test("/workflows/new creates a blank workflow and redirects to the builder", asy
   await page.getByRole("link", { name: "← All workflows" }).click();
   const card = page.locator(`div.af-hover-nav:has(a[href="/workflows/${workflowId}"])`);
   await card.getByRole("button", { name: "Delete" }).click();
+  await card.getByRole("button", { name: "Yes, delete" }).click();
   await expect(card).not.toBeVisible();
 });
 
@@ -69,6 +70,7 @@ test("builds a two-node graph, saves, and validates successfully", async ({ page
   await page.getByRole("link", { name: "← All workflows" }).click();
   const card = page.locator("div", { hasText: name }).last();
   await card.getByRole("button", { name: "Delete" }).click();
+  await card.getByRole("button", { name: "Yes, delete" }).click();
   await expect(card).not.toBeVisible();
 });
 
@@ -94,7 +96,7 @@ test("an empty instruction warns but never blocks validation or rings the node",
   // already be visible for the selected node, before Validate is ever
   // clicked.
   await expect(
-    page.getByText(/No instruction — the agent will only see the title/),
+    page.getByText(/No instruction yet\. The agent will only see the title/),
   ).toBeVisible();
 
   // B is selected here, so this wires B -> A. Direction doesn't matter for
@@ -116,6 +118,7 @@ test("an empty instruction warns but never blocks validation or rings the node",
   await page.getByRole("link", { name: "← All workflows" }).click();
   const card = page.locator("div", { hasText: name }).last();
   await card.getByRole("button", { name: "Delete" }).click();
+  await card.getByRole("button", { name: "Yes, delete" }).click();
   await expect(card).not.toBeVisible();
 });
 
@@ -161,6 +164,7 @@ test("a cycle fails validation, rings both nodes, and never creates a run", asyn
   await page.getByRole("link", { name: "← All workflows" }).click();
   const card = page.locator("div", { hasText: name }).last();
   await card.getByRole("button", { name: "Delete" }).click();
+  await card.getByRole("button", { name: "Yes, delete" }).click();
   await expect(card).not.toBeVisible();
 });
 
@@ -224,6 +228,7 @@ test("dragging between two nodes' handles creates a real edge", async ({ page })
   await page.getByRole("link", { name: "← All workflows" }).click();
   const card = page.locator("div", { hasText: name }).last();
   await card.getByRole("button", { name: "Delete" }).click();
+  await card.getByRole("button", { name: "Yes, delete" }).click();
   await expect(card).not.toBeVisible();
 });
 
@@ -257,6 +262,7 @@ test("the empty canvas explains itself and the overlay clears on the first step"
   await page.getByRole("link", { name: "← All workflows" }).click();
   const card = page.locator("div", { hasText: name }).last();
   await card.getByRole("button", { name: "Delete" }).click();
+  await card.getByRole("button", { name: "Yes, delete" }).click();
   await expect(card).not.toBeVisible();
 });
 
@@ -269,7 +275,11 @@ test("an example from the workflows page opens a multi-step builder", async ({ p
   // Its name is also the name the created workflow gets, which is what the
   // cleanup step below deletes.
   const exampleName = "Competitor teardown";
-  await page.getByRole("button", { name: new RegExp(`^${exampleName}`) }).click();
+  // Each example is an <article> named after it, with Open and Run buttons.
+  await page
+    .getByRole("article", { name: exampleName })
+    .getByRole("button", { name: "Open" })
+    .click();
   await expect(page).toHaveURL(/\/workflows\/[^/]+$/);
   await expect(page.locator(".react-flow")).toBeVisible();
 
@@ -292,7 +302,7 @@ test("an example from the workflows page opens a multi-step builder", async ({ p
   // tests use: the example's name also appears in the "Start from an example"
   // row above the list, so once the workflow card is deleted `.last()`
   // re-resolves onto that row and the assertion never passes. `div.af-hover-nav`
-  // is the workflow card itself (the example entries are <button>s, not divs).
+  // is the workflow card itself (the example entries are <article>s, not divs).
   // hasNotText excludes the seeded demo dataset, which ships a workflow named
   // "[demo] Competitor teardown" — a plain hasText substring-matches that too,
   // so the strict-mode locator resolves to several cards. Without this, anyone
@@ -303,5 +313,6 @@ test("an example from the workflows page opens a multi-step builder", async ({ p
     .filter({ hasText: exampleName })
     .filter({ hasNotText: "[demo]" });
   await card.getByRole("button", { name: "Delete" }).click();
+  await card.getByRole("button", { name: "Yes, delete" }).click();
   await expect(card).toHaveCount(0);
 });

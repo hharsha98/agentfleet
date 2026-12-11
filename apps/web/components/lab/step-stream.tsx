@@ -3,6 +3,7 @@
 import { useEffect, useRef, useState } from "react";
 
 import { Panel } from "@/components/dash/panel";
+import { Icon } from "@/components/landing/icons";
 
 import { formatElapsed } from "./lab-logic";
 import { agentChipClass } from "./lab-ui";
@@ -107,7 +108,7 @@ export function StepStream({
                     className={`animate-rise-in flex flex-col gap-1 px-3 py-2 sm:flex-row sm:items-start sm:gap-3 ${style?.row ?? ""}`}
                   >
                     <div className="flex shrink-0 items-center gap-2 sm:w-52">
-                      <span className="w-14 shrink-0 font-mono text-[11px] text-muted">
+                      <span className="w-14 shrink-0 text-[11px] tabular-nums text-muted">
                         {formatElapsed(ev.elapsed_ms)}
                       </span>
                       <span
@@ -115,20 +116,20 @@ export function StepStream({
                       >
                         {ev.agent}
                       </span>
-                      <span className="font-mono text-[10px] uppercase tracking-wide text-muted">
+                      <span className="text-xs text-muted">
                         {ev.phase}
                       </span>
                     </div>
                     <p className="min-w-0 flex-1 text-sm leading-snug text-foreground/90">
                       {style?.tag ? (
                         <span
-                          className={`mr-1.5 font-mono text-[10px] uppercase tracking-wide ${style.tagClass}`}
+                          className={`mr-1.5 text-xs font-medium ${style.tagClass}`}
                         >
                           {style.tag}
                         </span>
                       ) : null}
                       {ev.case_id ? (
-                        <span className="mr-1.5 rounded border border-hairline px-1 font-mono text-[10px] text-muted">
+                        <span className="mr-1.5 rounded border border-hairline px-1 font-mono text-xs text-muted">
                           {ev.case_id}
                         </span>
                       ) : null}
@@ -146,7 +147,8 @@ export function StepStream({
             onClick={jump}
             className="absolute bottom-3 right-3 inline-flex min-h-10 cursor-pointer items-center rounded-full border border-accent/50 bg-surface-3 px-3 text-xs font-medium text-foreground shadow-lg focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent"
           >
-            Jump to latest ↓
+            Jump to latest
+            <Icon name="chevron-down" className="ml-1 h-3.5 w-3.5" />
           </button>
         ) : null}
       </div>

@@ -1,6 +1,7 @@
 "use client";
 
 import { Panel } from "@/components/dash/panel";
+import { Icon } from "@/components/landing/icons";
 
 import { formatScore, type ChartPoint } from "./lab-logic";
 import { STATUS_LABEL, STATUS_PILL } from "./lab-ui";
@@ -48,9 +49,9 @@ export function GenerationTimeline({
                   } ${p.pending ? "animate-pulse-soft" : ""}`}
                 >
                   <span className="flex w-full items-center justify-between gap-2">
-                    <span className="font-mono text-sm font-semibold">{p.label}</span>
+                    <span className="text-sm font-semibold tabular-nums">{p.label}</span>
                     <span
-                      className={`rounded-full border px-2 py-0.5 text-[10px] font-medium uppercase tracking-wide ${
+                      className={`rounded-full border px-2 py-0.5 text-xs font-medium ${
                         STATUS_PILL[p.status] ?? STATUS_PILL.retired
                       }`}
                     >
@@ -60,15 +61,18 @@ export function GenerationTimeline({
                   <span className="text-xs text-muted">
                     Held-out{" "}
                     <span
-                      className={`font-mono ${p.heldout == null ? "text-muted" : "text-foreground"}`}
+                      className={`tabular-nums ${p.heldout == null ? "text-muted" : "text-foreground"}`}
                     >
                       {formatScore(p.heldout)}
                     </span>
                   </span>
                   {champion ? (
-                    <span className="text-[11px] font-medium text-hue-green">★ In use now</span>
+                    <span className="inline-flex items-center gap-1 text-xs font-medium text-hue-green">
+                      <Icon name="star" className="h-3 w-3" />
+                      In use now
+                    </span>
                   ) : p.status === "retired" ? (
-                    <span className="text-[11px] text-muted">Replaced or rolled back</span>
+                    <span className="text-xs text-muted">Replaced or rolled back</span>
                   ) : null}
                 </button>
                 {i < points.length - 1 ? (

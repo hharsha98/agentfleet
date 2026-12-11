@@ -3,6 +3,7 @@
 import { useState } from "react";
 
 import { Panel } from "@/components/dash/panel";
+import { Icon } from "@/components/landing/icons";
 import { MessageMarkdown } from "@/components/message-markdown";
 
 import { formatScore } from "./lab-logic";
@@ -17,16 +18,16 @@ function CheckDots({ result, rubric }: { result: CaseResult; rubric: Rubric }) {
     <span className="flex flex-wrap gap-1">
       {list.map((r) => {
         const c = byId.get(r.id);
-        const mark = !c ? "·" : c.passed ? "✓" : "✗";
+        const mark = !c ? <Icon name="minus" className="h-3 w-3" /> : c.passed ? <Icon name="check" className="h-3 w-3" /> : <Icon name="x" className="h-3 w-3" />;
         const tone = !c ? "text-muted" : c.passed ? "text-hue-green" : "text-hue-red";
         const word = !c ? "not checked" : c.passed ? "passed" : "failed";
         return (
           <span
             key={r.id}
             title={`${r.label}: ${word}`}
-            className={`inline-flex h-5 w-5 items-center justify-center rounded border border-hairline font-mono text-[11px] ${tone}`}
+            className={`inline-flex h-5 w-5 items-center justify-center rounded border border-hairline ${tone}`}
           >
-            <span aria-hidden>{mark}</span>
+            {mark}
             <span className="sr-only">{`${r.label}: ${word}`}</span>
           </span>
         );
@@ -46,13 +47,13 @@ function ResultCell({
 }) {
   return (
     <div className="flex flex-col gap-1.5">
-      <span className="text-[11px] font-medium uppercase tracking-wide text-muted sm:hidden">
+      <span className="text-xs font-medium text-muted sm:hidden">
         {title}
       </span>
       {result ? (
         <>
           <span className="flex items-baseline gap-2">
-            <span className="font-mono text-base font-semibold">{formatScore(result.score)}</span>
+            <span className="text-base font-semibold tabular-nums">{formatScore(result.score)}</span>
             <span className="text-xs text-muted">
               {result.judge ? `judge ${result.judge.score}/${result.judge.max}` : "no judge score"}
             </span>
@@ -79,7 +80,7 @@ function ReplyBlock({
   const checks = rubric.length > 0 ? rubric : (result?.checks ?? []);
   return (
     <div className="flex min-w-0 flex-col gap-2 rounded-lg border border-hairline bg-black/20 p-3">
-      <h4 className="text-xs font-semibold uppercase tracking-[0.14em] text-muted">{title}</h4>
+      <h4 className="text-xs font-medium text-muted">{title}</h4>
       {result ? (
         <>
           <div className="text-sm">
@@ -90,8 +91,12 @@ function ReplyBlock({
               const c = result.checks.find((x) => x.id === r.id);
               return (
                 <li key={r.id} className="flex gap-2">
-                  <span className={c?.passed ? "text-hue-green" : c ? "text-hue-red" : "text-muted"}>
-                    {c ? (c.passed ? "✓" : "✗") : "·"}
+                  <span className={`mt-0.5 shrink-0 ${c?.passed ? "text-hue-green" : c ? "text-hue-red" : "text-muted"}`}>
+                    <span className="sr-only">{c ? (c.passed ? "Passed" : "Failed") : "Not checked"}</span>
+                    <Icon
+                      name={c ? (c.passed ? "check" : "x") : "minus"}
+                      className="h-3.5 w-3.5"
+                    />
                   </span>
                   <span className="text-muted">{r.label}</span>
                 </li>
@@ -136,20 +141,21 @@ function CaseRow({
       >
         <span className="flex min-w-0 flex-col gap-1">
           <span className="flex items-center gap-2">
-            <span aria-hidden className="font-mono text-xs text-muted">
-              {open ? "▾" : "▸"}
-            </span>
+            <Icon
+              name={open ? "chevron-down" : "chevron-right"}
+              className="h-3.5 w-3.5 shrink-0 text-muted"
+            />
             <span className="font-mono text-xs text-muted">{item.id}</span>
             <span className="truncate text-sm font-medium">{item.subject}</span>
           </span>
           <span
-            className={`w-fit rounded-full border px-2 py-0.5 text-[10px] font-medium uppercase tracking-wide ${
+            className={`w-fit rounded-full border px-2 py-0.5 text-xs font-medium ${
               heldout
                 ? "border-hue-amber/30 bg-hue-amber/10 text-hue-amber"
                 : "border-hairline text-muted"
             }`}
           >
-            {heldout ? "held-out — the coach never saw these" : "training"}
+            {heldout ? "held-out: the coach never saw these" : "training"}
           </span>
         </span>
         <ResultCell title="Champion" result={champion} rubric={rubric} />
@@ -158,7 +164,7 @@ function CaseRow({
       {open ? (
         <div className="flex flex-col gap-3 border-t border-hairline p-3">
           <div className="rounded-lg border border-hairline bg-black/20 p-3">
-            <h4 className="text-xs font-semibold uppercase tracking-[0.14em] text-muted">
+            <h4 className="text-xs font-medium text-muted">
               Customer email{item.customer ? ` from ${item.customer}` : ""}
             </h4>
             <p className="mt-1 whitespace-pre-wrap text-sm">{item.message}</p>
@@ -186,7 +192,7 @@ export function EvidenceTable({ cycle, state }: { cycle: CycleBody | null; state
   return (
     <Panel
       title="Evidence: every email, every check"
-      description="✓ means the reply passed that rubric check, ✗ means it failed. Open a row to read the email and both replies."
+      description="A tick means the reply passed that rubric check, a cross means it failed. Open a row to read the email and both replies."
       hue="green"
     >
       {!hasAny ? (
@@ -199,12 +205,12 @@ export function EvidenceTable({ cycle, state }: { cycle: CycleBody | null; state
             <ul className="mb-3 flex flex-wrap gap-x-4 gap-y-1 text-xs text-muted">
               {state.rubric.map((r, i) => (
                 <li key={r.id}>
-                  <span className="font-mono">{i + 1}</span> {r.label}
+                  <span className="tabular-nums">{i + 1}</span> {r.label}
                 </li>
               ))}
             </ul>
           ) : null}
-          <div className="mb-2 hidden grid-cols-[minmax(0,1.3fr)_1fr_1fr] gap-3 px-3 text-[11px] font-medium uppercase tracking-wide text-muted sm:grid">
+          <div className="mb-2 hidden grid-cols-[minmax(0,1.3fr)_1fr_1fr] gap-3 px-3 text-xs font-medium text-muted sm:grid">
             <span>Email</span>
             <span>Champion</span>
             <span>Candidate</span>

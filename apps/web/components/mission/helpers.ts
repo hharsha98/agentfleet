@@ -26,6 +26,9 @@ export type MissionRun = {
   tasks?: MissionTask[];
   note?: string | null;
   live?: ActivityEvent[] | null;
+  /** True for the seeded fake missions (goal starts with "[demo]"). */
+  sample?: boolean;
+  workflow_id?: string | null;
 };
 
 export type RecordedIndexEntry = {
@@ -310,7 +313,7 @@ export function reportFileName(goal: string): string {
 
 export function launchErrorMessage(status: number | null): string {
   if (status === 429 || status === 503) {
-    return "The free AI models are busy right now — try again in a minute.";
+    return "The free AI models are busy right now. Try again in a minute.";
   }
   if (status === 401 || status === 403) {
     return "Your session has expired. Reload the page and try again.";
@@ -322,6 +325,25 @@ export function launchErrorMessage(status: number | null): string {
     return "Couldn't reach the Fleet server. Check your connection and try again.";
   }
   return `The mission couldn't be started (error ${status}). Please try again.`;
+}
+
+/**
+ * A failed step's error in plain words. The raw text stays available in a
+ * "Technical detail" disclosure on the card; this is the sentence on top.
+ */
+export function plainTaskFailure(error: string | null | undefined): string {
+  const text = (error ?? "").trim();
+  if (!text) return "The agent stopped without saying why.";
+  if (/\b(429|503)\b|rate.?limit|too many requests|overloaded|busy|quota/i.test(text)) {
+    return "The free AI models were busy. Try again in a minute.";
+  }
+  if (/time.?out|timed out|deadline/i.test(text)) {
+    return "This step took too long and was stopped.";
+  }
+  if (/network|connection|unreachable|dns/i.test(text)) {
+    return "The agent could not reach a service it needed.";
+  }
+  return text.length > 220 ? `${text.slice(0, 217)}...` : text;
 }
 
 export const PLAIN_FAILURE =
@@ -353,14 +375,13 @@ export function recordedLabel(opts: {
   real_duration_ms?: number | null;
   speed: number;
 }): string {
-  const parts = ["Recorded run"];
   const captured = formatReportDate(parseTime(opts.captured_at));
-  if (captured) parts.push(`captured ${captured} UTC`);
+  const sentences = [captured ? `Recorded run, captured ${captured} UTC` : "Recorded run"];
   if (opts.real_duration_ms != null) {
-    parts.push(`the real run took ${formatDuration(opts.real_duration_ms)}`);
+    sentences.push(`The real run took ${formatDuration(opts.real_duration_ms)}`);
   }
-  if (opts.speed !== 1) parts.push(`replayed at ${opts.speed}×`);
-  return parts.join(" · ");
+  if (opts.speed !== 1) sentences.push(`Replayed at ${opts.speed}×`);
+  return `${sentences.join(". ")}.`;
 }
 
 /** Accept only a well-formed recording; anything else means "hide the option". */

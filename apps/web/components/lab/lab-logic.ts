@@ -370,6 +370,6 @@ export function formatCaptured(iso: string | null | undefined): string {
 
 /** The persistent label above a replay. */
 export function replayLabel(capturedAt: string, realDurationMs: number, speed: number): string {
-  const base = `Recorded run · captured ${formatCaptured(capturedAt)} · the real run took ${formatElapsed(realDurationMs)}`;
-  return speed > 1 ? `${base} · replayed at ${speed}×` : base;
+  const base = `Recorded run, captured ${formatCaptured(capturedAt)}. The real run took ${formatElapsed(realDurationMs)}.`;
+  return speed > 1 ? `${base} Replayed at ${speed}×.` : base;
 }
