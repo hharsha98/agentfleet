@@ -3,6 +3,8 @@
 import { useRouter } from "next/navigation";
 import { useEffect, useRef, useState } from "react";
 
+import { Kbd } from "@/components/kit/kbd";
+
 type IconName =
   | "chat"
   | "document"
@@ -265,7 +267,7 @@ export function CommandPalette() {
         aria-modal="true"
         aria-label="Command palette"
         onClick={(e) => e.stopPropagation()}
-        className="w-full max-w-lg overflow-hidden rounded-lg border border-hairline bg-background shadow-2xl"
+        className="w-full max-w-lg overflow-hidden rounded-lg border border-hairline bg-background"
       >
         <input
           ref={inputRef}
@@ -303,8 +305,20 @@ export function CommandPalette() {
             listbox, deliberately: e2e/palette.spec.ts asserts that typing
             "voice" leaves exactly ONE role="option", so anything with that
             role — or any extra <li> inside the <ul> — breaks the count. */}
-        <div className="flex items-center gap-3 border-t border-hairline px-4 py-2 font-mono text-[11px] text-muted">
-          ↑↓ navigate · ↵ open · esc close
+        <div className="flex flex-wrap items-center gap-x-4 gap-y-1 border-t border-hairline px-4 py-2 text-xs text-muted">
+          <span className="flex items-center gap-1.5">
+            <Kbd>↑</Kbd>
+            <Kbd>↓</Kbd>
+            to move
+          </span>
+          <span className="flex items-center gap-1.5">
+            <Kbd>Enter</Kbd>
+            to open
+          </span>
+          <span className="flex items-center gap-1.5">
+            <Kbd>Esc</Kbd>
+            to close
+          </span>
         </div>
       </div>
     </div>

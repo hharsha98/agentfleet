@@ -1,5 +1,5 @@
-// Reference-parity three-level section header (UI-5 Chunk B): a colored
-// mono eyebrow (with an optional small icon), a big statement h2, and a
+// Reference-parity three-level section header (UI-5 Chunk B): a coloured
+// sentence-case label (with an optional small icon), a big statement h2, and a
 // muted tagline capped at max-w-2xl. Applied to every major landing
 // section so the page reads as one consistent system instead of each
 // section inventing its own header treatment.
@@ -24,7 +24,7 @@ export function SectionHeader({
   return (
     <div className={`flex flex-col gap-3 ${className}`}>
       <span
-        className={`flex items-center gap-1.5 font-mono text-xs font-medium uppercase tracking-[0.16em] ${HUE_CLASSES[hue].icon}`}
+        className={`flex items-center gap-1.5 text-[13px] font-medium ${HUE_CLASSES[hue].icon}`}
       >
         {icon ? <Icon name={icon} className="h-3.5 w-3.5" /> : null}
         {eyebrow}

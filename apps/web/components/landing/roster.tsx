@@ -46,7 +46,7 @@ const AGENTS: {
     slug: "competitor-monitor",
     name: "Competitor Monitor",
     description:
-      "Tracks a competitor's recent moves and posts a digest to Slack.",
+      "Tracks a competitor's recent moves and posts a digest to Slack once a webhook is set.",
   },
   {
     slug: "meeting-notes",
@@ -120,7 +120,7 @@ function AgentCard({
       <Link
         href={`/agents/${agent.slug}`}
         aria-label={`Open ${agent.name}`}
-        className="af-hover-nav group flex cursor-pointer flex-col gap-3 rounded-xl border border-hairline p-5 hover:bg-white/[0.02] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent"
+        className="af-hover-nav group flex cursor-pointer flex-col gap-3 rounded-xl border border-hairline p-5 hover:bg-surface-1 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent"
       >
         <div className="flex items-center gap-3">
           <AgentGlyph
@@ -134,7 +134,7 @@ function AgentCard({
               {agent.name}
             </span>
             {agent.badge ? (
-              <span className="w-fit rounded-full border border-hairline px-2 py-0.5 font-mono text-[9px] text-muted">
+              <span className="w-fit rounded-full border border-hairline px-2 py-0.5 text-[10px] text-muted">
                 {agent.badge}
               </span>
             ) : null}
@@ -151,13 +151,13 @@ export function Roster() {
     <section className="mx-auto max-w-6xl px-6 py-24">
       <Reveal className="mb-12 flex flex-col gap-4">
         <SectionHeader
-          eyebrow="Built-in Agents"
+          eyebrow="Built-in agents"
           hue="cyan"
           title="Specialized agents, ready to deploy"
           tagline="Each agent ships preconfigured with the right tools and prompts. Use the built-in lineup or create your own."
         />
         <p className="max-w-xl text-sm text-muted">
-          17 agents total — real system prompts, real tools, no stubs.
+          17 agents total. Real system prompts, real tools, no stubs.
           Sixteen run on LangGraph; Fact Checker runs on Pydantic AI, to
           prove the platform isn&apos;t locked to one framework.
         </p>

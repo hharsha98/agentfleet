@@ -37,7 +37,7 @@ const STEPS: Step[] = [
     hue: "green",
     title: "Review, approve, ship",
     description:
-      "Watch every tool call in the live trace, approve human-in-the-loop checkpoints, and publish when it's ready.",
+      "Watch every tool call in the live step timeline, approve human-in-the-loop checkpoints, and publish when it's ready.",
     href: "/usage",
   },
 ];
@@ -74,7 +74,7 @@ export function HowItWorks() {
     <section className="mx-auto max-w-6xl px-6 py-24">
       <Reveal className="mb-12">
         <SectionHeader
-          eyebrow="Autonomous Execution"
+          eyebrow="Autonomous execution"
           hue="violet"
           title="From goal to finished work, hands-free"
           tagline="The orchestrator decomposes your goal into a task DAG, routes each step to the right agent, and pauses for your approval wherever you want a checkpoint."
@@ -93,15 +93,15 @@ export function HowItWorks() {
               className="group flex flex-1 cursor-pointer items-start gap-6 rounded-lg transition-opacity duration-200 hover:opacity-90 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent md:flex-col md:gap-4"
             >
               <div className="flex flex-col items-center gap-4 md:w-full md:flex-row">
-                <span className="font-mono text-xs text-muted md:hidden">
+                <span className="text-xs tabular-nums text-muted md:hidden">
                   {String(i + 1).padStart(2, "0")}
                 </span>
                 <IconTile icon={step.icon} hue={step.hue} />
                 {i < STEPS.length - 1 ? <Connector /> : null}
               </div>
               <div className="flex flex-col gap-1.5">
-                <span className="hidden font-mono text-xs text-muted md:block">
-                  STEP {i + 1}
+                <span className="hidden text-xs font-medium text-muted md:block">
+                  Step {i + 1}
                 </span>
                 <h3 className="font-medium tracking-tight text-foreground">
                   {step.title}

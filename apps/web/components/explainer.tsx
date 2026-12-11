@@ -1,6 +1,6 @@
 import type { ReactNode } from "react";
 
-import { HUE_CLASSES, type Hue } from "@/components/landing/icons";
+import { HUE_CLASSES, Icon, type Hue } from "@/components/landing/icons";
 import { Reveal } from "@/components/landing/reveal";
 import { HUE_CARD_BORDER } from "@/components/ui/glow";
 
@@ -21,16 +21,21 @@ export function NumberedCard({
   hue,
   title,
   description,
+  bare = false,
 }: {
   n: number;
   hue: Hue;
   title: string;
   description: string;
+  // Drops the card chrome, for use inside another card (HowItWorks below).
+  bare?: boolean;
 }) {
   return (
-    <div className="flex flex-col gap-3 rounded-xl border border-hairline p-6">
+    <div
+      className={`flex flex-col gap-3 ${bare ? "" : "rounded-xl border border-hairline p-6"}`}
+    >
       <span
-        className={`flex h-8 w-8 items-center justify-center rounded-lg border font-mono text-xs font-medium ${HUE_CLASSES[hue].tile} ${HUE_CLASSES[hue].icon}`}
+        className={`flex h-8 w-8 items-center justify-center rounded-lg border text-xs font-medium tabular-nums ${HUE_CLASSES[hue].tile} ${HUE_CLASSES[hue].icon}`}
       >
         {n}
       </span>
@@ -101,12 +106,10 @@ export function HowItWorks({
           className="flex cursor-pointer list-none items-center justify-between gap-3 rounded-md focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent [&::-webkit-details-marker]:hidden"
         >
           <span className="text-base font-semibold tracking-tight">{title}</span>
-          <span
-            aria-hidden="true"
-            className="af-menu-chevron shrink-0 text-xs text-muted transition-transform duration-200 group-open:rotate-180"
-          >
-            ▾
-          </span>
+          <Icon
+            name="chevron-down"
+            className="af-menu-chevron h-4 w-4 shrink-0 text-muted transition-transform duration-200 group-open:rotate-180"
+          />
         </summary>
         <div className={`mt-4 grid grid-cols-1 gap-4 ${gridCols}`}>
           {steps.map((step, i) => (
@@ -114,6 +117,7 @@ export function HowItWorks({
               key={step.title}
               n={i + 1}
               hue={step.hue ?? "blue"}
+              bare
               title={step.title}
               description={step.description}
             />

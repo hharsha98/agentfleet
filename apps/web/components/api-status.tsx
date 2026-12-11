@@ -44,11 +44,11 @@ export function ApiStatus() {
   return (
     <div
       role="status"
-      className="border-b border-hairline bg-surface-2 px-4 py-2 text-center font-mono text-xs text-muted"
+      className="border-b border-hairline bg-surface-2 px-4 py-2 text-center text-xs text-muted"
     >
       {state === "waking"
-        ? "API is waking from sleep (Hugging Face Space cold start, usually 10–30s)…"
-        : "API is unreachable. If this is the hosted demo, wait and reload — the Space may still be starting."}
+        ? "The API is starting up. Checking again on its own…"
+        : "The API can't be reached right now. Please wait a minute, then reload."}
     </div>
   );
 }

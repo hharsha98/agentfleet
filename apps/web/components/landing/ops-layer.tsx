@@ -15,8 +15,8 @@ const OPS_ITEMS: {
   {
     icon: "list-checks",
     hue: "blue",
-    tag: "LLM-as-judge · CI gate",
-    title: "Eval Center",
+    tag: "LLM judge and CI gate",
+    title: "Eval center",
     description:
       "Every change runs against a regression suite scored by an LLM judge before it ships. A failing eval blocks the change in CI, the same gate a real production pipeline would use.",
     href: "/evals",
@@ -24,16 +24,16 @@ const OPS_ITEMS: {
   {
     icon: "shield",
     hue: "red",
-    tag: "PII masking · red-team",
+    tag: "PII masking and red-teaming",
     title: "Guardrails",
     description:
-      "Prompt-injection screening and PII masking run on every agent turn, and a red-team suite probes for jailbreaks in CI. Nothing here is a manual review step — it's automated on every run.",
+      "Prompt-injection screening and PII masking run on every agent turn, and a red-team suite probes for jailbreaks in CI. None of it is a manual review step.",
     href: "/guardrails",
   },
   {
     icon: "gauge",
     hue: "amber",
-    tag: "budgets · routing",
+    tag: "Budgets and routing",
     title: "Cost governance",
     description:
       "Every call is metered, with per-agent budgets and hard caps so one runaway agent can't blow the spend. Model routing picks a cheaper model when the task allows it.",
@@ -42,7 +42,7 @@ const OPS_ITEMS: {
   {
     icon: "git-branch",
     hue: "violet",
-    tag: "one-click rollback",
+    tag: "One-click rollback",
     title: "Versioned publishing",
     description:
       "Publishing an agent creates a new version rather than overwriting the last one. If a change misbehaves in production, rolling back to the previous version is one click.",
@@ -55,7 +55,7 @@ export function OpsLayer() {
     <div className="flex flex-col gap-10">
       <Reveal>
         <SectionHeader
-          eyebrow="Production Controls"
+          eyebrow="Production controls"
           hue="red"
           title="The governance layer that makes agents safe to ship"
           tagline="Most agent demos stop at a chat window. Evals, guardrails, cost caps, and versioned rollouts are what separate a production system from a toy."
@@ -76,7 +76,7 @@ export function OpsLayer() {
             >
               <div className="flex items-center gap-3">
                 <IconTile icon={item.icon} hue={item.hue} />
-                <span className="font-mono text-xs text-accent">
+                <span className="text-xs font-medium text-accent">
                   {item.tag}
                 </span>
               </div>

@@ -79,7 +79,51 @@ export type IconName =
   | "briefcase"
   | "play"
   | "stethoscope"
-  | "globe";
+  | "globe"
+  // Component kit additions (components/kit)
+  | "mic"
+  | "mic-off"
+  | "upload"
+  | "check"
+  | "x"
+  | "alert-triangle"
+  | "info"
+  | "copy"
+  | "download"
+  | "chevron-down"
+  | "chevron-right"
+  | "arrow-right"
+  | "refresh"
+  | "calendar"
+  | "timer"
+  | "flask"
+  | "eye"
+  | "lock"
+  | "wand"
+  | "link"
+  | "external-link"
+  | "filter"
+  | "square"
+  | "volume"
+  | "video"
+  | "bookmark"
+  | "trash"
+  | "plus"
+  | "minus"
+  | "send"
+  | "sliders"
+  | "star"
+  | "thumbs-up"
+  | "thumbs-down"
+  | "history"
+  | "user"
+  | "bot"
+  | "file-up"
+  | "scale"
+  | "webhook"
+  | "zap"
+  | "layers"
+  | "target";
 
 export function Icon({
   name,
@@ -352,6 +396,302 @@ export function Icon({
           <circle cx="12" cy="12" r="8.25" />
           <path d="M3.75 12h16.5" />
           <path d="M12 3.75c2.5 2.3 3.9 5.2 3.9 8.25s-1.4 5.95-3.9 8.25c-2.5-2.3-3.9-5.2-3.9-8.25S9.5 6.05 12 3.75Z" />
+        </svg>
+      );
+    case "mic":
+      return (
+        <svg {...common}>
+          <rect x="9" y="3.5" width="6" height="11" rx="3" />
+          <path d="M5.5 11.5a6.5 6.5 0 0 0 13 0M12 18v2.75M8.75 20.75h6.5" />
+        </svg>
+      );
+    case "mic-off":
+      return (
+        <svg {...common}>
+          <path d="M9 9.5V6.5a3 3 0 0 1 5.6-1.5M15 10v1.5a3 3 0 0 1-4.6 2.5" />
+          <path d="M5.5 11.5a6.5 6.5 0 0 0 10.2 5.3M18.5 11.5c0 .9-.2 1.7-.5 2.4M12 18v2.75M8.75 20.75h6.5M4 4l16 16" />
+        </svg>
+      );
+    case "upload":
+      return (
+        <svg {...common}>
+          <path d="M12 15.5V4M7.5 8.5 12 4l4.5 4.5" />
+          <path d="M4 15.5v3a1.5 1.5 0 0 0 1.5 1.5h13a1.5 1.5 0 0 0 1.5-1.5v-3" />
+        </svg>
+      );
+    case "check":
+      return (
+        <svg {...common}>
+          <path d="m5 12.75 4.5 4.5L19 7" />
+        </svg>
+      );
+    case "x":
+      return (
+        <svg {...common}>
+          <path d="M6 6l12 12M18 6 6 18" />
+        </svg>
+      );
+    case "alert-triangle":
+      return (
+        <svg {...common}>
+          <path d="M10.3 4.2 2.9 17.5a2 2 0 0 0 1.7 3h14.8a2 2 0 0 0 1.7-3L13.7 4.2a2 2 0 0 0-3.4 0Z" />
+          <path d="M12 9.5v4" />
+          <circle cx="12" cy="16.75" r="0.4" fill="currentColor" stroke="none" />
+        </svg>
+      );
+    case "info":
+      return (
+        <svg {...common}>
+          <circle cx="12" cy="12" r="8.25" />
+          <path d="M12 11v5" />
+          <circle cx="12" cy="8" r="0.4" fill="currentColor" stroke="none" />
+        </svg>
+      );
+    case "copy":
+      return (
+        <svg {...common}>
+          <rect x="8.5" y="8.5" width="11" height="11" rx="1.75" />
+          <path d="M15.5 8.5v-2a1.75 1.75 0 0 0-1.75-1.75h-7A1.75 1.75 0 0 0 5 6.5v7.25a1.75 1.75 0 0 0 1.75 1.75h1.75" />
+        </svg>
+      );
+    case "download":
+      return (
+        <svg {...common}>
+          <path d="M12 4v11.5M7.5 11 12 15.5l4.5-4.5" />
+          <path d="M4 15.5v3a1.5 1.5 0 0 0 1.5 1.5h13a1.5 1.5 0 0 0 1.5-1.5v-3" />
+        </svg>
+      );
+    case "chevron-down":
+      return (
+        <svg {...common}>
+          <path d="m6 9.5 6 6 6-6" />
+        </svg>
+      );
+    case "chevron-right":
+      return (
+        <svg {...common}>
+          <path d="m9.5 6 6 6-6 6" />
+        </svg>
+      );
+    case "arrow-right":
+      return (
+        <svg {...common}>
+          <path d="M4.5 12h15M13.5 6l6 6-6 6" />
+        </svg>
+      );
+    case "refresh":
+      return (
+        <svg {...common}>
+          <path d="M19.5 12a7.5 7.5 0 0 1-13 5.1M4.5 12a7.5 7.5 0 0 1 13-5.1" />
+          <path d="M17.5 3.5v3.75H13.75M6.5 20.5v-3.75h3.75" />
+        </svg>
+      );
+    case "calendar":
+      return (
+        <svg {...common}>
+          <rect x="3.5" y="5" width="17" height="15.5" rx="2" />
+          <path d="M3.5 10h17M8 3v4M16 3v4" />
+        </svg>
+      );
+    case "timer":
+      return (
+        <svg {...common}>
+          <circle cx="12" cy="13.5" r="7" />
+          <path d="M12 9.75v3.75l2.5 1.5M9.5 3h5" />
+        </svg>
+      );
+    case "flask":
+      return (
+        <svg {...common}>
+          <path d="M9.5 3.5h5M10.25 3.5v6L4.8 18.6a1.75 1.75 0 0 0 1.5 2.65h11.4a1.75 1.75 0 0 0 1.5-2.65L13.75 9.5v-6" />
+          <path d="M7.5 14.5h9" />
+        </svg>
+      );
+    case "eye":
+      return (
+        <svg {...common}>
+          <path d="M2.75 12S6 5.75 12 5.75 21.25 12 21.25 12 18 18.25 12 18.25 2.75 12 2.75 12Z" />
+          <circle cx="12" cy="12" r="2.75" />
+        </svg>
+      );
+    case "lock":
+      return (
+        <svg {...common}>
+          <rect x="4.5" y="10.5" width="15" height="10" rx="2" />
+          <path d="M8 10.5V8a4 4 0 0 1 8 0v2.5" />
+        </svg>
+      );
+    case "wand":
+      return (
+        <svg {...common}>
+          <path d="m4 20 10.5-10.5" />
+          <path d="m13 5.5 3-3 3 3-3 3ZM19 13v3M17.5 14.5h3M6 4v3M4.5 5.5h3" />
+        </svg>
+      );
+    case "link":
+      return (
+        <svg {...common}>
+          <path d="M10 14a4 4 0 0 0 5.66 0l3-3a4 4 0 0 0-5.66-5.66l-1 1" />
+          <path d="M14 10a4 4 0 0 0-5.66 0l-3 3a4 4 0 0 0 5.66 5.66l1-1" />
+        </svg>
+      );
+    case "external-link":
+      return (
+        <svg {...common}>
+          <path d="M13.5 4h6.5v6.5M20 4l-9 9" />
+          <path d="M18 14v4a2 2 0 0 1-2 2H6a2 2 0 0 1-2-2V8a2 2 0 0 1 2-2h4" />
+        </svg>
+      );
+    case "filter":
+      return (
+        <svg {...common}>
+          <path d="M3.5 5h17l-6.5 7.75V19l-4 1.75v-8Z" />
+        </svg>
+      );
+    case "square":
+      return (
+        <svg {...common}>
+          <rect x="6" y="6" width="12" height="12" rx="2" />
+        </svg>
+      );
+    case "volume":
+      return (
+        <svg {...common}>
+          <path d="M4 9.5v5h3.5L12 18.5v-13L7.5 9.5Z" />
+          <path d="M15.5 9a4 4 0 0 1 0 6M18 6.5a7.5 7.5 0 0 1 0 11" />
+        </svg>
+      );
+    case "video":
+      return (
+        <svg {...common}>
+          <rect x="3" y="6" width="12.5" height="12" rx="2" />
+          <path d="m15.5 10.5 5.5-3v9l-5.5-3Z" />
+        </svg>
+      );
+    case "bookmark":
+      return (
+        <svg {...common}>
+          <path d="M6.5 4h11a1 1 0 0 1 1 1v15l-6.5-4.25L5.5 20V5a1 1 0 0 1 1-1Z" />
+        </svg>
+      );
+    case "trash":
+      return (
+        <svg {...common}>
+          <path d="M4 6.5h16M9.5 6.5V4h5v2.5M6.5 6.5l.9 12.6a1.5 1.5 0 0 0 1.5 1.4h6.2a1.5 1.5 0 0 0 1.5-1.4l.9-12.6" />
+          <path d="M10 10.5v6M14 10.5v6" />
+        </svg>
+      );
+    case "plus":
+      return (
+        <svg {...common}>
+          <path d="M12 5v14M5 12h14" />
+        </svg>
+      );
+    case "minus":
+      return (
+        <svg {...common}>
+          <path d="M5 12h14" />
+        </svg>
+      );
+    case "send":
+      return (
+        <svg {...common}>
+          <path d="M20.5 3.5 10.5 13.5" />
+          <path d="m20.5 3.5-6.5 17-3.5-7-7-3.5Z" />
+        </svg>
+      );
+    case "sliders":
+      return (
+        <svg {...common}>
+          <path d="M4 7h9M17 7h3M4 17h3M11 17h9" />
+          <circle cx="15" cy="7" r="2" />
+          <circle cx="9" cy="17" r="2" />
+        </svg>
+      );
+    case "star":
+      return (
+        <svg {...common}>
+          <path d="m12 3.75 2.6 5.4 5.9.8-4.3 4.1 1.05 5.9L12 17.1l-5.25 2.85 1.05-5.9-4.3-4.1 5.9-.8Z" />
+        </svg>
+      );
+    case "thumbs-up":
+      return (
+        <svg {...common}>
+          <path d="M8 10.5v9.5H4.5a1 1 0 0 1-1-1v-7.5a1 1 0 0 1 1-1Z" />
+          <path d="m8 10.5 3.25-6.25a1.9 1.9 0 0 1 3.5 1.25V9h4.2a1.75 1.75 0 0 1 1.7 2.15l-1.5 6.5A2.5 2.5 0 0 1 16.7 19.5H8" />
+        </svg>
+      );
+    case "thumbs-down":
+      return (
+        <svg {...common}>
+          <path d="M8 13.5V4H4.5a1 1 0 0 0-1 1v7.5a1 1 0 0 0 1 1Z" />
+          <path d="m8 13.5 3.25 6.25a1.9 1.9 0 0 0 3.5-1.25V15h4.2a1.75 1.75 0 0 0 1.7-2.15l-1.5-6.5A2.5 2.5 0 0 0 16.7 4.5H8" />
+        </svg>
+      );
+    case "history":
+      return (
+        <svg {...common}>
+          <path d="M3.75 12a8.25 8.25 0 1 0 2.6-6" />
+          <path d="M3.5 4.5V8.5H7.5M12 7.5V12l3 1.75" />
+        </svg>
+      );
+    case "user":
+      return (
+        <svg {...common}>
+          <circle cx="12" cy="8" r="3.75" />
+          <path d="M4.5 20a7.5 7.5 0 0 1 15 0" />
+        </svg>
+      );
+    case "bot":
+      return (
+        <svg {...common}>
+          <rect x="4.5" y="8" width="15" height="11.5" rx="2.5" />
+          <path d="M12 8V4.5M9.25 13v1.5M14.75 13v1.5M2.5 12.5v3M21.5 12.5v3" />
+          <circle cx="12" cy="3.75" r="0.4" fill="currentColor" stroke="none" />
+        </svg>
+      );
+    case "file-up":
+      return (
+        <svg {...common}>
+          <path d="M13.5 3.5H7a1.5 1.5 0 0 0-1.5 1.5v14A1.5 1.5 0 0 0 7 20.5h10a1.5 1.5 0 0 0 1.5-1.5V8.5Z" />
+          <path d="M13.5 3.5v5h5M12 17v-5.5M9.75 13.5 12 11.25l2.25 2.25" />
+        </svg>
+      );
+    case "scale":
+      return (
+        <svg {...common}>
+          <path d="M12 4v16M7.5 20h9M5 7h14" />
+          <path d="m5 7-2.5 6a2.75 2.75 0 0 0 5 0ZM19 7l-2.5 6a2.75 2.75 0 0 0 5 0Z" />
+        </svg>
+      );
+    case "webhook":
+      return (
+        <svg {...common}>
+          <circle cx="6.5" cy="17" r="2.5" />
+          <circle cx="17.5" cy="17" r="2.5" />
+          <circle cx="12" cy="6.5" r="2.5" />
+          <path d="M12 9v2.5L7.5 14.75M9 17h6M13.2 8.4l4.3 6.1" />
+        </svg>
+      );
+    case "zap":
+      return (
+        <svg {...common}>
+          <path d="M13.25 3 5 13.5h6l-.75 7.5L19 10.5h-6Z" />
+        </svg>
+      );
+    case "layers":
+      return (
+        <svg {...common}>
+          <path d="m12 3.75 8.75 4.5L12 12.75 3.25 8.25Z" />
+          <path d="m3.25 12.25 8.75 4.5 8.75-4.5M3.25 16.25l8.75 4.5 8.75-4.5" />
+        </svg>
+      );
+    case "target":
+      return (
+        <svg {...common}>
+          <circle cx="12" cy="12" r="8.25" />
+          <circle cx="12" cy="12" r="4.5" />
+          <circle cx="12" cy="12" r="0.6" fill="currentColor" stroke="none" />
         </svg>
       );
     default:

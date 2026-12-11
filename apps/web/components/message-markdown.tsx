@@ -54,13 +54,13 @@ const components: Components = {
   // class either, so `pre` below turns the chip look off for its own <code>.
   code: ({ node: _node, className, ...props }) => (
     <code
-      className={`${className ? `${className} ` : ""}rounded bg-black/20 px-1 py-0.5 font-mono text-[0.85em]`}
+      className={`${className ? `${className} ` : ""}rounded bg-surface-2 px-1 py-0.5 font-mono text-[0.85em]`}
       {...props}
     />
   ),
   pre: ({ node: _node, ...props }) => (
     <pre
-      className="my-2 overflow-x-auto rounded border border-hairline bg-black/20 p-2 font-mono text-xs leading-relaxed [&>code]:bg-transparent [&>code]:p-0 [&>code]:text-xs"
+      className="my-2 overflow-x-auto rounded border border-hairline bg-surface-2 p-2 font-mono text-xs leading-relaxed [&>code]:bg-transparent [&>code]:p-0 [&>code]:text-xs"
       {...props}
     />
   ),

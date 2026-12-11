@@ -19,7 +19,7 @@
 import { ImageResponse } from "next/og";
 
 export const alt =
-  "AgentFleet — run a team of AI agents that research, build, and ship for you.";
+  "AgentFleet: run a team of AI agents that research, build, and ship for you.";
 export const size = { width: 1200, height: 630 };
 export const contentType = "image/png";
 
@@ -78,9 +78,8 @@ export default function Image() {
           >
             Run a team of AI agents that research, build, and ship for you.
           </div>
-          <div style={{ display: "flex", fontSize: 28, color: "#a1a1aa" }}>
-            17 built-in agents · mission board · evals &amp; guardrails · open
-            source, self-hosted
+          <div style={{ display: "flex", fontSize: 28, color: "#a1a1aa", maxWidth: 940 }}>
+            Seventeen built-in agents, a mission board, evals and guardrails. Open source and self-hosted.
           </div>
         </div>
 
@@ -93,8 +92,11 @@ export default function Image() {
               backgroundColor: "#5e6ad2",
             }}
           />
-          <div style={{ display: "flex", fontSize: 24, color: "#a1a1aa" }}>
-            FastAPI · LangGraph · Postgres + pgvector · Next.js
+          <div style={{ display: "flex", gap: 28, fontSize: 24, color: "#a1a1aa" }}>
+            <span>FastAPI</span>
+            <span>LangGraph</span>
+            <span>Postgres + pgvector</span>
+            <span>Next.js</span>
           </div>
         </div>
       </div>

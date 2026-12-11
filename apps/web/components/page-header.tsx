@@ -50,10 +50,6 @@ export function PageHeader({
             aria-hidden="true"
             className={`relative flex h-10 w-10 shrink-0 items-center justify-center overflow-hidden rounded-lg border ${c.tile} ${HUE_TONE[hue]} ${GLOW_HOVER}`}
           >
-            <div
-              aria-hidden="true"
-              className={`pointer-events-none absolute -inset-2 rounded-full ${c.glow} blur-lg`}
-            />
             {iconEl}
           </div>
           <div>

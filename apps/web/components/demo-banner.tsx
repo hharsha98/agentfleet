@@ -11,26 +11,35 @@ export function DemoBanner() {
   return (
     <div
       role="status"
-      className="flex h-[var(--demo-banner-h)] items-center justify-center overflow-hidden whitespace-nowrap border-b border-hairline bg-surface-2 px-4 font-mono text-xs text-muted"
+      className="flex h-[var(--demo-banner-h)] items-center justify-center overflow-hidden whitespace-nowrap border-b border-hairline bg-surface-2 px-4 text-xs text-muted"
     >
-      <span className="truncate xl:hidden">
-        Shared public demo · daily token cap ·{" "}
+      {/* Phones: short enough to fit one line even on a 360 px screen. */}
+      <span className="truncate sm:hidden">
+        Public demo with a daily token cap.{" "}
         <Link href={SELF_HOST_URL} className={LINK}>
           Self-host
-        </Link>
+        </Link>{" "}
+        your own.
+      </span>
+      <span className="hidden truncate sm:inline xl:hidden">
+        Shared public demo with a daily token cap.{" "}
+        <Link href={SELF_HOST_URL} className={LINK}>
+          Self-host
+        </Link>{" "}
+        for a private fleet.
       </span>
       <span className="hidden truncate xl:inline">
-        Shared public demo — every visitor is{" "}
+        Shared public demo: every visitor is{" "}
         <span className="text-foreground">demo@agentfleet.local</span> with a daily
         token cap. Publish on{" "}
         <Link href="/agents" className={LINK}>
           Demo sandbox
         </Link>
-        .{" "}
+        , or{" "}
         <Link href={SELF_HOST_URL} className={LINK}>
-          Self-host for a private fleet
-        </Link>
-        .
+          self-host
+        </Link>{" "}
+        for a private fleet.
       </span>
     </div>
   );

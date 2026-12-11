@@ -1,6 +1,6 @@
 import Link from "next/link";
 
-import { IconTile } from "./icons";
+import { Icon, IconTile } from "./icons";
 import { Reveal } from "./reveal";
 
 // Facts backing this section's copy (kept honest, no invented numbers):
@@ -17,21 +17,24 @@ import { Reveal } from "./reveal";
 
 function CronVignette() {
   return (
-    <div className="flex items-center gap-3 rounded-lg border border-hairline bg-black/20 p-3 font-mono text-[11px] text-muted">
+    <div className="flex items-center gap-3 rounded-lg border border-hairline bg-surface-1 p-3 text-xs text-muted">
       <span className="relative flex h-6 w-6 shrink-0 items-center justify-center rounded-full border border-hue-blue/30">
         <span className="animate-pulse-node absolute inset-0 rounded-full bg-hue-blue/15" />
         <span className="relative h-2 w-[1.5px] -translate-y-1 bg-hue-blue" />
       </span>
-      <span>Runs every minute · next in 0:42</span>
+      <span>Checks for due schedules every minute</span>
     </div>
   );
 }
 
 function ShieldVignette() {
   return (
-    <div className="flex items-center gap-2 rounded-lg border border-hairline bg-black/20 p-3 font-mono text-[11px] text-muted">
-      <span className="animate-pulse-node h-1.5 w-1.5 rounded-full bg-hue-green" />
-      <span>Google SSO · rate-limited · /health/ready</span>
+    <div className="flex items-center gap-2 rounded-lg border border-hairline bg-surface-1 p-3 text-xs text-muted">
+      <Icon name="check" className="h-3.5 w-3.5 shrink-0 text-hue-green" />
+      <span>
+        Google SSO, rate limits and a{" "}
+        <span className="font-mono">/health/ready</span> probe
+      </span>
     </div>
   );
 }
@@ -48,7 +51,7 @@ export function AutomationsSecurity() {
           >
             <div className="flex items-center gap-3">
               <IconTile icon="clock" hue="blue" />
-              <span className="font-mono text-xs font-medium uppercase tracking-[0.14em] text-hue-blue">
+              <span className="text-[13px] font-medium text-hue-blue">
                 Automations
               </span>
             </div>
@@ -57,8 +60,8 @@ export function AutomationsSecurity() {
             </h3>
             <p className="text-sm text-muted">
               Schedule a goal on a cron and it runs unattended, or trigger a
-              run from an inbound webhook. Both live in one /automations
-              screen next to the runs they create.
+              run from an inbound webhook. Both live on one Automations
+              screen, next to the runs they create.
             </p>
             <CronVignette />
           </Link>
@@ -72,12 +75,12 @@ export function AutomationsSecurity() {
           >
             <div className="flex items-center gap-3">
               <IconTile icon="shield" hue="green" />
-              <span className="font-mono text-xs font-medium uppercase tracking-[0.14em] text-hue-green">
+              <span className="text-[13px] font-medium text-hue-green">
                 Security
               </span>
             </div>
             <h3 className="font-medium tracking-tight text-foreground">
-              Enterprise-grade foundation
+              Secure by default
             </h3>
             <p className="text-sm text-muted">
               Google SSO for sign-in, every request scoped to its own user,

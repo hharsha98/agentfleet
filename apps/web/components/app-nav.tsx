@@ -5,6 +5,7 @@ import { usePathname } from "next/navigation";
 import { useEffect, useId, useRef, useState, type ReactNode } from "react";
 
 import { Wordmark } from "@/components/brand/logo";
+import { Icon } from "@/components/landing/icons";
 import { GLOW_HOVER, HUE_TONE } from "@/components/ui/glow";
 import {
   ALL_APP_NAV_ITEMS,
@@ -197,14 +198,12 @@ function MoreMenu({
         }`}
       >
         {triggerLabel}
-        <span
-          aria-hidden="true"
-          className={`af-menu-chevron text-[9px] transition-transform duration-200 ${
+        <Icon
+          name="chevron-down"
+          className={`af-menu-chevron h-3.5 w-3.5 transition-transform duration-200 ${
             open ? "rotate-180" : ""
           }`}
-        >
-          ▾
-        </span>
+        />
       </button>
 
       {open && (
@@ -283,7 +282,7 @@ export function AppNav({ userMenu }: { userMenu?: ReactNode }) {
             Workflows / Agents / Documents stay in the Primary nav; e2e
             smoke.spec.ts asserts that list by role. */}
         <div className="flex min-w-0 flex-1 items-center md:hidden">
-          <div className="font-mono text-xs">
+          <div className="text-[13px]">
             <MoreMenu
               items={[...ALL_APP_NAV_ITEMS]}
               pathname={pathname}
@@ -294,9 +293,13 @@ export function AppNav({ userMenu }: { userMenu?: ReactNode }) {
           </div>
         </div>
         <div className="hidden min-w-0 flex-1 items-center gap-1 md:flex">
+          {/* pb-[13px] -mb-[13px]: the active link's underline sits 13px
+              below the links (on the header border). Padding gives it room
+              inside this scroll box, so overflow-x-auto never grows a
+              vertical scrollbar; the negative margin keeps the layout put. */}
           <nav
             aria-label="Primary"
-            className="flex min-w-0 flex-1 items-center gap-1 overflow-x-auto font-mono text-xs"
+            className="-mb-[13px] flex min-w-0 flex-1 items-center gap-1 overflow-x-auto pb-[13px] text-[13px]"
           >
             {primaryItems.map((item) => (
               <NavLink
@@ -306,7 +309,7 @@ export function AppNav({ userMenu }: { userMenu?: ReactNode }) {
               />
             ))}
           </nav>
-          <div className="font-mono text-xs">
+          <div className="text-[13px]">
             <MoreMenu items={menuItems} pathname={pathname} />
           </div>
         </div>
