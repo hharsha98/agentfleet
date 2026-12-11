@@ -113,7 +113,7 @@ export function VoiceAgentPicker({ agents, selectedId, onSelect, disabled }: Pro
             >
               <AgentGlyph slug={a.slug} name={a.name} size="md" />
               <span className="min-w-0 flex-1">
-                <span className="block truncate text-sm font-medium text-foreground">{a.name}</span>
+                <span className="block text-sm font-medium leading-snug text-foreground">{a.name}</span>
                 {a.description ? (
                   <span className="mt-0.5 line-clamp-2 block text-xs leading-snug text-muted">
                     {a.description}

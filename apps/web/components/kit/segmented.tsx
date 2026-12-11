@@ -127,7 +127,9 @@ export function Segmented({
             tabIndex={selected ? 0 : -1}
             onClick={() => onChange(o.value)}
             className={cx(
-              "kit-t kit-focus kit-press relative z-10 h-10 min-w-0 truncate rounded-md px-3 text-sm font-medium sm:h-9",
+              // Phones: three equal columns are ~105 px each, so labels get less
+              // side padding and a two-word label may wrap instead of being cut.
+              "kit-t kit-focus kit-press relative z-10 h-10 min-w-0 truncate rounded-md px-1.5 text-sm font-medium max-sm:whitespace-normal max-sm:leading-tight sm:h-9 sm:px-3",
               "disabled:cursor-not-allowed disabled:opacity-45",
               selected ? "text-foreground" : "text-muted hover:text-foreground",
             )}

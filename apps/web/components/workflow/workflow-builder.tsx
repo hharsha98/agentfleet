@@ -837,7 +837,7 @@ export default function WorkflowBuilder({ workflowId }: { workflowId: string }) 
                   >
                     <span className="flex items-center gap-2">
                       <AgentGlyph slug={a.slug} name={a.name} size="xs" />
-                      <span className="truncate">{a.name}</span>
+                      <span className="min-w-0 leading-snug">{a.name}</span>
                       <Icon name="plus" className="ml-auto h-3.5 w-3.5 shrink-0 text-muted" />
                     </span>
                     {a.description && (
