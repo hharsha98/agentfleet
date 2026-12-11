@@ -405,10 +405,15 @@ EVAL_CASES: list[dict] = [
 DEMO_SCHEDULE = {
     "key": "schedule:dependency-digest",
     "name": f"{MARKER} Monday dependency-risk digest",
+    # Name the files by URL: "this repo" left the Code Reviewer with nothing to
+    # fetch ("The URL provided does not exist").
     "goal": (
-        "Check the Python and Node dependencies in this repo for releases and published CVEs "
-        "from the last seven days. Report only what changed, worst first, with a link per "
-        "item, and say plainly if nothing did."
+        "Check the Python dependencies in "
+        "https://raw.githubusercontent.com/hharsha98/agentfleet/main/apps/api/pyproject.toml "
+        "and the Node dependencies in "
+        "https://raw.githubusercontent.com/hharsha98/agentfleet/main/apps/web/package.json "
+        "for new releases and published CVEs from the last seven days. Report only what "
+        "changed, worst first, with a link per item, and say plainly if nothing did."
     ),
     "cron": "0 7 * * 1",
     "enabled": True,
