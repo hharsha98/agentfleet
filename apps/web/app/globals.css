@@ -7,6 +7,11 @@
   --muted: #a1a1aa; /* zinc-400 */
   --accent: #5e6ad2; /* THE accent — CTAs, active states, chart fills only */
   --hairline: rgba(255, 255, 255, 0.1);
+  /* Readable text tints of the status hues, for error, warning and success
+     copy on dark tinted panels: text-danger-soft, text-warn-soft, text-ok-soft. */
+  --danger-soft: #f3a199;
+  --warn-soft: #efc57f;
+  --ok-soft: #8fe0b8;
 }
 
 @theme inline {
@@ -15,6 +20,9 @@
   --color-muted: var(--muted);
   --color-accent: var(--accent);
   --color-hairline: var(--hairline);
+  --color-danger-soft: var(--danger-soft);
+  --color-warn-soft: var(--warn-soft);
+  --color-ok-soft: var(--ok-soft);
   --font-sans: var(--font-geist-sans);
   --font-mono: var(--font-geist-mono);
   /* Registering this key is what makes Tailwind generate a `font-display`
@@ -56,6 +64,23 @@ body {
   background: var(--background);
   color: var(--foreground);
   font-family: var(--font-sans), system-ui, sans-serif;
+}
+
+/* Safety net: a stray wide element is cut off instead of making a phone zoom
+   the whole page out. `clip` (not `hidden`) creates no scroll box, so sticky
+   headers keep working. Real overflow is still fixed where it starts. */
+html,
+body {
+  overflow-x: clip;
+}
+
+html {
+  scrollbar-color: color-mix(in srgb, var(--foreground) 18%, transparent) transparent;
+}
+
+::selection {
+  background: color-mix(in srgb, var(--accent) 45%, transparent);
+  color: var(--foreground);
 }
 
 /* --- Landing page premium redesign additions (UI-1) ------------------- */
@@ -633,23 +658,6 @@ body {
   animation-direction: reverse;
 }
 
-/* Expanding/fading ring conveying the orbital hero's core "dispatching"
-   agents outward. Two instances run staggered (see hero-orbital.tsx). */
-@keyframes core-ping {
-  0% {
-    transform: scale(1);
-    opacity: 0.5;
-  }
-  100% {
-    transform: scale(1.8);
-    opacity: 0;
-  }
-}
-
-.animate-core-ping {
-  animation: core-ping 4s ease-out infinite;
-}
-
 /* The nav overflow menu opening (components/app-nav.tsx). Short and small
    on purpose: the panel is anchored under its trigger, so a 4px drop plus
    a fade is enough to say "this came from the button" without making a
@@ -720,15 +728,6 @@ body {
     opacity: 0.6;
   }
 
-  /* The ping rings have no meaningful "settled" state (they only exist
-     mid-expansion) — hide rather than freeze them so reduced motion still
-     reads as a clean, composed scene, not two static rings glued to the
-     core. */
-  .animate-core-ping {
-    animation: none;
-    opacity: 0;
-  }
-
   /* Workflow graph edges (components/workflow/flow-canvas.tsx): React Flow
      animates an "in_progress" edge's dash pattern via its own inline
      stroke-dasharray/animation, outside our animate-* utility classes above,
@@ -739,5 +738,296 @@ body {
 
   .react-flow__edge-path {
     stroke-dasharray: none;
+  }
+}
+
+/* === Component kit (components/kit) =====================================
+   APPENDED block. Nothing above this line was changed. Everything here is
+   either a new token (--ease-out, --dur-*, --e1..3, --focus-ring,
+   --accent-soft) or a class prefixed `kit-`, so existing pages cannot be
+   affected: no existing selector is touched.
+
+   Rules the kit follows (also in components/kit/README.md):
+   - motion is transform and opacity only (plus colour fades on controls);
+     never transition: all; never ease-in; never scale from 0.
+   - hover motion lives only under (hover: hover) and (pointer: fine).
+   - reduced motion: transitions become instant, the pulse stops, nothing
+     is left invisible. */
+:root {
+  --ease-out: cubic-bezier(0.23, 1, 0.32, 1);
+  --dur-fast: 120ms;
+  --dur-base: 180ms;
+  --dur-slow: 280ms;
+
+  /* Elevation: a downward offset and blur, tinted with the canvas colour
+     (a very dark blue-black), never a pure black halo. The inset 1px top
+     edge is a faint light catching the rim. */
+  --e1:
+    0 1px 2px rgba(4, 4, 12, 0.5), inset 0 1px 0 rgba(255, 255, 255, 0.05);
+  --e2:
+    0 4px 12px -2px rgba(4, 4, 12, 0.55),
+    0 2px 4px rgba(4, 4, 12, 0.4), inset 0 1px 0 rgba(255, 255, 255, 0.07);
+  --e3:
+    0 14px 32px -6px rgba(4, 4, 12, 0.65),
+    0 4px 10px rgba(4, 4, 12, 0.45), inset 0 1px 0 rgba(255, 255, 255, 0.09);
+
+  /* Focus ring: 2px accent ring offset 2px from the control. */
+  --focus-ring: var(--accent);
+  --focus-ring-width: 2px;
+  --focus-ring-offset: 2px;
+
+  /* Accent lightened for TEXT on dark surfaces (the raw accent is about
+     4.2:1 on the canvas, the soft tint is well above 4.5:1). */
+  --accent-soft: color-mix(in srgb, var(--accent) 55%, white);
+}
+
+/* Fade only the properties controls actually change. Never "all". */
+.kit-t {
+  transition:
+    background-color var(--dur-fast) var(--ease-out),
+    border-color var(--dur-fast) var(--ease-out),
+    color var(--dur-fast) var(--ease-out),
+    box-shadow var(--dur-base) var(--ease-out),
+    transform var(--dur-fast) var(--ease-out),
+    opacity var(--dur-fast) var(--ease-out);
+}
+
+.kit-focus:focus-visible {
+  outline: var(--focus-ring-width) solid var(--focus-ring);
+  outline-offset: var(--focus-ring-offset);
+}
+/* Focus ring for inputs that draw their own border: ring sits on the edge. */
+.kit-focus-inset:focus-visible {
+  outline: var(--focus-ring-width) solid var(--focus-ring);
+  outline-offset: 0;
+  border-color: var(--focus-ring);
+}
+
+/* Press feedback (touch and mouse). */
+.kit-press:active:not(:disabled):not([aria-disabled="true"]) {
+  transform: scale(0.97);
+}
+
+/* Hover lift, only for a real mouse. */
+@media (hover: hover) and (pointer: fine) {
+  .kit-lift:hover:not(:disabled):not([aria-disabled="true"]) {
+    transform: translateY(-1px);
+    box-shadow: var(--e2);
+  }
+  .kit-lift:active:not(:disabled):not([aria-disabled="true"]) {
+    transform: scale(0.98);
+  }
+}
+
+/* Entrances: enter from scale(.95) plus opacity 0, never from nothing. */
+@keyframes kit-pop-in {
+  from {
+    opacity: 0;
+    transform: scale(0.95);
+  }
+  to {
+    opacity: 1;
+    transform: scale(1);
+  }
+}
+@keyframes kit-fade-in {
+  from {
+    opacity: 0;
+  }
+  to {
+    opacity: 1;
+  }
+}
+@keyframes kit-slide-left {
+  from {
+    opacity: 0;
+    transform: translateX(24px);
+  }
+  to {
+    opacity: 1;
+    transform: translateX(0);
+  }
+}
+@keyframes kit-slide-up {
+  from {
+    opacity: 0;
+    transform: translateY(24px);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0);
+  }
+}
+@keyframes kit-toast-in {
+  from {
+    opacity: 0;
+    transform: translateY(8px) scale(0.95);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0) scale(1);
+  }
+}
+@keyframes kit-pulse {
+  0%,
+  100% {
+    opacity: 1;
+  }
+  50% {
+    opacity: 0.35;
+  }
+}
+@keyframes kit-skeleton {
+  0%,
+  100% {
+    opacity: 0.55;
+  }
+  50% {
+    opacity: 1;
+  }
+}
+@keyframes kit-spin {
+  to {
+    transform: rotate(360deg);
+  }
+}
+
+.kit-pop-in {
+  animation: kit-pop-in var(--dur-base) var(--ease-out) both;
+}
+.kit-fade-in {
+  animation: kit-fade-in var(--dur-base) var(--ease-out) both;
+}
+.kit-slide-left {
+  animation: kit-slide-left var(--dur-slow) var(--ease-out) both;
+}
+.kit-slide-up {
+  animation: kit-slide-up var(--dur-slow) var(--ease-out) both;
+}
+.kit-toast-in {
+  animation: kit-toast-in var(--dur-base) var(--ease-out) both;
+}
+.kit-pulse {
+  animation: kit-pulse 1.8s ease-in-out infinite;
+}
+.kit-skeleton {
+  animation: kit-skeleton 1.6s ease-in-out infinite;
+}
+.kit-spin {
+  animation: kit-spin 0.8s linear infinite;
+}
+
+/* Reduced motion: transitions instant, pulses stop, entrances become a
+   plain fade (so nothing is ever stuck invisible). A spinner keeps turning,
+   but slowly, because it carries meaning ("working"). */
+@media (prefers-reduced-motion: reduce) {
+  .kit-t,
+  .kit-lift,
+  .kit-press {
+    transition-duration: 0.01ms !important;
+  }
+  .kit-press:active:not(:disabled):not([aria-disabled="true"]) {
+    transform: none;
+  }
+  .kit-pulse,
+  .kit-skeleton {
+    animation: none;
+  }
+  .kit-pop-in,
+  .kit-slide-left,
+  .kit-slide-up,
+  .kit-toast-in {
+    animation: kit-fade-in var(--dur-fast) linear both;
+  }
+  .kit-spin {
+    animation-duration: 2.4s;
+  }
+  .kit-indicator {
+    transition-duration: 0.01ms !important;
+  }
+}
+
+/* Kit slider: a styled input[type=range]. --kit-fill (0%..100%) is set
+   inline by Slider to paint the filled part of the track. The thumb is 20px
+   inside a 40px tall input so it is easy to hit with a thumb on a phone. */
+.kit-range {
+  -webkit-appearance: none;
+  appearance: none;
+  height: 2.5rem;
+  background: transparent;
+  cursor: pointer;
+}
+.kit-range::-webkit-slider-runnable-track {
+  height: 6px;
+  border-radius: 9999px;
+  background: linear-gradient(
+    to right,
+    var(--accent) var(--kit-fill, 0%),
+    rgba(255, 255, 255, 0.14) var(--kit-fill, 0%)
+  );
+}
+.kit-range::-moz-range-track {
+  height: 6px;
+  border-radius: 9999px;
+  background: rgba(255, 255, 255, 0.14);
+}
+.kit-range::-moz-range-progress {
+  height: 6px;
+  border-radius: 9999px;
+  background: var(--accent);
+}
+.kit-range::-webkit-slider-thumb {
+  -webkit-appearance: none;
+  appearance: none;
+  width: 20px;
+  height: 20px;
+  margin-top: -7px;
+  border-radius: 9999px;
+  background: #f4f4f5;
+  border: 2px solid var(--accent);
+  box-shadow: var(--e1);
+  transition: transform var(--dur-fast) var(--ease-out);
+}
+.kit-range::-moz-range-thumb {
+  width: 16px;
+  height: 16px;
+  border-radius: 9999px;
+  background: #f4f4f5;
+  border: 2px solid var(--accent);
+  box-shadow: var(--e1);
+  transition: transform var(--dur-fast) var(--ease-out);
+}
+.kit-range:active::-webkit-slider-thumb {
+  transform: scale(1.1);
+}
+.kit-range:focus-visible {
+  outline: var(--focus-ring-width) solid var(--focus-ring);
+  outline-offset: var(--focus-ring-offset);
+  border-radius: 0.5rem;
+}
+.kit-range:disabled {
+  cursor: not-allowed;
+  opacity: 0.45;
+}
+@media (prefers-reduced-motion: reduce) {
+  .kit-range::-webkit-slider-thumb,
+  .kit-range::-moz-range-thumb {
+    transition-duration: 0.01ms;
+  }
+}
+
+/* Kit drawer panel: slides up as a bottom sheet on phones, in from the right
+   from 640px up. Plain CSS because the animation name changes per breakpoint. */
+.kit-sheet {
+  animation: kit-slide-up var(--dur-slow) var(--ease-out) both;
+}
+@media (min-width: 640px) {
+  .kit-sheet {
+    animation-name: kit-slide-left;
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .kit-sheet {
+    animation: kit-fade-in var(--dur-fast) linear both;
   }
 }
