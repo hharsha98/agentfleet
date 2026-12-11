@@ -98,6 +98,17 @@ def _start_embeddings_prewarm() -> None:
     threading.Thread(target=_warm, name="embeddings-prewarm", daemon=True).start()
 
 
+def _start_inprocess_scheduler() -> "asyncio.Task | None":
+    """Start the in-process schedule poller (B1) when SCHEDULER_INPROCESS is
+    set and there is no arq worker to do it. Returns the task, or None."""
+    settings = get_settings()
+    if not settings.scheduler_inprocess or settings.orchestrator_mode == "arq":
+        return None
+    from app.services.scheduler import run_inprocess_scheduler
+
+    return asyncio.create_task(run_inprocess_scheduler(), name="inprocess-scheduler")
+
+
 # Bug 3 (Wave 1): flipped True at the start of shutdown, before anything else
 # runs. /health/ready reads this FIRST (see health_ready below) so a load
 # balancer / kube endpoint sees 503 and stops routing new traffic in as
@@ -189,7 +200,15 @@ async def lifespan(app: FastAPI):
         await mark_running_cycles_failed()
     except Exception:  # noqa: BLE001 - startup must not depend on the lab tables
         logger.warning("lab: could not mark stale cycles failed", exc_info=True)
+    scheduler_task = _start_inprocess_scheduler()
     yield
+
+    if scheduler_task is not None:
+        scheduler_task.cancel()
+        try:
+            await scheduler_task
+        except asyncio.CancelledError:
+            pass
 
     # --- Everything below only runs on a clean (non-SIGKILL) shutdown ---
     # A SIGKILL gives the process no chance to run any of this — there is

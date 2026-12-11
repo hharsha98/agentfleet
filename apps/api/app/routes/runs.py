@@ -10,6 +10,7 @@ from app.auth import current_user
 from app.db import get_session
 from app.models import Agent, Run, RunTask, User
 from app.ownership import is_mutable, is_visible, visibility_clause
+from app.services.sample_data import is_sample_text
 from app.schemas import RunTaskStatusUpdate
 from app.services import live_activity
 from app.services.queue import dispatch_execute, dispatch_plan
@@ -72,6 +73,7 @@ def _run_dict(r: Run, with_tasks: bool = False, agent_names: dict[str, str] | No
         "workflow_id": str(r.workflow_id) if r.workflow_id else None,
         "created_at": r.created_at.isoformat(),
         "note": r.note,
+        "sample": is_sample_text(r.goal),
     }
     if with_tasks:
         activity = live_activity.snapshot(r.id)

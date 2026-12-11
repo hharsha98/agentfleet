@@ -1,7 +1,10 @@
 import uuid
 from datetime import datetime
 
-from pydantic import BaseModel, ConfigDict, Field
+from pydantic import BaseModel, ConfigDict, Field, computed_field
+
+from app.services.cron_utils import next_fire_time
+from app.services.sample_data import SAMPLE_EVAL_RUN_ID
 
 
 class AgentOut(BaseModel):
@@ -84,6 +87,7 @@ class ConversationSummaryOut(BaseModel):
     preview: str  # first user message, at most 140 characters
     message_count: int  # user + assistant messages (tool plumbing not counted)
     answered: bool  # at least one assistant message with real content
+    sample: bool = False  # old invented demo-seed chat (title starts with "[demo]")
 
 
 class ConversationMessageOut(BaseModel):
@@ -143,6 +147,11 @@ class EvalRunOut(BaseModel):
     results: list[dict]
     created_at: datetime
 
+    @computed_field  # type: ignore[prop-decorator]
+    @property
+    def sample(self) -> bool:
+        return self.id == SAMPLE_EVAL_RUN_ID
+
 
 class EvalRunSummaryOut(BaseModel):
     """Lightweight run listing — omits the heavy per-case `results` payload."""
@@ -153,6 +162,11 @@ class EvalRunSummaryOut(BaseModel):
     total: int
     passed: int
     created_at: datetime
+
+    @computed_field  # type: ignore[prop-decorator]
+    @property
+    def sample(self) -> bool:
+        return self.id == SAMPLE_EVAL_RUN_ID
 
 
 class BudgetOut(BaseModel):
@@ -195,12 +209,14 @@ class UsagePerAgentOut(BaseModel):
 class UsageSummaryOut(BaseModel):
     today: UsageTodayOut
     per_agent: list[UsagePerAgentOut]
+    excludes_sample_data: bool = True
 
 
 class UsageDailyOut(BaseModel):
     date: str
     tokens: int
     cost_usd: float
+    excludes_sample_data: bool = True
 
 
 class PlaygroundRunRequest(BaseModel):
@@ -288,6 +304,15 @@ class ScheduledRunOut(BaseModel):
     enabled: bool
     last_run_at: datetime | None
     created_at: datetime
+
+    @computed_field  # type: ignore[prop-decorator]
+    @property
+    def next_run_at(self) -> str | None:
+        """Next fire time (UTC, ISO-8601); null when disabled or cron invalid."""
+        if not self.enabled:
+            return None
+        nxt = next_fire_time(self.cron)
+        return nxt.isoformat() if nxt else None
 
 
 # --- Workflows (visual workflow builder — Stage 2 backend foundation) ---------

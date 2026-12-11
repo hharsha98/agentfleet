@@ -287,6 +287,40 @@ def describe_fetch_error(exc: BaseException) -> str:
     return "Could not read page: the request failed"
 
 
+async def query_document_chunks(
+    query: str, max_results: int, user_id: uuid.UUID | None
+) -> tuple[list, bool]:
+    """Shared by the search_documents tool and POST /documents/search.
+
+    Returns (rows, any_documents): rows are (text, ordinal, filename,
+    cosine_distance) tuples that passed the relevance filter, best first;
+    any_documents is False when no visible chunk exists at all."""
+    # Lazy import: the embedding model only loads when a doc search happens.
+    from app.services.ingest import embed_texts
+
+    vector = (await asyncio.to_thread(embed_texts, [query]))[0]
+    async with SessionLocal() as session:
+        distance = Chunk.embedding.cosine_distance(vector)
+        rows = (
+            await session.execute(
+                select(
+                    Chunk.text,
+                    Chunk.ordinal,
+                    Document.filename,
+                    distance.label("dist"),
+                    Document.id.label("document_id"),
+                )
+                .join(Document, Chunk.document_id == Document.id)
+                .where(visibility_clause_for_id(Document, user_id))
+                .order_by(distance)
+                .limit(max_results)
+            )
+        ).all()
+    if not rows:
+        return [], False
+    return filter_relevant_rows(list(rows), get_settings().doc_search_min_relevance), True
+
+
 async def search_documents(
     query: str, max_results: int = 5, user_id: uuid.UUID | None = None
 ) -> str:
@@ -312,24 +346,9 @@ async def search_documents(
     (see visibility_clause_for_id's docstring) — never another user's
     private uploads, and never silently unfiltered.
     """
-    # Lazy import: the embedding model only loads when a doc search happens.
-    from app.services.ingest import embed_texts
-
-    vector = (await asyncio.to_thread(embed_texts, [query]))[0]
-    async with SessionLocal() as session:
-        distance = Chunk.embedding.cosine_distance(vector)
-        rows = (
-            await session.execute(
-                select(Chunk.text, Chunk.ordinal, Document.filename, distance.label("dist"))
-                .join(Document, Chunk.document_id == Document.id)
-                .where(visibility_clause_for_id(Document, user_id))
-                .order_by(distance)
-                .limit(max_results)
-            )
-        ).all()
-    if not rows:
+    rows, any_documents = await query_document_chunks(query, max_results, user_id)
+    if not any_documents:
         return "No documents have been uploaded yet."
-    rows = filter_relevant_rows(list(rows), get_settings().doc_search_min_relevance)
     if not rows:
         return NO_RELEVANT_PASSAGES
     return json.dumps(
@@ -340,7 +359,7 @@ async def search_documents(
                 "text": text[:400],
                 "relevance": round(1 - dist, 3),
             }
-            for text, ordinal, filename, dist in rows
+            for text, ordinal, filename, dist, _document_id in rows
         ],
         ensure_ascii=False,
     )

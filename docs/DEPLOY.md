@@ -46,6 +46,8 @@ Values must match on API and web where marked **shared**.
 | `DEFAULT_MODEL` | var | `openai/gpt-oss-120b` (or your provider's id) |
 | `ORCHESTRATOR_MODE` | var | `inprocess` |
 | `DEMO_LOGIN_ENABLED` | var | `1` |
+| `SCHEDULER_INPROCESS` | var | `1` to fire schedules from the API process (single instance, no arq worker). |
+| `DEMO_SCHEDULED_RUNS_PER_DAY` | var | Demo only: most missions schedules may start per UTC day (default `3`; Run now is not counted). |
 | `SEED_DEMO_DATA` | var | `1` |
 | `RUN_MIGRATIONS_ON_BOOT` | var | `1` (single-instance only — Cloudflare Container / HF Space) |
 | `EMBEDDINGS_PREWARM` | var | `1` |

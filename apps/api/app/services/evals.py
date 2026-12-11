@@ -13,6 +13,7 @@ path worth parallelizing at that cost.
 
 import json
 import logging
+import time
 import uuid
 
 from sqlalchemy import select
@@ -275,53 +276,141 @@ async def run_red_team(session, agent_id: uuid.UUID) -> dict:
     }
 
 
+async def evaluate_case(agent: Agent, case: EvalCase, judge_model: str) -> tuple[dict, str]:
+    """Run and score one golden case. Returns (result dict as stored in
+    EvalRun.results, full reply text)."""
+    reply = await run_agent_once(agent, case.input)
+    contains_ok, forbidden_ok = check_case(
+        reply, case.expected_contains or [], case.forbidden_contains or []
+    )
+    judge_ok: bool | None = None
+    judge_reason: str | None = None
+    if case.judge_rubric:
+        judge_ok, judge_reason = await judge(case.judge_rubric, case.input, reply, judge_model)
+
+    case_passed = contains_ok and forbidden_ok and (judge_ok if case.judge_rubric else True)
+    result = {
+        "case_id": str(case.id),
+        "input": case.input,
+        "passed": bool(case_passed),
+        "checks": {"contains": contains_ok, "forbidden": forbidden_ok, "judge": judge_ok},
+        "judge_reason": judge_reason,
+        "reply_preview": reply[:500],
+    }
+    return result, reply
+
+
+async def _load_cases(session, agent_id: uuid.UUID) -> list[EvalCase]:
+    return list(
+        (await session.execute(select(EvalCase).where(EvalCase.agent_id == agent_id)))
+        .scalars()
+        .all()
+    )
+
+
+def _save_run(session, agent_id: uuid.UUID, results: list[dict], total: int) -> EvalRun:
+    run = EvalRun(
+        agent_id=agent_id,
+        total=total,
+        passed=sum(1 for r in results if r["passed"]),
+        results=results,
+    )
+    session.add(run)
+    return run
+
+
 async def run_eval(session, agent_id: uuid.UUID) -> EvalRun:
     """Run every case for an agent, score it, persist and return the EvalRun."""
     agent = await session.get(Agent, agent_id)
     if agent is None:
         raise ValueError("agent not found")
-    cases = (
-        (await session.execute(select(EvalCase).where(EvalCase.agent_id == agent_id)))
-        .scalars()
-        .all()
-    )
+    cases = await _load_cases(session, agent_id)
     settings = get_settings()
     judge_model = settings.planner_model or settings.default_model
 
     results: list[dict] = []
-    passed_count = 0
     for case in cases:
-        reply = await run_agent_once(agent, case.input)
-        contains_ok, forbidden_ok = check_case(
-            reply, case.expected_contains or [], case.forbidden_contains or []
-        )
-        judge_ok: bool | None = None
-        judge_reason: str | None = None
-        if case.judge_rubric:
-            judge_ok, judge_reason = await judge(case.judge_rubric, case.input, reply, judge_model)
+        result, _reply = await evaluate_case(agent, case, judge_model)
+        results.append(result)
 
-        case_passed = contains_ok and forbidden_ok and (judge_ok if case.judge_rubric else True)
-        if case_passed:
-            passed_count += 1
-
-        results.append(
-            {
-                "case_id": str(case.id),
-                "input": case.input,
-                "passed": case_passed,
-                "checks": {"contains": contains_ok, "forbidden": forbidden_ok, "judge": judge_ok},
-                "judge_reason": judge_reason,
-                "reply_preview": reply[:500],
-            }
-        )
-
-    run = EvalRun(
-        agent_id=agent_id,
-        total=len(cases),
-        passed=passed_count,
-        results=results,
-    )
-    session.add(run)
+    run = _save_run(session, agent_id, results, len(cases))
     await session.commit()
     await session.refresh(run)
     return run
+
+
+def case_checks(case: EvalCase, reply: str, result: dict) -> list[dict]:
+    """Per-expectation checks for the streaming UI. Each expected_contains
+    entry is a "must_include", each forbidden_contains entry a
+    "must_not_include" (case-insensitive substring, same rule as
+    check_case); a judge rubric adds one "judge" check whose text is the
+    rubric."""
+    reply_lower = reply.lower()
+    checks: list[dict] = []
+    for text in case.expected_contains or []:
+        checks.append(
+            {"kind": "must_include", "text": text, "passed": text.lower() in reply_lower}
+        )
+    for text in case.forbidden_contains or []:
+        checks.append(
+            {"kind": "must_not_include", "text": text, "passed": text.lower() not in reply_lower}
+        )
+    if case.judge_rubric:
+        checks.append(
+            {
+                "kind": "judge",
+                "text": case.judge_rubric,
+                "passed": bool(result["checks"]["judge"]),
+            }
+        )
+    return checks
+
+
+async def stream_eval_events(agent_id: uuid.UUID, user):
+    """Async generator of eval-run progress events (dicts), persisting the run
+    exactly like run_eval. Opens its own DB session (it outlives the request
+    handler's). Yields a final {"type": "error"} and stops on any failure."""
+    from app.ownership import is_visible
+
+    try:
+        async with SessionLocal() as session:
+            agent = await session.get(Agent, agent_id)
+            if agent is None or not is_visible(agent, user, builtin=True):
+                yield {"type": "error", "message": "That agent could not be found."}
+                return
+            cases = await _load_cases(session, agent_id)
+            settings = get_settings()
+            judge_model = settings.planner_model or settings.default_model
+
+            yield {"type": "run_started", "total": len(cases)}
+            results: list[dict] = []
+            for index, case in enumerate(cases):
+                yield {"type": "case_started", "case_id": str(case.id), "index": index}
+                started = time.monotonic()
+                result, reply = await evaluate_case(agent, case, judge_model)
+                results.append(result)
+                yield {
+                    "type": "case_finished",
+                    "case_id": str(case.id),
+                    "index": index,
+                    "passed": result["passed"],
+                    "duration_ms": round((time.monotonic() - started) * 1000),
+                    "checks": case_checks(case, reply, result),
+                    "output_excerpt": reply[:400],
+                }
+
+            run = _save_run(session, agent_id, results, len(cases))
+            await session.commit()
+            await session.refresh(run)
+            yield {
+                "type": "run_finished",
+                "run_id": str(run.id),
+                "passed": run.passed,
+                "total": run.total,
+            }
+    except Exception:
+        logger.exception("streaming eval run failed for agent %s", agent_id)
+        yield {
+            "type": "error",
+            "message": "The eval run stopped because something went wrong. Please try again.",
+        }

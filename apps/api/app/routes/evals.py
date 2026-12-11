@@ -3,9 +3,11 @@
 Mounted at /api/v1/agents/{agent_id}/evals — see app/main.py.
 """
 
+import json
 import uuid
 
 from fastapi import APIRouter, Depends, HTTPException, Query, Response
+from fastapi.responses import StreamingResponse
 from sqlalchemy import func, select
 from sqlalchemy.ext.asyncio import AsyncSession
 
@@ -14,7 +16,7 @@ from app.db import get_session
 from app.models import Agent, EvalCase, EvalRun, User
 from app.ownership import is_visible
 from app.schemas import EvalCaseCreate, EvalCaseOut, EvalRunOut, EvalRunSummaryOut
-from app.services.evals import run_eval, run_red_team
+from app.services.evals import run_eval, run_red_team, stream_eval_events
 
 router = APIRouter()
 
@@ -100,6 +102,26 @@ async def run(
     # May take seconds: one LLM call per case (plus a judge call per rubric),
     # run sequentially — that's expected for a manual/CI eval gate.
     return await run_eval(session, agent_id)
+
+
+@router.post("/run/stream")
+async def run_stream(
+    agent_id: uuid.UUID,
+    user: User = Depends(current_user),
+) -> StreamingResponse:
+    """Same as POST /run, but streams progress as server-sent events (same
+    framing and headers as the chat stream). Failures, including an unknown
+    agent, arrive as a final {"type": "error"} event rather than an HTTP error."""
+
+    async def frames():
+        async for event in stream_eval_events(agent_id, user):
+            yield f"data: {json.dumps(event, ensure_ascii=False)}\n\n"
+
+    return StreamingResponse(
+        frames(),
+        media_type="text/event-stream",
+        headers={"Cache-Control": "no-cache", "X-Accel-Buffering": "no"},
+    )
 
 
 @router.post("/red-team")

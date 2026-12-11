@@ -11,6 +11,7 @@ from app.db import get_session
 from app.models import Agent, Conversation, Message, User
 from app.ownership import is_visible
 from app.ratelimit import chat_limit, limiter
+from app.services.sample_data import is_sample_text
 from app.schemas import (
     ConversationCreate,
     ConversationDetailOut,
@@ -126,6 +127,7 @@ async def list_conversations(
                 preview=preview,
                 message_count=n,
                 answered=bool(answered),
+                sample=is_sample_text(c.title),
             )
         )
     return out

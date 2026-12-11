@@ -62,6 +62,12 @@ async def test_templates_gallery_and_install() -> None:
             # --- second install -> 409 ---
             dup_res = await client.post("/api/v1/templates/seo-auditor/install")
             assert dup_res.status_code == 409
+            assert dup_res.json()["detail"] == {
+                "code": "already_installed",
+                "message": "This template is already in your fleet.",
+                "agent_id": installed["id"],
+                "slug": "seo-auditor",
+            }
 
             # --- unknown template -> 404 ---
             missing_res = await client.post("/api/v1/templates/not-a-real-template/install")

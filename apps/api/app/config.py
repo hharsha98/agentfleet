@@ -73,6 +73,15 @@ class Settings(BaseSettings):
     # in app/worker.py, survives an API restart; set by compose/k8s).
     orchestrator_mode: str = "inprocess"  # "arq" | "inprocess"
 
+    # Fire due schedules from a background task inside the API process, for
+    # deployments with no arq worker/Redis. Ignored when orchestrator_mode is
+    # "arq" (the worker's cron job does it). Env: SCHEDULER_INPROCESS=1
+    scheduler_inprocess: bool = False
+    # Shared demo only (demo_login_enabled): most missions the schedule poller
+    # may start per UTC day, across all schedules. Run-now is not counted.
+    # Env: DEMO_SCHEDULED_RUNS_PER_DAY
+    demo_scheduled_runs_per_day: int = 3
+
     free_llm_base_url: str = "http://localhost:3001/v1"
     free_llm_key: str = ""
     default_model: str = "openai/gpt-oss-120b"

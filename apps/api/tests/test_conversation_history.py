@@ -94,7 +94,7 @@ async def test_list_scoped_newest_first_without_missions() -> None:
     assert answered["agent_id"] == ids["agent_id"]
     assert by_title["Unanswered chat"]["answered"] is False  # blank assistant reply
     assert set(answered) == {
-        "id", "agent_id", "title", "created_at", "preview", "message_count", "answered"
+        "id", "agent_id", "title", "created_at", "preview", "message_count", "answered", "sample"
     }
 
 
