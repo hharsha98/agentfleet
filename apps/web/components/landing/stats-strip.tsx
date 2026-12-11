@@ -5,7 +5,7 @@ import { Reveal } from "./reveal";
 const STATS: { value: string; label: string }[] = [
   { value: "17", label: "built-in agents" },
   { value: "2", label: "runtimes: LangGraph and Pydantic AI" },
-  { value: "493", label: "backend tests, all passing" },
+  { value: "497", label: "backend tests, all passing" },
   { value: "35", label: "end-to-end tests" },
   { value: "94 ms", label: "p95 on list endpoints (k6, local)" },
 ];
