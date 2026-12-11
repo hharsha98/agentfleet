@@ -153,7 +153,7 @@ async def _seed(session: AsyncSession) -> dict[str, bool]:
             slug=SANDBOX_AGENT_SLUG,
             name="Demo sandbox agent",
             description=(
-                "Mutable demo agent — publish, version, roll back, and attach MCP "
+                "Mutable demo agent: publish, version, roll back, and attach MCP "
                 "servers here. Built-in roster agents cannot be edited."
             ),
             system_prompt=(
