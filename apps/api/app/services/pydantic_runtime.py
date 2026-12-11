@@ -51,6 +51,7 @@ from app.llm_resilience import (
 from app.models import Agent, Conversation, Message
 from app.services.budget import check_budget
 from app.services.chat import MAX_HISTORY_MESSAGES
+from app.services.prompt_context import with_today
 from app.tools import TOOLS, run_tool
 
 logger = logging.getLogger(__name__)
@@ -124,7 +125,7 @@ def build_pydantic_agent(
         agent_row.model,
         provider=OpenAIProvider(base_url=base_url, api_key=api_key or "x"),
     )
-    pai_agent = PydanticAgent(model, system_prompt=agent_row.system_prompt)
+    pai_agent = PydanticAgent(model, system_prompt=with_today(agent_row.system_prompt))
     for name in WRAPPABLE_TOOLS:
         if name in (agent_row.tools or []):
             description = TOOLS[name]["spec"]["function"]["description"]

@@ -80,6 +80,7 @@ from app.services.chat import MAX_HISTORY_MESSAGES, MAX_TOOL_ROUNDS
 from app.services.checkpointer import get_checkpointer
 from app.services.guardrails import wrap_tool_output
 from app.services.mcp_client import McpToolbox
+from app.services.prompt_context import with_today
 from app.tools import run_tool, specs_for
 
 logger = logging.getLogger(__name__)
@@ -373,7 +374,7 @@ async def _salvage_final_answer(
     # a trailing system message after the user turn was echoed verbatim by
     # Llama, which then invented content.
     salvage_messages = [
-        SystemMessage(content=f"{system_prompt}\n\n{SALVAGE_RULES}"),
+        SystemMessage(content=with_today(f"{system_prompt}\n\n{SALVAGE_RULES}")),
         HumanMessage(content=salvage_user_message(user_text, notes)),
     ]
     # No .bind_tools() call here — that's the whole point: strip tool
@@ -495,7 +496,7 @@ async def stream_chat_graph(
             )
             history = list(reversed(recent))
 
-            lc_messages: list = [SystemMessage(content=agent.system_prompt)]
+            lc_messages: list = [SystemMessage(content=with_today(agent.system_prompt))]
             for m in history:
                 if m.role == "user" and m.content:
                     lc_messages.append(HumanMessage(content=m.content))

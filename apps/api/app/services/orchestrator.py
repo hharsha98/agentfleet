@@ -42,6 +42,7 @@ from app.providers import get_llm_client
 from app.services.budget import check_budget
 from app.services import live_activity
 from app.services.chat import stream_chat
+from app.services.prompt_context import today_line
 
 logger = logging.getLogger(__name__)
 
@@ -589,7 +590,9 @@ async def plan_and_execute(run_id: uuid.UUID) -> None:
             messages = [
                 {
                     "role": "user",
-                    "content": PLAN_PROMPT.format(max_tasks=MAX_PLAN_TASKS, roster=roster, goal=goal),
+                    "content": PLAN_PROMPT.format(max_tasks=MAX_PLAN_TASKS, roster=roster, goal=goal)
+                    + "\n\n"
+                    + today_line(),
                 }
             ]
             plan: list[dict] | None = None
@@ -1058,7 +1061,7 @@ async def _attempt_replan(
         planner = settings.planner_model or settings.default_model
         response = await client.chat.completions.create(
             model=planner,
-            messages=[{"role": "user", "content": prompt}],
+            messages=[{"role": "user", "content": f"{prompt}\n\n{today_line()}"}],
             temperature=0.2,
         )
         response_text = response.choices[0].message.content or ""

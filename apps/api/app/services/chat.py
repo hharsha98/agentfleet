@@ -35,6 +35,7 @@ from app.providers import get_llm_client
 from app.services.budget import check_budget
 from app.services.guardrails import wrap_tool_output
 from app.services.mcp_client import McpToolbox
+from app.services.prompt_context import with_today
 from app.tools import run_tool, specs_for
 
 logger = logging.getLogger(__name__)
@@ -129,7 +130,7 @@ async def stream_chat(
             )
             history = list(reversed(recent))
 
-            llm_messages: list[dict] = [{"role": "system", "content": agent.system_prompt}]
+            llm_messages: list[dict] = [{"role": "system", "content": with_today(agent.system_prompt)}]
             llm_messages += [
                 {"role": m.role, "content": m.content}
                 for m in history
