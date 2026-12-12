@@ -88,10 +88,12 @@ export function BarChart({
               <title>{d.tooltip ?? `${d.label}: ${valueFormatter(d.value)}`}</title>
             </rect>
             {i % labelStride === 0 && (
+              // Edge labels hug their bar's outer edge: centred, the first
+              // one hung past the left side and lost a letter ("ov 29").
               <text
-                x={x + barWidth / 2}
+                x={i === 0 ? x : i === barCount - 1 ? x + barWidth : x + barWidth / 2}
                 y={height - 4}
-                textAnchor="middle"
+                textAnchor={i === 0 ? "start" : i === barCount - 1 ? "end" : "middle"}
                 fontSize={8}
                 fill="var(--muted)"
               >
