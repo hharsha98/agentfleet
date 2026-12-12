@@ -15,7 +15,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from app.auth import current_user
 from app.db import get_session
 from app.models import User
-from app.ratelimit import expensive_limit, limiter
+from app.ratelimit import EXPENSIVE_SCOPE, expensive_limit, limiter
 from app.services import lab as lab_service
 
 router = APIRouter()
@@ -35,7 +35,7 @@ async def lab_state(
 
 
 @router.post("/cycles", status_code=201)
-@limiter.limit(expensive_limit)
+@limiter.shared_limit(expensive_limit, scope=EXPENSIVE_SCOPE)
 async def start_cycle(request: Request, user: User = Depends(current_user)):
     try:
         cycle_id = await lab_service.start_cycle()

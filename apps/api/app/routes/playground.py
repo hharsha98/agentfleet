@@ -29,7 +29,7 @@ from app.db import get_session
 from app.llm_resilience import AllModelsBusyError, chain_models
 from app.models import PlaygroundExperiment, User
 from app.providers import get_llm_client
-from app.ratelimit import expensive_limit, limiter
+from app.ratelimit import EXPENSIVE_SCOPE, expensive_limit, limiter
 from app.schemas import (
     PlaygroundExperimentCreate,
     PlaygroundExperimentOut,
@@ -46,7 +46,7 @@ MAX_EXPERIMENTS_LISTED = 50
 
 
 @router.post("/run", response_model=PlaygroundRunResponse)
-@limiter.limit(expensive_limit)
+@limiter.shared_limit(expensive_limit, scope=EXPENSIVE_SCOPE)
 async def run_playground(
     request: Request, payload: PlaygroundRunRequest, user: User = Depends(current_user)
 ) -> dict:

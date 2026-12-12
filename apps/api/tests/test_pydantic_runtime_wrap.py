@@ -2,6 +2,8 @@
 same injection guardrail as graph_runtime.py and chat.py. No LLM call: the
 real tool is replaced by a stub."""
 
+import json
+
 import pytest
 
 from app.services import pydantic_runtime
@@ -31,6 +33,33 @@ async def test_injection_looking_output_is_wrapped(monkeypatch) -> None:
 async def test_clean_output_passes_through_unchanged(monkeypatch) -> None:
     clean = "Paris is sunny today, high of 22C."
     assert await _call(monkeypatch, clean) == clean
+
+
+async def test_guardrail_hits_become_the_same_sse_event_graph_runtime_sends(monkeypatch) -> None:
+    async def fake_run_tool(name, args, user_id=None):
+        return INJECTION
+
+    monkeypatch.setattr(pydantic_runtime, "run_tool", fake_run_tool)
+    hits: list[dict] = []
+    await pydantic_runtime._make_tool_wrapper("web_search", None, hits)("q")
+    _, flags = wrap_tool_output(INJECTION)
+    assert hits == [{"tool": "web_search", "flags": flags}]
+
+    events = pydantic_runtime._drain_guardrail_events(hits)
+    assert hits == []  # drained: each hit is reported once
+    assert len(events) == 1
+    payload = json.loads(events[0].removeprefix("data: ").strip())
+    assert payload == {"type": "guardrail", "tool": "web_search", "flags": flags}
+
+
+async def test_clean_output_records_no_hit(monkeypatch) -> None:
+    async def fake_run_tool(name, args, user_id=None):
+        return "Paris is sunny today."
+
+    monkeypatch.setattr(pydantic_runtime, "run_tool", fake_run_tool)
+    hits: list[dict] = []
+    await pydantic_runtime._make_tool_wrapper("web_search", None, hits)("q")
+    assert hits == []
 
 
 @pytest.mark.parametrize("name", ["web_search", "search_documents"])

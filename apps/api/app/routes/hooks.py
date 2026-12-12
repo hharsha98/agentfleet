@@ -27,7 +27,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.db import get_session
 from app.models import Run, Webhook
-from app.ratelimit import expensive_limit, limiter
+from app.ratelimit import EXPENSIVE_SCOPE, expensive_limit, limiter
 from app.services.queue import dispatch_plan
 
 logger = logging.getLogger(__name__)
@@ -84,7 +84,7 @@ async def start_webhook_run(session: AsyncSession, webhook: Webhook, body: bytes
 
 
 @router.post("/{webhook_id}")
-@limiter.limit(expensive_limit)
+@limiter.shared_limit(expensive_limit, scope=EXPENSIVE_SCOPE)
 async def trigger_webhook(
     webhook_id: uuid.UUID,
     request: Request,

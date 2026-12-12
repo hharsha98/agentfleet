@@ -15,7 +15,7 @@ from app.auth import current_user
 from app.db import get_session
 from app.models import Agent, EvalCase, EvalRun, User
 from app.ownership import is_visible
-from app.ratelimit import expensive_limit, limiter
+from app.ratelimit import EXPENSIVE_SCOPE, expensive_limit, limiter
 from app.schemas import EvalCaseCreate, EvalCaseOut, EvalRunOut, EvalRunSummaryOut
 from app.services.evals import run_eval, run_red_team, stream_eval_events
 
@@ -92,7 +92,7 @@ async def delete_case(
 
 
 @router.post("/run", response_model=EvalRunOut)
-@limiter.limit(expensive_limit)
+@limiter.shared_limit(expensive_limit, scope=EXPENSIVE_SCOPE)
 async def run(
     request: Request,
     agent_id: uuid.UUID,
@@ -108,7 +108,7 @@ async def run(
 
 
 @router.post("/run/stream")
-@limiter.limit(expensive_limit)
+@limiter.shared_limit(expensive_limit, scope=EXPENSIVE_SCOPE)
 async def run_stream(
     request: Request,
     agent_id: uuid.UUID,
@@ -130,7 +130,7 @@ async def run_stream(
 
 
 @router.post("/red-team")
-@limiter.limit(expensive_limit)
+@limiter.shared_limit(expensive_limit, scope=EXPENSIVE_SCOPE)
 async def red_team(
     request: Request,
     agent_id: uuid.UUID,

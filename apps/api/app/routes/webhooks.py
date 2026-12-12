@@ -21,7 +21,7 @@ from app.auth import current_user
 from app.config import get_settings
 from app.db import get_session
 from app.models import User, Webhook
-from app.ratelimit import expensive_limit, limiter
+from app.ratelimit import EXPENSIVE_SCOPE, expensive_limit, limiter
 from app.routes.hooks import start_webhook_run
 
 router = APIRouter()
@@ -125,7 +125,7 @@ async def list_webhooks(
 
 
 @router.post("/{webhook_id}/test", status_code=202)
-@limiter.limit(expensive_limit)
+@limiter.shared_limit(expensive_limit, scope=EXPENSIVE_SCOPE)
 async def test_webhook(
     request: Request,
     webhook_id: uuid.UUID,

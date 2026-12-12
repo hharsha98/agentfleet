@@ -125,6 +125,12 @@ def expensive_limit() -> str:
     return get_settings().rate_limit_expensive
 
 
+# Used as `@limiter.shared_limit(expensive_limit, scope=EXPENSIVE_SCOPE)`, so
+# all routes that start LLM work draw on ONE budget per visitor. A plain
+# `@limiter.limit` is scoped per route, which would give every route its own.
+EXPENSIVE_SCOPE = "expensive"
+
+
 limiter = Limiter(
     key_func=rate_limit_key,
     storage_uri=_select_storage_uri(),

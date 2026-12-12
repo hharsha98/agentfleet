@@ -73,7 +73,7 @@ async def test_pydantic_runtime_happy_path_streams_tokens_and_done(monkeypatch) 
     emits. build_pydantic_agent is swapped for one wired to pydantic_ai's
     offline TestModel so this never touches a network or the LLM proxy."""
 
-    def _fake_build(agent_row, base_url, api_key, user_id=None):
+    def _fake_build(agent_row, base_url, api_key, user_id=None, guard_hits=None):
         return PydanticAgent(
             TestModel(custom_output_text="Paris is the capital of France."),
             system_prompt=agent_row.system_prompt,
@@ -113,7 +113,7 @@ async def test_pydantic_runtime_provider_error_yields_error_event_not_exception(
     turn must end with a sanitized `error` SSE frame, never an unhandled
     exception reaching the ASGI layer."""
 
-    def _raise_build(agent_row, base_url, api_key, user_id=None):
+    def _raise_build(agent_row, base_url, api_key, user_id=None, guard_hits=None):
         raise ModelHTTPError(status_code=500, model_name=agent_row.model, body={"error": "boom"})
 
     monkeypatch.setattr(pydantic_runtime, "build_pydantic_agent", _raise_build)
@@ -200,7 +200,7 @@ async def test_pydantic_runtime_fails_over_across_the_chain_with_a_notice(monkey
         raise ModelHTTPError(status_code=503, model_name="model/a", body=None)
         yield "never"  # pragma: no cover - makes this an async generator
 
-    def _fake_build(agent_row, base_url, api_key, user_id=None):
+    def _fake_build(agent_row, base_url, api_key, user_id=None, guard_hits=None):
         if agent_row.model == "model/a":
             model = FunctionModel(stream_function=_busy_stream)
         else:
@@ -236,7 +236,7 @@ async def test_pydantic_runtime_done_names_the_agents_own_model_without_a_chain(
 
     monkeypatch.setattr(get_settings(), "llm_model_chain", "")
 
-    def _fake_build(agent_row, base_url, api_key, user_id=None):
+    def _fake_build(agent_row, base_url, api_key, user_id=None, guard_hits=None):
         return PydanticAgent(TestModel(custom_output_text="ok"), system_prompt="x")
 
     monkeypatch.setattr(pydantic_runtime, "build_pydantic_agent", _fake_build)
@@ -279,7 +279,7 @@ async def test_pydantic_runtime_runs_lossy_router_models_without_streaming(monke
             usage=RequestUsage(input_tokens=50, output_tokens=20),
         )
 
-    def _fake_build(agent_row, base_url, api_key, user_id=None):
+    def _fake_build(agent_row, base_url, api_key, user_id=None, guard_hits=None):
         assert agent_row.model == "cloudflare-ai/@cf/meta/llama-x"
         return PydanticAgent(FunctionModel(_answer, stream_function=_stream_fn), system_prompt="x")
 

@@ -9,7 +9,7 @@ from sqlalchemy.orm import selectinload
 from app.auth import current_user
 from app.db import get_session
 from app.models import Agent, Run, RunTask, User
-from app.ratelimit import expensive_limit, limiter
+from app.ratelimit import EXPENSIVE_SCOPE, expensive_limit, limiter
 from app.ownership import is_mutable, is_visible, visibility_clause
 from app.services.sample_data import is_sample_text
 from app.schemas import RunTaskStatusUpdate
@@ -88,7 +88,7 @@ def _run_dict(r: Run, with_tasks: bool = False, agent_names: dict[str, str] | No
 
 
 @router.post("", status_code=201)
-@limiter.limit(expensive_limit)
+@limiter.shared_limit(expensive_limit, scope=EXPENSIVE_SCOPE)
 async def create_run(
     request: Request,
     payload: RunCreate,
@@ -156,9 +156,9 @@ async def get_run(
 
 
 @router.post("/{run_id}/tasks/{task_id}/approve")
-@limiter.limit(expensive_limit)
+# Not rate-limited: approving only resumes a task parked in "review" (once;
+# a second approve is a 409), inside a mission already counted at launch.
 async def approve_task(
-    request: Request,
     run_id: uuid.UUID,
     task_id: uuid.UUID,
     session: AsyncSession = Depends(get_session),
@@ -183,7 +183,7 @@ async def approve_task(
 
 
 @router.patch("/{run_id}/tasks/{task_id}")
-@limiter.limit(expensive_limit)
+@limiter.shared_limit(expensive_limit, scope=EXPENSIVE_SCOPE)
 async def update_task_status(
     request: Request,
     run_id: uuid.UUID,

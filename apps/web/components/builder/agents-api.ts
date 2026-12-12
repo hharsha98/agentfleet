@@ -5,6 +5,7 @@
 // object instead of throwing, so a screen can show a plain message.
 import { useCallback, useEffect, useState } from "react";
 
+import { limitMessage } from "@/components/dash/format";
 import { apiFetch } from "@/lib/api";
 
 import {
@@ -20,7 +21,7 @@ import {
 
 export type ApiResult<T> =
   | { ok: true; status: number; data: T }
-  | { ok: false; status: number | null; detail?: string };
+  | { ok: false; status: number | null; detail?: string; retryAfter?: string | null };
 
 function detailOf(body: unknown): string | undefined {
   if (!body || typeof body !== "object") return undefined;
@@ -41,7 +42,14 @@ async function call<T>(
   try {
     const res = await apiFetch(path, init);
     const body: unknown = await res.json().catch(() => null);
-    if (!res.ok) return { ok: false, status: res.status, detail: detailOf(body) };
+    if (!res.ok) {
+      return {
+        ok: false,
+        status: res.status,
+        detail: detailOf(body),
+        retryAfter: res.headers.get("Retry-After"),
+      };
+    }
     return { ok: true, status: res.status, data: parse(body) };
   } catch {
     return { ok: false, status: null };
@@ -51,8 +59,14 @@ async function call<T>(
 const JSON_HEADERS = { "Content-Type": "application/json" };
 
 /** A plain sentence for a failed call. */
-export function failureText(result: { status: number | null; detail?: string }, fallback: string): string {
+export function failureText(
+  result: { status: number | null; detail?: string; retryAfter?: string | null },
+  fallback: string,
+): string {
   if (result.status === null) return "We could not reach the server. Check your connection and try again.";
+  // The per-visitor limit (e.g. Red-team) says how long to wait, not "busy".
+  const limited = limitMessage(result.status, result.detail, result.retryAfter);
+  if (limited) return limited;
   if (result.status === 429 || result.status === 503) return "The server is busy. Try again in a minute.";
   if (result.status === 401) return "Your sign-in has expired. Reload the page and sign in again.";
   return result.detail ?? fallback;

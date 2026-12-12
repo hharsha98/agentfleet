@@ -262,6 +262,7 @@ export default function UsagePage() {
             today={summary?.today ?? null}
             budgets={budgets}
             agents={agents}
+            readOnly={demo}
             onSaved={async () => {
               await Promise.all([loadBudgets(), loadSummary()]);
             }}

@@ -134,7 +134,6 @@ def _fake_playground_client():
 # (method, path, json body) — one row per route that starts LLM work.
 COSTLY_ROUTES = [
     ("POST", "/api/v1/runs", {"goal": "Say hi"}),
-    ("POST", f"/api/v1/runs/{_MISSING}/tasks/{_MISSING}/approve", None),
     ("PATCH", f"/api/v1/runs/{_MISSING}/tasks/{_MISSING}", {"status": "todo"}),
     ("POST", f"/api/v1/workflows/{_MISSING}/run", None),
     ("POST", f"/api/v1/schedules/{_MISSING}/run", None),
@@ -180,6 +179,48 @@ async def test_costly_route_returns_429_on_second_call(monkeypatch, method, path
         assert first.status_code != 429, first.text
         assert second.status_code == 429, second.text
         assert int(second.headers["Retry-After"]) > 0
+    finally:
+        await engine.dispose()
+
+
+async def test_costly_routes_share_one_budget(monkeypatch) -> None:
+    """One budget per visitor across ALL costly routes: launching a mission
+    uses up the allowance for running a workflow too (scope, not per route)."""
+    _use_memory_storage(monkeypatch)
+    monkeypatch.setattr(get_settings(), "rate_limit_expensive", "1/hour")
+    monkeypatch.setattr("app.routes.runs.dispatch_plan", _noop)
+    await engine.dispose()
+
+    token = mint_token(email=f"shared-{uuid.uuid4().hex[:8]}@agentfleet.test")
+    try:
+        async with AsyncClient(
+            transport=ASGITransport(app=app),
+            base_url="http://test",
+            headers={"Authorization": f"Bearer {token}"},
+        ) as client:
+            first = await client.post("/api/v1/runs", json={"goal": "Say hi"})
+            second = await client.post(f"/api/v1/workflows/{_MISSING}/run")
+        assert first.status_code == 201, first.text
+        assert second.status_code == 429, second.text
+    finally:
+        await engine.dispose()
+
+
+async def test_approving_a_parked_task_is_not_limited(monkeypatch) -> None:
+    _use_memory_storage(monkeypatch)
+    monkeypatch.setattr(get_settings(), "rate_limit_expensive", "1/hour")
+    await engine.dispose()
+
+    token = mint_token(email=f"approve-{uuid.uuid4().hex[:8]}@agentfleet.test")
+    path = f"/api/v1/runs/{_MISSING}/tasks/{_MISSING}/approve"
+    try:
+        async with AsyncClient(
+            transport=ASGITransport(app=app),
+            base_url="http://test",
+            headers={"Authorization": f"Bearer {token}"},
+        ) as client:
+            codes = [(await client.post(path)).status_code for _ in range(3)]
+        assert 429 not in codes, codes
     finally:
         await engine.dispose()
 
