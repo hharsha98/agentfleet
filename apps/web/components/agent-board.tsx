@@ -10,6 +10,7 @@ import { useEffect, useMemo, useRef, useState } from "react";
 
 import { AGENT_VISUALS, AgentGlyph, hueForSlug } from "@/components/agent-visual";
 import type { AgentInfo } from "@/components/chat-ui";
+import { IconButton } from "@/components/kit";
 import { HUE_CLASSES } from "@/components/landing/icons";
 
 function AgentCard({
@@ -29,7 +30,7 @@ function AgentCard({
       type="button"
       onClick={() => onSelect(agent)}
       aria-pressed={selected}
-      className={`rounded-lg border p-3 text-left transition-colors duration-200 hover:border-accent ${c.tile} ${
+      className={`kit-t kit-focus kit-press min-h-[7rem] rounded-xl border p-3 text-left hover:border-accent ${c.tile} ${
         selected ? "border-accent ring-2 ring-accent/40" : ""
       }`}
     >
@@ -45,7 +46,7 @@ function AgentCard({
         <span className="truncate text-sm font-medium">{agent.name}</span>
       </div>
       <p className="mt-2 line-clamp-2 text-xs text-muted">{agent.description}</p>
-      <span className="mt-2 inline-block rounded-full border border-hairline px-2 py-0.5 font-mono text-[10px] text-muted">
+      <span className="mt-2 inline-block rounded-full border border-hairline px-2 py-0.5 text-[11px] text-muted">
         {agent.model}
       </span>
     </button>
@@ -91,7 +92,7 @@ export function AgentPickerList({
         // tree at once — same label would make them indistinguishable to
         // getByLabel() and to a screen reader's form-field list.
         aria-label="Filter agents to switch to"
-        className="rounded-md border border-hairline bg-transparent px-2.5 py-1.5 text-xs outline-none transition-colors duration-200 placeholder:text-muted focus:border-accent"
+        className="kit-t kit-focus-inset min-h-10 rounded-lg border border-hairline bg-surface-0 px-3 py-1.5 text-base outline-none placeholder:text-zinc-500 sm:text-xs"
       />
       <div className="flex min-h-0 flex-1 flex-col gap-1 overflow-y-auto pr-0.5">
         {filtered.map((a) => {
@@ -103,7 +104,7 @@ export function AgentPickerList({
               onClick={() => onSelect(a)}
               aria-pressed={selected}
               title={a.description}
-              className={`flex min-w-0 cursor-pointer items-center gap-2 rounded-md border px-2 py-1.5 text-left text-xs transition-colors duration-200 ${
+              className={`kit-t kit-focus kit-press flex min-h-10 min-w-0 cursor-pointer items-center gap-2 rounded-lg border px-2 py-1.5 text-left text-xs ${
                 selected
                   ? "border-accent bg-accent/10 text-foreground"
                   : "border-transparent text-muted hover:border-hairline hover:text-foreground"
@@ -201,11 +202,14 @@ export function AgentBoardOverlay({
         aria-modal="true"
         aria-label="All agents"
         onClick={(e) => e.stopPropagation()}
-        className="w-full max-w-2xl rounded-lg border border-hairline bg-background p-4 shadow-2xl max-h-[70vh] overflow-y-auto"
+        className="mx-3 max-h-[80vh] w-full max-w-2xl overflow-y-auto rounded-xl border border-hairline bg-surface-1 p-4 shadow-[var(--e3)]"
       >
-        <div className="mb-3 flex items-baseline justify-between gap-3">
-          <h2 className="text-sm font-medium">All agents</h2>
-          <p className="text-xs text-muted">Switching agents starts a new conversation</p>
+        <div className="mb-3 flex items-start justify-between gap-3">
+          <div>
+            <h2 className="text-sm font-medium">All agents</h2>
+            <p className="text-xs text-muted">Switching agents starts a new conversation</p>
+          </div>
+          <IconButton icon="x" aria-label="Close all agents" size="sm" onClick={onClose} />
         </div>
         <input
           type="text"
@@ -213,7 +217,7 @@ export function AgentBoardOverlay({
           onChange={(e) => setQuery(e.target.value)}
           placeholder={`Filter ${agents.length} agents…`}
           aria-label="Filter agents"
-          className="mb-3 w-full rounded-md border border-hairline bg-transparent px-2.5 py-1.5 text-sm outline-none transition-colors duration-200 placeholder:text-muted focus:border-accent"
+          className="kit-t kit-focus-inset mb-3 min-h-10 w-full rounded-lg border border-hairline bg-surface-0 px-3 py-1.5 text-base outline-none placeholder:text-zinc-500 sm:text-sm"
         />
         <div ref={gridRef}>
           {filtered.length > 0 ? (

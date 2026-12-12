@@ -77,6 +77,41 @@ SSN_RE = re.compile(r"\b\d{3}-\d{2}-\d{4}\b")
 PHONE_RE = re.compile(r"\+?\d[\d ().-]{9,}\d")
 
 
+def injection_spans(text: str) -> list[tuple[str, int, int]]:
+    """(label, start, end) for every match of every injection pattern, as
+    str (code point) offsets into `text`. Spans may overlap. Sorted by start."""
+    spans = [
+        (label, m.start(), m.end())
+        for label, pattern in INJECTION_PATTERNS
+        for m in pattern.finditer(text)
+    ]
+    return sorted(spans, key=lambda s: (s[1], s[2]))
+
+
+_PII_RULES: list[tuple[str, re.Pattern]] = [
+    ("EMAIL", EMAIL_RE),
+    ("CARD", CARD_RE),
+    ("IBAN", IBAN_RE),
+    ("SSN", SSN_RE),
+    ("PHONE", PHONE_RE),
+]
+
+
+def pii_spans(text: str) -> list[tuple[str, int, int]]:
+    """(token, start, end) for every span mask_pii would replace, as offsets
+    into the ORIGINAL text. Same pattern order as mask_pii; after each
+    pattern its matches are blanked with same-length NUL characters in a
+    working copy, so offsets stay aligned and later patterns cannot re-match
+    inside earlier matches (mask_pii's tokens are non-matching too)."""
+    work = text
+    spans: list[tuple[str, int, int]] = []
+    for token, pattern in _PII_RULES:
+        for m in pattern.finditer(work):
+            spans.append((token, m.start(), m.end()))
+        work = pattern.sub(lambda m: "\x00" * (m.end() - m.start()), work)
+    return sorted(spans, key=lambda s: s[1])
+
+
 def mask_pii(text: str) -> tuple[str, int]:
     """Redact emails, card numbers, IBANs, SSNs, and phone numbers.
 

@@ -12,14 +12,17 @@ import hashlib
 import secrets
 import uuid
 
-from fastapi import APIRouter, Depends, HTTPException, Query, Response
+from fastapi import APIRouter, Depends, HTTPException, Query, Request, Response
 from pydantic import BaseModel, Field
 from sqlalchemy import func, select
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.auth import current_user
+from app.config import get_settings
 from app.db import get_session
 from app.models import User, Webhook
+from app.ratelimit import EXPENSIVE_SCOPE, expensive_limit, limiter
+from app.routes.hooks import start_webhook_run
 
 router = APIRouter()
 
@@ -29,6 +32,16 @@ SECRET_PREFIX = "whk_"
 class WebhookCreate(BaseModel):
     name: str = Field(min_length=1, max_length=120)
     goal_template: str = Field(min_length=1, max_length=2000)
+
+
+DEFAULT_TEST_PAYLOAD = (
+    "Customer: my charging card was charged twice for one session on 3 Dec. "
+    "Please refund one of them."
+)
+
+
+class WebhookTest(BaseModel):
+    payload: str | None = Field(default=None, max_length=4000)
 
 
 def _hash_secret(secret: str) -> str:
@@ -41,6 +54,17 @@ async def create_webhook(
     session: AsyncSession = Depends(get_session),
     user: User = Depends(current_user),
 ) -> dict:
+    settings = get_settings()
+    if settings.demo_login_enabled:
+        existing = (await session.execute(select(func.count()).select_from(Webhook))).scalar_one()
+        if existing >= settings.demo_max_webhooks:
+            raise HTTPException(
+                status_code=409,
+                detail=(
+                    f"This public demo already holds {settings.demo_max_webhooks} webhooks, "
+                    "the most it keeps. Delete one first."
+                ),
+            )
     secret = SECRET_PREFIX + secrets.token_hex(24)
     webhook = Webhook(
         name=payload.name,
@@ -98,6 +122,25 @@ async def list_webhooks(
         }
         for w in webhooks
     ]
+
+
+@router.post("/{webhook_id}/test", status_code=202)
+@limiter.shared_limit(expensive_limit, scope=EXPENSIVE_SCOPE)
+async def test_webhook(
+    request: Request,
+    webhook_id: uuid.UUID,
+    payload: WebhookTest | None = None,
+    session: AsyncSession = Depends(get_session),
+    user: User = Depends(current_user),
+) -> dict:
+    """Fire the webhook as its owner, without the secret, using the same goal
+    templating and run creation as the public trigger."""
+    webhook = await session.get(Webhook, webhook_id)
+    if webhook is None:
+        raise HTTPException(status_code=404, detail="Webhook not found")
+    text = payload.payload if payload and payload.payload else DEFAULT_TEST_PAYLOAD
+    run = await start_webhook_run(session, webhook, text.encode("utf-8"))
+    return {"run_id": str(run.id)}
 
 
 @router.delete("/{webhook_id}")

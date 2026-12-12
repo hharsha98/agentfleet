@@ -7,6 +7,11 @@
   --muted: #a1a1aa; /* zinc-400 */
   --accent: #5e6ad2; /* THE accent — CTAs, active states, chart fills only */
   --hairline: rgba(255, 255, 255, 0.1);
+  /* Readable text tints of the status hues, for error, warning and success
+     copy on dark tinted panels: text-danger-soft, text-warn-soft, text-ok-soft. */
+  --danger-soft: #f3a199;
+  --warn-soft: #efc57f;
+  --ok-soft: #8fe0b8;
 }
 
 @theme inline {
@@ -15,6 +20,9 @@
   --color-muted: var(--muted);
   --color-accent: var(--accent);
   --color-hairline: var(--hairline);
+  --color-danger-soft: var(--danger-soft);
+  --color-warn-soft: var(--warn-soft);
+  --color-ok-soft: var(--ok-soft);
   --font-sans: var(--font-geist-sans);
   --font-mono: var(--font-geist-mono);
   /* Registering this key is what makes Tailwind generate a `font-display`
@@ -56,6 +64,23 @@ body {
   background: var(--background);
   color: var(--foreground);
   font-family: var(--font-sans), system-ui, sans-serif;
+}
+
+/* Safety net: a stray wide element is cut off instead of making a phone zoom
+   the whole page out. `clip` (not `hidden`) creates no scroll box, so sticky
+   headers keep working. Real overflow is still fixed where it starts. */
+html,
+body {
+  overflow-x: clip;
+}
+
+html {
+  scrollbar-color: color-mix(in srgb, var(--foreground) 18%, transparent) transparent;
+}
+
+::selection {
+  background: color-mix(in srgb, var(--accent) 45%, transparent);
+  color: var(--foreground);
 }
 
 /* --- Landing page premium redesign additions (UI-1) ------------------- */
@@ -128,6 +153,11 @@ body {
      fallback, so a missing var degrades instead of producing an invalid
      calc(). If AppNav's header row ever changes height, update both. */
   --app-nav-h: 59px;
+
+  /* The demo banner above AppNav (components/demo-banner.tsx) is always one
+     line of exactly this height, so chat/page.tsx can subtract it too when
+     the banner is shown. */
+  --demo-banner-h: 33px;
 }
 
 /* Everything below is deliberately UNLAYERED plain CSS (not inside
@@ -164,38 +194,78 @@ body {
   backdrop-filter: blur(var(--glass-blur)) saturate(var(--glass-sat));
 }
 
-/* --- App-shell ambient ground (UI-7) ------------------------------------
-   The landing page has an atmosphere (blueprint grid, gradients, an
-   orbital) for backdrop-filter to blur; the 13 signed-in (app) pages sat on
-   flat --surface-0 with nothing behind them, which is why an earlier
-   .af-glass attempt on those pages composited darker than a flat fill —
-   blurring flat black just produces flat black. This gives the app shell a
-   single, very low-alpha radial glow anchored above the viewport: fixed
-   (never repaints on scroll — one composited layer, cheap for 13
-   data-heavy pages), and mounted as a SIBLING of <AppNav/> and {children}
-   in app/(app)/layout.tsx via negative z-index rather than an extra
-   ancestor element (e2e/workflows.spec.ts's card locator resolves to the
-   wrong element the moment a card gains a new wrapping div). No animation,
-   so nothing to add to the prefers-reduced-motion block below. */
-.af-app-ground {
+/* --- Ambient light: one lit room behind every page ----------------------
+   The 11 Dec clean-up rightly removed the floating blurred orbs, but it
+   left every page on flat #0a0a0a, which reads as a black void, not a dark
+   room. UI-7's app-shell glow (20% accent, centred above the viewport) had
+   faded before the content started and the nav bar covered the rest.
+   This puts back light that has a source instead of decoration:
+   - a "moonlight" key light: the accent lifted toward pale blue, so it is
+     not the violet-to-blue AI glow, falling from just under the header,
+     strongest where page titles sit and gone by mid-screen;
+   - a light vignette, so the centre reads as lit against the edges;
+   - fine grain at 5%: a flat dark ground bands on real displays, and grain
+     is the difference between "a dark page" and "a lit room".
+   Mounted once, as the first child of <body> in app/layout.tsx, so the
+   landing page, sign-in and every signed-in page share one light. Fixed and
+   behind everything (z-index -1): one composited layer that never repaints
+   on scroll, and never an ancestor of page content (e2e/workflows.spec.ts
+   locates cards by text and breaks if a card gains a new wrapping div).
+   Static, so nothing to add to the prefers-reduced-motion block below. */
+.af-ground {
+  --af-light: color-mix(in oklab, var(--accent) 55%, #b4c6ff);
   position: fixed;
   inset: 0;
   z-index: -1;
-  /* UI-7 follow-up: 14% alpha / 560px of vertical spread read as
-     essentially gone by the time any panel content starts (measured — see
-     the chat/missions UX pass that flagged this). Nudged to 20%/640px, the
-     same restrained move as the --surface-1 bump above (a proportional
-     increase, not a redesign): still low-alpha "something is behind this
-     shell", now carrying far enough to still be visible where the goal
-     input / stat cards sit on missions, instead of only existing behind
-     the nav bar. Panels themselves (bg-surface-1, opaque) still fully
-     occlude it — this only ever shows in the gaps between them, so it
-     can't compete with real content. */
+  pointer-events: none;
+  background:
+    radial-gradient(
+      85% 60% at 50% 0%,
+      color-mix(in oklab, var(--af-light) 30%, transparent) 0%,
+      color-mix(in oklab, var(--af-light) 17%, transparent) 25%,
+      color-mix(in oklab, var(--af-light) 7%, transparent) 50%,
+      color-mix(in oklab, var(--af-light) 2%, transparent) 75%,
+      transparent 90%
+    ),
+    radial-gradient(150% 110% at 50% 25%, transparent 55%, rgb(0 0 0 / 0.45) 100%),
+    var(--background);
+}
+.af-ground::after {
+  content: "";
+  position: absolute;
+  inset: 0;
+  background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='180' height='180'%3E%3Cfilter id='n'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='.85' numOctaves='3' stitchTiles='stitch'/%3E%3CfeColorMatrix type='saturate' values='0'/%3E%3C/filter%3E%3Crect width='100%25' height='100%25' filter='url(%23n)'/%3E%3C/svg%3E");
+  background-size: 180px 180px;
+  opacity: 0.05;
+}
+
+/* The landing hero's own light. The orbit's centre tile is the
+   orchestrator, the subject of the hero, so it is the light source: a pool
+   of accent light behind the orbit lights the rings and the blueprint grid
+   near it, then falls off to nothing. It sits on the orbit wrapper, whose
+   inline perspective makes it a stacking context, so z-index -1 paints it
+   behind the orbit but above .af-ground; the hero <section> clips it. */
+.af-hub-light::before {
+  content: "";
+  position: absolute;
+  inset: -28%;
+  z-index: -1;
+  pointer-events: none;
+  border-radius: 50%;
   background: radial-gradient(
-    1100px 640px at 50% -12%,
-    color-mix(in srgb, var(--accent) 20%, transparent),
-    transparent 70%
+    closest-side,
+    color-mix(in oklab, var(--accent) 30%, transparent) 0%,
+    color-mix(in oklab, var(--accent) 14%, transparent) 40%,
+    color-mix(in oklab, var(--accent) 4%, transparent) 70%,
+    transparent 100%
   );
+}
+
+/* The hero's blueprint grid fades out toward the hero's edges instead of
+   stopping in a hard line where the section ends; on a lit ground that
+   edge shows. */
+.af-grid-fade {
+  mask-image: radial-gradient(ellipse 80% 85% at 55% 45%, #000 40%, transparent 100%);
 }
 
 /* Per-page identity tint (UI-7): swaps .af-card's neutral white top-edge
@@ -432,16 +502,6 @@ body {
   border-color: rgba(255, 255, 255, 0.18);
 }
 
-/* Ultra-subtle dot texture, layered under the accent glows in the hero.
-   Kept at very low opacity so it reads as grain, not decoration. */
-.bg-dot-texture {
-  background-image: radial-gradient(
-    rgba(255, 255, 255, 0.5) 1px,
-    transparent 1px
-  );
-  background-size: 24px 24px;
-}
-
 @keyframes blink-caret {
   0%,
   49% {
@@ -628,23 +688,6 @@ body {
   animation-direction: reverse;
 }
 
-/* Expanding/fading ring conveying the orbital hero's core "dispatching"
-   agents outward. Two instances run staggered (see hero-orbital.tsx). */
-@keyframes core-ping {
-  0% {
-    transform: scale(1);
-    opacity: 0.5;
-  }
-  100% {
-    transform: scale(1.8);
-    opacity: 0;
-  }
-}
-
-.animate-core-ping {
-  animation: core-ping 4s ease-out infinite;
-}
-
 /* The nav overflow menu opening (components/app-nav.tsx). Short and small
    on purpose: the panel is anchored under its trigger, so a 4px drop plus
    a fade is enough to say "this came from the button" without making a
@@ -715,15 +758,6 @@ body {
     opacity: 0.6;
   }
 
-  /* The ping rings have no meaningful "settled" state (they only exist
-     mid-expansion) — hide rather than freeze them so reduced motion still
-     reads as a clean, composed scene, not two static rings glued to the
-     core. */
-  .animate-core-ping {
-    animation: none;
-    opacity: 0;
-  }
-
   /* Workflow graph edges (components/workflow/flow-canvas.tsx): React Flow
      animates an "in_progress" edge's dash pattern via its own inline
      stroke-dasharray/animation, outside our animate-* utility classes above,
@@ -734,5 +768,296 @@ body {
 
   .react-flow__edge-path {
     stroke-dasharray: none;
+  }
+}
+
+/* === Component kit (components/kit) =====================================
+   APPENDED block. Nothing above this line was changed. Everything here is
+   either a new token (--ease-out, --dur-*, --e1..3, --focus-ring,
+   --accent-soft) or a class prefixed `kit-`, so existing pages cannot be
+   affected: no existing selector is touched.
+
+   Rules the kit follows (also in components/kit/README.md):
+   - motion is transform and opacity only (plus colour fades on controls);
+     never transition: all; never ease-in; never scale from 0.
+   - hover motion lives only under (hover: hover) and (pointer: fine).
+   - reduced motion: transitions become instant, the pulse stops, nothing
+     is left invisible. */
+:root {
+  --ease-out: cubic-bezier(0.23, 1, 0.32, 1);
+  --dur-fast: 120ms;
+  --dur-base: 180ms;
+  --dur-slow: 280ms;
+
+  /* Elevation: a downward offset and blur, tinted with the canvas colour
+     (a very dark blue-black), never a pure black halo. The inset 1px top
+     edge is a faint light catching the rim. */
+  --e1:
+    0 1px 2px rgba(4, 4, 12, 0.5), inset 0 1px 0 rgba(255, 255, 255, 0.05);
+  --e2:
+    0 4px 12px -2px rgba(4, 4, 12, 0.55),
+    0 2px 4px rgba(4, 4, 12, 0.4), inset 0 1px 0 rgba(255, 255, 255, 0.07);
+  --e3:
+    0 14px 32px -6px rgba(4, 4, 12, 0.65),
+    0 4px 10px rgba(4, 4, 12, 0.45), inset 0 1px 0 rgba(255, 255, 255, 0.09);
+
+  /* Focus ring: 2px accent ring offset 2px from the control. */
+  --focus-ring: var(--accent);
+  --focus-ring-width: 2px;
+  --focus-ring-offset: 2px;
+
+  /* Accent lightened for TEXT on dark surfaces (the raw accent is about
+     4.2:1 on the canvas, the soft tint is well above 4.5:1). */
+  --accent-soft: color-mix(in srgb, var(--accent) 55%, white);
+}
+
+/* Fade only the properties controls actually change. Never "all". */
+.kit-t {
+  transition:
+    background-color var(--dur-fast) var(--ease-out),
+    border-color var(--dur-fast) var(--ease-out),
+    color var(--dur-fast) var(--ease-out),
+    box-shadow var(--dur-base) var(--ease-out),
+    transform var(--dur-fast) var(--ease-out),
+    opacity var(--dur-fast) var(--ease-out);
+}
+
+.kit-focus:focus-visible {
+  outline: var(--focus-ring-width) solid var(--focus-ring);
+  outline-offset: var(--focus-ring-offset);
+}
+/* Focus ring for inputs that draw their own border: ring sits on the edge. */
+.kit-focus-inset:focus-visible {
+  outline: var(--focus-ring-width) solid var(--focus-ring);
+  outline-offset: 0;
+  border-color: var(--focus-ring);
+}
+
+/* Press feedback (touch and mouse). */
+.kit-press:active:not(:disabled):not([aria-disabled="true"]) {
+  transform: scale(0.97);
+}
+
+/* Hover lift, only for a real mouse. */
+@media (hover: hover) and (pointer: fine) {
+  .kit-lift:hover:not(:disabled):not([aria-disabled="true"]) {
+    transform: translateY(-1px);
+    box-shadow: var(--e2);
+  }
+  .kit-lift:active:not(:disabled):not([aria-disabled="true"]) {
+    transform: scale(0.98);
+  }
+}
+
+/* Entrances: enter from scale(.95) plus opacity 0, never from nothing. */
+@keyframes kit-pop-in {
+  from {
+    opacity: 0;
+    transform: scale(0.95);
+  }
+  to {
+    opacity: 1;
+    transform: scale(1);
+  }
+}
+@keyframes kit-fade-in {
+  from {
+    opacity: 0;
+  }
+  to {
+    opacity: 1;
+  }
+}
+@keyframes kit-slide-left {
+  from {
+    opacity: 0;
+    transform: translateX(24px);
+  }
+  to {
+    opacity: 1;
+    transform: translateX(0);
+  }
+}
+@keyframes kit-slide-up {
+  from {
+    opacity: 0;
+    transform: translateY(24px);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0);
+  }
+}
+@keyframes kit-toast-in {
+  from {
+    opacity: 0;
+    transform: translateY(8px) scale(0.95);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0) scale(1);
+  }
+}
+@keyframes kit-pulse {
+  0%,
+  100% {
+    opacity: 1;
+  }
+  50% {
+    opacity: 0.35;
+  }
+}
+@keyframes kit-skeleton {
+  0%,
+  100% {
+    opacity: 0.55;
+  }
+  50% {
+    opacity: 1;
+  }
+}
+@keyframes kit-spin {
+  to {
+    transform: rotate(360deg);
+  }
+}
+
+.kit-pop-in {
+  animation: kit-pop-in var(--dur-base) var(--ease-out) both;
+}
+.kit-fade-in {
+  animation: kit-fade-in var(--dur-base) var(--ease-out) both;
+}
+.kit-slide-left {
+  animation: kit-slide-left var(--dur-slow) var(--ease-out) both;
+}
+.kit-slide-up {
+  animation: kit-slide-up var(--dur-slow) var(--ease-out) both;
+}
+.kit-toast-in {
+  animation: kit-toast-in var(--dur-base) var(--ease-out) both;
+}
+.kit-pulse {
+  animation: kit-pulse 1.8s ease-in-out infinite;
+}
+.kit-skeleton {
+  animation: kit-skeleton 1.6s ease-in-out infinite;
+}
+.kit-spin {
+  animation: kit-spin 0.8s linear infinite;
+}
+
+/* Reduced motion: transitions instant, pulses stop, entrances become a
+   plain fade (so nothing is ever stuck invisible). A spinner keeps turning,
+   but slowly, because it carries meaning ("working"). */
+@media (prefers-reduced-motion: reduce) {
+  .kit-t,
+  .kit-lift,
+  .kit-press {
+    transition-duration: 0.01ms !important;
+  }
+  .kit-press:active:not(:disabled):not([aria-disabled="true"]) {
+    transform: none;
+  }
+  .kit-pulse,
+  .kit-skeleton {
+    animation: none;
+  }
+  .kit-pop-in,
+  .kit-slide-left,
+  .kit-slide-up,
+  .kit-toast-in {
+    animation: kit-fade-in var(--dur-fast) linear both;
+  }
+  .kit-spin {
+    animation-duration: 2.4s;
+  }
+  .kit-indicator {
+    transition-duration: 0.01ms !important;
+  }
+}
+
+/* Kit slider: a styled input[type=range]. --kit-fill (0%..100%) is set
+   inline by Slider to paint the filled part of the track. The thumb is 20px
+   inside a 40px tall input so it is easy to hit with a thumb on a phone. */
+.kit-range {
+  -webkit-appearance: none;
+  appearance: none;
+  height: 2.5rem;
+  background: transparent;
+  cursor: pointer;
+}
+.kit-range::-webkit-slider-runnable-track {
+  height: 6px;
+  border-radius: 9999px;
+  background: linear-gradient(
+    to right,
+    var(--accent) var(--kit-fill, 0%),
+    rgba(255, 255, 255, 0.14) var(--kit-fill, 0%)
+  );
+}
+.kit-range::-moz-range-track {
+  height: 6px;
+  border-radius: 9999px;
+  background: rgba(255, 255, 255, 0.14);
+}
+.kit-range::-moz-range-progress {
+  height: 6px;
+  border-radius: 9999px;
+  background: var(--accent);
+}
+.kit-range::-webkit-slider-thumb {
+  -webkit-appearance: none;
+  appearance: none;
+  width: 20px;
+  height: 20px;
+  margin-top: -7px;
+  border-radius: 9999px;
+  background: #f4f4f5;
+  border: 2px solid var(--accent);
+  box-shadow: var(--e1);
+  transition: transform var(--dur-fast) var(--ease-out);
+}
+.kit-range::-moz-range-thumb {
+  width: 16px;
+  height: 16px;
+  border-radius: 9999px;
+  background: #f4f4f5;
+  border: 2px solid var(--accent);
+  box-shadow: var(--e1);
+  transition: transform var(--dur-fast) var(--ease-out);
+}
+.kit-range:active::-webkit-slider-thumb {
+  transform: scale(1.1);
+}
+.kit-range:focus-visible {
+  outline: var(--focus-ring-width) solid var(--focus-ring);
+  outline-offset: var(--focus-ring-offset);
+  border-radius: 0.5rem;
+}
+.kit-range:disabled {
+  cursor: not-allowed;
+  opacity: 0.45;
+}
+@media (prefers-reduced-motion: reduce) {
+  .kit-range::-webkit-slider-thumb,
+  .kit-range::-moz-range-thumb {
+    transition-duration: 0.01ms;
+  }
+}
+
+/* Kit drawer panel: slides up as a bottom sheet on phones, in from the right
+   from 640px up. Plain CSS because the animation name changes per breakpoint. */
+.kit-sheet {
+  animation: kit-slide-up var(--dur-slow) var(--ease-out) both;
+}
+@media (min-width: 640px) {
+  .kit-sheet {
+    animation-name: kit-slide-left;
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .kit-sheet {
+    animation: kit-fade-in var(--dur-fast) linear both;
   }
 }

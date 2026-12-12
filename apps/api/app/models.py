@@ -119,6 +119,10 @@ class Run(Base):
     workflow_id: Mapped[uuid.UUID | None] = mapped_column(
         ForeignKey("workflows.id", ondelete="SET NULL"), nullable=True, index=True
     )
+    # Plain-language, user-facing explanation of anything the orchestrator
+    # decided on the run's behalf (e.g. "planner fell back to a standard
+    # plan", or why planning failed). Nullable: most runs never need one.
+    note: Mapped[str | None] = mapped_column(Text, nullable=True)
     created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), server_default=func.now())
 
     tasks: Mapped[list["RunTask"]] = relationship(
@@ -167,6 +171,10 @@ class RunTask(Base):
     tokens_out: Mapped[int] = mapped_column(Integer, default=0)
     cost_usd: Mapped[float] = mapped_column(Numeric(10, 6), default=0)
     latency_ms: Mapped[int | None] = mapped_column(Integer)
+    # Wall-clock start/finish of the task's execution (not of its row), so
+    # the mission board can show honest elapsed time per agent.
+    started_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
+    finished_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
     created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), server_default=func.now())
 
     run: Mapped[Run] = relationship(back_populates="tasks")

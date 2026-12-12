@@ -11,6 +11,7 @@ import httpx
 from openai import AsyncOpenAI
 
 from app.config import get_settings
+from app.llm_resilience import ResilientAsyncOpenAI
 
 
 def _client_timeout_kwargs(settings) -> dict:
@@ -51,7 +52,16 @@ def _client_timeout_kwargs(settings) -> dict:
     return {"timeout": timeout, "max_retries": settings.llm_max_retries}
 
 
-def get_llm_client() -> AsyncOpenAI:
+def get_llm_client() -> ResilientAsyncOpenAI:
+    """The app's one LLM client: the real (optionally Langfuse-traced) OpenAI
+    client wrapped so `chat.completions.create` fails over across
+    Settings.llm_model_chain (see app/llm_resilience.py). With the chain empty
+    the wrapper is a pure pass-through; every other attribute (`.models`,
+    `._client`, `.max_retries`) is forwarded to the wrapped client."""
+    return ResilientAsyncOpenAI(_build_raw_client())
+
+
+def _build_raw_client() -> AsyncOpenAI:
     settings = get_settings()
     client_kwargs = _client_timeout_kwargs(settings)
     if settings.langfuse_public_key and settings.langfuse_secret_key:

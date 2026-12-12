@@ -1,0 +1,8 @@
+# Findings checked by hand and confirmed NOT to be secrets. One fingerprint per
+# line (commit:file:rule:line), so any new finding anywhere still fails the scan.
+#
+# 2026-12-12: a curl example in the webhook card used the literal placeholder
+# "YOUR_SECRET" (no real credential). The file now reads the secret from a shell
+# variable; this entry only covers the old commit already in the history, which
+# the CI scan reads in full (fetch-depth: 0).
+2eb30aa598566c785e345856e7edb522b9db1aeb:apps/web/components/automations/webhook-card.tsx:curl-auth-header:21

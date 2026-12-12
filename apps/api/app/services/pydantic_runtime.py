@@ -13,8 +13,9 @@ tool_result / done / error — a client cannot tell which runtime produced
 the stream.
 
 Scope is intentionally narrow: two wrapped tools (web_search,
-search_documents), no MCP dispatch, no guardrail scanning, no
-recursion-limit salvage path. This runtime exists to demonstrate framework
+search_documents), no MCP dispatch, no recursion-limit salvage path. Tool
+output does pass through the same injection guardrail as the other runtimes
+(see _make_tool_wrapper). This runtime exists to demonstrate framework
 breadth, not to reach feature parity with the LangGraph runtime.
 """
 
@@ -22,6 +23,7 @@ import asyncio
 import json
 import logging
 import time
+import types
 import uuid
 from collections.abc import AsyncGenerator
 
@@ -35,9 +37,23 @@ from sqlalchemy import select
 from app.config import get_settings
 from app.costs import cost_usd
 from app.db import SessionLocal
+from app.llm_resilience import (
+    AllModelsBusyError,
+    EmptyAnswerError,
+    candidate_models,
+    destream_models_match,
+    fix_null_assistant_content,
+    friendly_error,
+    model_label,
+    note_model_failure,
+    retry_reason,
+    switch_notice,
+)
 from app.models import Agent, Conversation, Message
 from app.services.budget import check_budget
 from app.services.chat import MAX_HISTORY_MESSAGES
+from app.services.guardrails import wrap_tool_output
+from app.services.prompt_context import with_today
 from app.tools import TOOLS, run_tool
 
 logger = logging.getLogger(__name__)
@@ -48,11 +64,43 @@ logger = logging.getLogger(__name__)
 WRAPPABLE_TOOLS = ("web_search", "search_documents")
 
 
+class _LastUsageChatModel(OpenAIChatModel):
+    """OpenAIChatModel that takes the LAST streamed usage instead of summing.
+
+    Some routers repeat a usage object on every chunk; pydantic-ai adds them
+    up unless `openai_continuous_usage_stats` is set (then it replaces). That
+    setting also asks the provider for `continuous_usage_stats`, which a
+    strict router might reject, so stream_options is pinned to the plain
+    `include_usage` the router is known to accept.
+    """
+
+    def _get_stream_options(self, model_settings):
+        return {"include_usage": True}
+
+    async def _map_messages(self, messages, model_request_parameters, *, model_settings=None):
+        # Cloudflare models reject an assistant tool-call message whose
+        # content is null (HTTP 400); send "" instead.
+        mapped = await super()._map_messages(
+            messages, model_request_parameters, model_settings=model_settings
+        )
+        return fix_null_assistant_content(list(mapped))
+
+
 def _sse(data: dict) -> str:
     return f"data: {json.dumps(data, ensure_ascii=False)}\n\n"
 
 
-def _make_tool_wrapper(name: str, user_id: uuid.UUID | None = None):
+def _drain_guardrail_events(hits: list[dict]) -> list[str]:
+    """One SSE "guardrail" event per hit the tool wrappers collected so far
+    (same shape graph_runtime sends: type, tool, flags), then forgets them."""
+    events = [_sse({"type": "guardrail", **hit}) for hit in hits]
+    hits.clear()
+    return events
+
+
+def _make_tool_wrapper(
+    name: str, user_id: uuid.UUID | None = None, guard_hits: list[dict] | None = None
+):
     """Thin async wrapper around an app.tools function: same (query,
     max_results) signature both wrappable tools share, delegating the real
     work to run_tool() so behavior (incl. its try/except-to-string
@@ -66,16 +114,30 @@ def _make_tool_wrapper(name: str, user_id: uuid.UUID | None = None):
     """
 
     async def _tool(query: str, max_results: int = 5) -> str:
-        return await run_tool(
+        result = await run_tool(
             name, {"query": query, "max_results": max_results}, user_id=user_id
         )
+        # Same guardrail as graph_runtime / chat.py: web content that looks
+        # like instructions gets a "treat this as data" notice in front of it.
+        guarded, flags = wrap_tool_output(result)
+        if flags:
+            logger.warning("guardrail flags on %s output: %s", name, flags)
+            # Collected for the chat stream, which sends graph_runtime's same
+            # "guardrail" event so the UI shows the badge on this runtime too.
+            if guard_hits is not None:
+                guard_hits.append({"tool": name, "flags": flags})
+        return guarded
 
     _tool.__name__ = name
     return _tool
 
 
 def build_pydantic_agent(
-    agent_row: Agent, base_url: str, api_key: str, user_id: uuid.UUID | None = None
+    agent_row: Agent,
+    base_url: str,
+    api_key: str,
+    user_id: uuid.UUID | None = None,
+    guard_hits: list[dict] | None = None,
 ) -> PydanticAgent:
     """Assemble a Pydantic AI Agent configured from the DB row: same model
     and system_prompt an agent would use under graph_runtime, plus whichever
@@ -87,16 +149,16 @@ def build_pydantic_agent(
     cross-tenant RAG leak. Optional/defaulted so this stays a drop-in
     signature for anything that doesn't need it.
     """
-    model = OpenAIChatModel(
+    model = _LastUsageChatModel(
         agent_row.model,
         provider=OpenAIProvider(base_url=base_url, api_key=api_key or "x"),
     )
-    pai_agent = PydanticAgent(model, system_prompt=agent_row.system_prompt)
+    pai_agent = PydanticAgent(model, system_prompt=with_today(agent_row.system_prompt))
     for name in WRAPPABLE_TOOLS:
         if name in (agent_row.tools or []):
             description = TOOLS[name]["spec"]["function"]["description"]
             pai_agent.tool_plain(name=name, description=description)(
-                _make_tool_wrapper(name, user_id)
+                _make_tool_wrapper(name, user_id, guard_hits)
             )
     return pai_agent
 
@@ -114,7 +176,9 @@ def _history_to_pydantic(history: list[Message]) -> list[ModelMessage]:
     return messages
 
 
-async def stream_chat_pydantic(conversation_id: uuid.UUID, user_text: str) -> AsyncGenerator[str, None]:
+async def stream_chat_pydantic(
+    conversation_id: uuid.UUID, user_text: str
+) -> AsyncGenerator[str, None]:
     async with SessionLocal() as session:
         try:
             conversation = await session.get(Conversation, conversation_id)
@@ -145,9 +209,7 @@ async def stream_chat_pydantic(conversation_id: uuid.UUID, user_text: str) -> As
             session.add(Message(conversation_id=conversation.id, role="user", content=user_text))
             await session.commit()
         except Exception:
-            logger.exception(
-                "pydantic-ai chat setup failed for conversation %s", conversation_id
-            )
+            logger.exception("pydantic-ai chat setup failed for conversation %s", conversation_id)
             yield _sse({"type": "error", "message": "Could not start the reply. Please try again."})
             return
 
@@ -158,41 +220,117 @@ async def stream_chat_pydantic(conversation_id: uuid.UUID, user_text: str) -> As
         errored = False
         interrupted: BaseException | None = None
 
+        # Failover: one attempt per candidate model (just the agent's own
+        # model when no chain is configured). A model that fails or stays
+        # silent BEFORE its first token is skipped; once text streams the
+        # answer is committed to it.
+        candidates = candidate_models(agent.model) or [agent.model]
+        total = len(candidates)
+        used_model = agent.model
+        first_token_timeout = settings.llm_first_token_timeout_seconds
+        guard_hits: list[dict] = []  # filled by the tool wrappers, sent as events
         try:
-            pai_agent = build_pydantic_agent(
-                agent, settings.free_llm_base_url, settings.free_llm_key, conversation.user_id
-            )
-            # Streaming path: the installed pydantic-ai-slim (2.11.0)
-            # supports run_stream + stream_text(delta=True) cleanly against
-            # our OpenAI-compatible proxy (verified live), so we stream real
-            # deltas rather than emitting one final-text token event.
-            async with pai_agent.run_stream(
-                user_text,
-                message_history=message_history,
-                model_settings={"temperature": agent.temperature},
-            ) as result:
-                async for chunk in result.stream_text(delta=True):
-                    if chunk:
-                        parts.append(chunk)
-                        yield _sse({"type": "token", "content": chunk})
-                usage = result.usage
-                tokens_in += usage.input_tokens or 0
-                tokens_out += usage.output_tokens or 0
+            for idx, name in enumerate(candidates):
+                attempt_row = types.SimpleNamespace(
+                    model=name, system_prompt=agent.system_prompt, tools=agent.tools
+                )
+                started_text = False
+                try:
+                    pai_agent = build_pydantic_agent(
+                        attempt_row,
+                        settings.free_llm_base_url,
+                        settings.free_llm_key,
+                        conversation.user_id,
+                        guard_hits,
+                    )
+                    # Streaming path: the installed pydantic-ai-slim (2.31.1)
+                    # supports run_stream + stream_text(delta=True) cleanly
+                    # against our OpenAI-compatible proxy (verified live), so
+                    # we stream real deltas rather than emitting one
+                    # final-text token event.
+                    if destream_models_match(name):
+                        # Lossy router: real token streams drop number-only
+                        # chunks, so run without streaming and emit the final
+                        # text as one token event.
+                        run = await asyncio.wait_for(
+                            pai_agent.run(
+                                user_text,
+                                message_history=message_history,
+                                model_settings={
+                                    "temperature": agent.temperature,
+                                    "max_tokens": settings.llm_max_output_tokens,
+                                },
+                            ),
+                            timeout=max(90.0, settings.llm_read_timeout_seconds),
+                        )
+                        text = run.output if isinstance(run.output, str) else str(run.output)
+                        for event in _drain_guardrail_events(guard_hits):
+                            yield event
+                        if text:
+                            started_text = True
+                            parts.append(text)
+                            yield _sse({"type": "token", "content": text})
+                        run_usage = run.usage
+                        tokens_in += run_usage.input_tokens or 0
+                        tokens_out += run_usage.output_tokens or 0
+                    else:
+                        async with pai_agent.run_stream(
+                            user_text,
+                            message_history=message_history,
+                            model_settings={
+                                "temperature": agent.temperature,
+                                "max_tokens": settings.llm_max_output_tokens,
+                                "openai_continuous_usage_stats": True,
+                            },
+                        ) as result:
+                            iterator = result.stream_text(delta=True).__aiter__()
+                            while True:
+                                try:
+                                    chunk = await asyncio.wait_for(
+                                        iterator.__anext__(),
+                                        timeout=None if started_text else first_token_timeout,
+                                    )
+                                except StopAsyncIteration:
+                                    break
+                                # Tools run before the answer streams, so any
+                                # guardrail hit is reported ahead of its text.
+                                for event in _drain_guardrail_events(guard_hits):
+                                    yield event
+                                if chunk:
+                                    started_text = True
+                                    parts.append(chunk)
+                                    yield _sse({"type": "token", "content": chunk})
+                            for event in _drain_guardrail_events(guard_hits):
+                                yield event
+                            usage = result.usage
+                            tokens_in += usage.input_tokens or 0
+                            tokens_out += usage.output_tokens or 0
+                    if not started_text and total > 1:
+                        raise EmptyAnswerError(name)
+                except (asyncio.CancelledError, GeneratorExit):
+                    raise
+                except Exception as exc:
+                    reason = retry_reason(exc)
+                    note_model_failure(name, reason, exc)
+                    if started_text or reason is None or total == 1:
+                        raise
+                    logger.warning("pydantic-ai model %s failed (%s); trying next", name, reason)
+                    if idx + 1 >= total:
+                        raise AllModelsBusyError(total) from exc
+                    yield _sse(switch_notice(name, reason, candidates[idx + 1], idx + 2, total))
+                    await asyncio.sleep(settings.llm_chain_backoff_seconds)
+                    continue
+                used_model = name
+                break
         except AgentRunError as exc:
-            # Base class for every Pydantic AI run-time failure (auth,
-            # rate limit, malformed response, timeout, ...) — sanitized
-            # message only, like graph_runtime/chat.py's provider-error path.
+            # Base class for every Pydantic AI run-time failure (auth, rate
+            # limit, malformed response, timeout, ...) — plain-English message
+            # with the class name in brackets, never a provider body.
             errored = True
             logger.warning(
                 "pydantic-ai provider error for conversation %s", conversation_id, exc_info=True
             )
-            yield _sse(
-                {
-                    "type": "error",
-                    "message": f"The model provider returned an error ({type(exc).__name__}). "
-                    "Please try again.",
-                }
-            )
+            yield _sse({"type": "error", "message": friendly_error(exc)})
         except (asyncio.CancelledError, GeneratorExit) as exc:
             # Client disconnected mid-stream — persist the partial turn
             # below, then re-raise so the ASGI layer sees the cancellation.
@@ -200,13 +338,7 @@ async def stream_chat_pydantic(conversation_id: uuid.UUID, user_text: str) -> As
         except Exception as exc:
             errored = True
             logger.exception("pydantic-ai run failed for conversation %s", conversation_id)
-            yield _sse(
-                {
-                    "type": "error",
-                    "message": f"The model provider returned an error ({type(exc).__name__}). "
-                    "Please try again.",
-                }
-            )
+            yield _sse({"type": "error", "message": friendly_error(exc)})
 
         full_text = "".join(parts)
         latency_ms = int((time.monotonic() - started) * 1000)
@@ -223,10 +355,10 @@ async def stream_chat_pydantic(conversation_id: uuid.UUID, user_text: str) -> As
                         conversation_id=conversation.id,
                         role="assistant",
                         content=full_text,
-                        model=agent.model,
+                        model=used_model,
                         tokens_in=tokens_in,
                         tokens_out=tokens_out,
-                        cost_usd=cost_usd(agent.model, tokens_in, tokens_out),
+                        cost_usd=cost_usd(used_model, tokens_in, tokens_out),
                         latency_ms=latency_ms,
                     )
                 )
@@ -243,10 +375,12 @@ async def stream_chat_pydantic(conversation_id: uuid.UUID, user_text: str) -> As
             yield _sse(
                 {
                     "type": "done",
+                    "model": used_model,
+                    "model_label": model_label(used_model),
                     "usage": {
                         "tokens_in": tokens_in,
                         "tokens_out": tokens_out,
-                        "cost_usd": cost_usd(agent.model, tokens_in, tokens_out),
+                        "cost_usd": cost_usd(used_model, tokens_in, tokens_out),
                         "latency_ms": latency_ms,
                     },
                 }

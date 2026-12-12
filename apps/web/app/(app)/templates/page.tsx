@@ -1,119 +1,119 @@
 "use client";
 
 import Link from "next/link";
-import { useEffect, useState } from "react";
+import { useCallback, useEffect, useMemo, useState } from "react";
 
 import { Panel } from "@/components/dash/panel";
-import { StatCard } from "@/components/dash/stat-card";
-import { EmptyState } from "@/components/empty-state";
 import { Icon } from "@/components/landing/icons";
-import { Reveal } from "@/components/landing/reveal";
+import { Button, Chip, Skeleton, useToast } from "@/components/kit";
 import { PageHeader } from "@/components/page-header";
-import { Term } from "@/components/term";
+import { TemplateCard, type InstallStatus } from "@/components/templates/template-card";
+import { TemplateDrawer } from "@/components/templates/template-drawer";
+import { categoryLabel, cleanTemplates, parseInstall, type Template } from "@/components/templates/meta";
 import { apiFetch } from "@/lib/api";
 
-function BlocksIcon({ className }: { className?: string }) {
-  return (
-    <svg
-      viewBox="0 0 24 24"
-      fill="none"
-      stroke="currentColor"
-      strokeWidth={1.75}
-      strokeLinecap="round"
-      strokeLinejoin="round"
-      className={className}
-      aria-hidden="true"
-    >
-      <rect x="3.5" y="3.5" width="7" height="7" rx="1.25" />
-      <rect x="13.5" y="3.5" width="7" height="7" rx="1.25" />
-      <rect x="8.5" y="13.5" width="7" height="7" rx="1.25" />
-    </svg>
-  );
-}
-
-type Template = {
-  slug: string;
-  name: string;
-  description: string;
-  system_prompt: string;
-  tools: string[];
-  category: "research" | "writing" | "ops";
-};
-
-type InstallState = {
-  status: "idle" | "busy" | "done" | "error";
-  detail?: string;
-  agentId?: string;
-};
+const OFFLINE_NOTE =
+  "The service is not answering. On the hosted demo it may be waking up (10 to 20 seconds). Try again in a moment.";
+const BUSY_NOTE = "The service is busy. Try again in a minute.";
+const IDLE: InstallStatus = { phase: "idle" };
 
 export default function TemplatesPage() {
-  const [templates, setTemplates] = useState<Template[]>([]);
-  const [note, setNote] = useState<string | null>(null);
-  const [installed, setInstalled] = useState<Record<string, InstallState>>({});
-  // "Installed from templates" stat (Chunk D2) — GET /api/v1/templates has
-  // no X-Total-Count (it's a static catalog, not paginated), so there's no
-  // install counter in the API. install_template() (apps/api/app/routes/
-  // templates.py) always creates the new Agent with `slug = template.slug`,
-  // so an agent whose slug matches a template's slug is (heuristically) one
-  // that was installed from it — derived client-side from the existing
-  // GET /api/v1/agents list, not fabricated. null until that fetch
-  // resolves, so the stat reads "—" rather than a false 0 if it fails.
-  const [installedCount, setInstalledCount] = useState<number | null>(null);
+  const { toast } = useToast();
+  // null = still loading, [] = loaded and empty.
+  const [templates, setTemplates] = useState<Template[] | null>(null);
+  const [error, setError] = useState<string | null>(null);
+  const [status, setStatus] = useState<Record<string, InstallStatus>>({});
+  // Agents whose slug matches a template slug were installed from it. Unknown until the agents list loads.
+  const [ownedSlugs, setOwnedSlugs] = useState<Set<string> | null>(null);
+  const [category, setCategory] = useState<string>("all");
+  const [previewSlug, setPreviewSlug] = useState<string | null>(null);
 
-  async function refreshInstalledCount(templateSlugs: string[]) {
+  const loadOwned = useCallback(async () => {
     try {
       const res = await apiFetch("/api/v1/agents?limit=200");
-      if (res.ok) {
-        const installedAgents: { slug: string }[] = await res.json();
-        const agentSlugs = new Set(installedAgents.map((a) => a.slug));
-        setInstalledCount(templateSlugs.filter((slug) => agentSlugs.has(slug)).length);
-      }
+      if (!res.ok) return;
+      const data = await res.json().catch(() => []);
+      const slugs = Array.isArray(data)
+        ? data.map((a: { slug?: unknown }) => a?.slug).filter((s: unknown): s is string => typeof s === "string")
+        : [];
+      setOwnedSlugs(new Set(slugs));
     } catch {
-      /* best-effort — stat shows "—" if this fails */
+      /* best effort: the install button still reports "already in your fleet" if it is */
     }
-  }
+  }, []);
 
-  async function refresh() {
+  const load = useCallback(async () => {
     try {
       const res = await apiFetch("/api/v1/templates");
       if (res.ok) {
-        const data: Template[] = await res.json();
-        setTemplates(data);
-        setNote(null);
-        refreshInstalledCount(data.map((t) => t.slug));
+        setError(null);
+        setTemplates(cleanTemplates(await res.json().catch(() => [])));
+        void loadOwned();
       } else {
-        setNote("API offline — it may be waking up from sleep (~10-20s on the hosted demo) or not running locally. Reload in a moment.");
+        setError(res.status === 429 ? BUSY_NOTE : OFFLINE_NOTE);
       }
     } catch {
-      setNote("API offline — it may be waking up from sleep (~10-20s on the hosted demo) or not running locally. Reload in a moment.");
+      setError(OFFLINE_NOTE);
     }
-  }
+  }, [loadOwned]);
 
   useEffect(() => {
-    refresh();
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, []);
+    // Fetch-on-mount idiom: state is only set after the awaited request resolves.
+    // eslint-disable-next-line react-hooks/set-state-in-effect
+    void load();
+  }, [load]);
+
+  function statusFor(slug: string): InstallStatus {
+    const own = status[slug];
+    if (own && own.phase !== "idle") return own;
+    if (ownedSlugs?.has(slug)) return { phase: "added", how: "already", agentSlug: slug };
+    return IDLE;
+  }
 
   async function install(slug: string) {
-    setInstalled((s) => ({ ...s, [slug]: { status: "busy" } }));
+    setStatus((s) => ({ ...s, [slug]: { phase: "busy" } }));
+    const name = templates?.find((t) => t.slug === slug)?.name ?? "Template";
     try {
-      const res = await apiFetch(`/api/v1/templates/${slug}/install`, {
-        method: "POST",
-      });
+      const res = await apiFetch(`/api/v1/templates/${encodeURIComponent(slug)}/install`, { method: "POST" });
       const body = await res.json().catch(() => ({}));
-      if (res.ok) {
-        setInstalled((s) => ({ ...s, [slug]: { status: "done", agentId: body.id } }));
-        refreshInstalledCount(templates.map((t) => t.slug));
+      const outcome = parseInstall(res.status, body, slug);
+      if (outcome.kind === "ok") {
+        setStatus((s) => ({ ...s, [slug]: { phase: "added", how: "new", agentSlug: outcome.agentSlug } }));
+        toast({
+          title: "Added to your fleet",
+          description: name,
+          tone: "success",
+          action: { label: "Open studio", href: `/agents/${outcome.agentSlug}` },
+        });
+        void loadOwned();
+      } else if (outcome.kind === "exists") {
+        setStatus((s) => ({ ...s, [slug]: { phase: "added", how: "already", agentSlug: outcome.agentSlug } }));
+        toast({
+          title: "Already in your fleet",
+          description: name,
+          tone: "info",
+          action: { label: "Open studio", href: `/agents/${outcome.agentSlug}` },
+        });
       } else {
-        setInstalled((s) => ({
-          ...s,
-          [slug]: { status: "error", detail: body.detail ?? `Install failed (${res.status})` },
-        }));
+        setStatus((s) => ({ ...s, [slug]: { phase: "error", message: outcome.message } }));
       }
-    } catch (err) {
-      setInstalled((s) => ({ ...s, [slug]: { status: "error", detail: String(err) } }));
+    } catch {
+      setStatus((s) => ({
+        ...s,
+        [slug]: { phase: "error", message: "Could not reach the server. Check your connection and try again." },
+      }));
     }
   }
+
+  const categories = useMemo(() => {
+    const counts = new Map<string, number>();
+    for (const t of templates ?? []) counts.set(t.category, (counts.get(t.category) ?? 0) + 1);
+    return [...counts.entries()];
+  }, [templates]);
+
+  const shown = (templates ?? []).filter((t) => category === "all" || t.category === category);
+  const previewed = templates?.find((t) => t.slug === previewSlug) ?? null;
+  const inFleet = (templates ?? []).filter((t) => statusFor(t.slug).phase === "added").length;
 
   return (
     <main className="mx-auto w-full max-w-6xl flex-1 px-4 py-8 sm:px-6">
@@ -121,126 +121,86 @@ export default function TemplatesPage() {
         icon={<Icon name="sparkle" />}
         hue="green"
         title="Template gallery"
-        description="Starter agents you can install with one click, then customize into your own."
+        description="Starter agents you can add to your fleet in one click, then change into your own."
       />
-      {note && <p className="mt-3 font-mono text-xs text-muted">{note}</p>}
-
-      <div className="mt-6 grid max-w-md grid-cols-2 gap-3">
-        <StatCard
-          label="Templates available"
-          value={templates.length}
-          icon={<Icon name="sparkle" />}
-          hue="green"
-        />
-        <StatCard
-          label="Installed from templates"
-          value={installedCount ?? "—"}
-          sub="matched by slug"
-          icon={<Icon name="blocks" />}
-          hue="blue"
-          delay={40}
-        />
-      </div>
 
       <Panel
-        title="Gallery"
-        description="Install copies a template into your fleet as your own agent — the copy is yours to change, and the template it came from never moves."
+        title="Pick a starter"
+        description="Install makes a copy that is yours to edit. The template itself never changes."
         className="mt-6"
-        delay={80}
+        delay={40}
         hue="green"
       >
-        {/* One legend above the grid rather than the same sentence repeated on
-            every card — same idiom as the three-action legend on
-            agents/page.tsx. "Install" is the one word on this page that does
-            something irreversible-sounding and explains itself nowhere. */}
-        {templates.length > 0 && (
-          <p className="mb-3 max-w-3xl text-xs leading-relaxed text-muted">
-            {/* The {" "} after </span> is the same load-bearing fix the
-                Term call sites need: the JSXText that follows spans lines
-                AND contains &apos;, so the transform eats its leading space
-                and the line renders as "Install agentcreates". */}
-            <span className="text-foreground">Install agent</span>{" "}
-            creates a new agent in your fleet carrying this template&apos;s prompt and tools, on
-            your server&apos;s default model. It is a copy: rewrite the prompt, add or drop
-            tools, or{" "}
-            <Term k="publish">publish</Term> it behind an API key, and the template in this
-            gallery stays exactly as it is. Each template installs once — a second install is
-            refused because the copy already holds that name.
-          </p>
-        )}
-        <div className="grid gap-4 sm:grid-cols-2 md:grid-cols-3">
-          {templates.map((t, i) => {
-            const state = installed[t.slug] ?? { status: "idle" as const };
-            return (
-              <Reveal
-                key={t.slug}
-                delay={i * 40}
-                className="flex flex-col rounded-lg border border-hairline p-4 transition-all duration-200 hover:-translate-y-0.5 hover:border-accent/30"
-              >
-                  <div className="flex items-start justify-between gap-2">
-                    <span className="text-sm font-medium">{t.name}</span>
-                    <span className="shrink-0 rounded-full border border-hairline px-2 py-0.5 font-mono text-[10px] text-muted">
-                      {t.category}
-                    </span>
-                  </div>
-                  <p className="mt-2 flex-1 text-sm text-muted">{t.description}</p>
-                  {t.tools.length > 0 && (
-                    <div className="mt-3 flex flex-wrap gap-1.5">
-                      {t.tools.map((tool) => (
-                        <span
-                          key={tool}
-                          className="rounded-full border border-hairline px-2.5 py-0.5 font-mono text-[10px] text-muted"
-                        >
-                          {tool}
-                        </span>
-                      ))}
-                    </div>
-                  )}
-
-                  <div className="mt-4">
-                    {state.status === "done" ? (
-                      <div className="flex items-center gap-2">
-                        <button
-                          disabled
-                          className="flex-1 rounded-md bg-accent px-4 py-2 text-sm font-medium text-white opacity-40"
-                        >
-                          Added ✓
-                        </button>
-                        <Link
-                          href="/agents"
-                          className="shrink-0 cursor-pointer rounded-md border border-hairline px-3 py-2 text-xs text-muted transition-colors duration-200 hover:text-foreground"
-                        >
-                          View in Agents
-                        </Link>
-                      </div>
-                    ) : (
-                      <button
-                        onClick={() => install(t.slug)}
-                        disabled={state.status === "busy"}
-                        className="w-full cursor-pointer rounded-md bg-accent px-4 py-2 text-sm font-medium text-white transition-opacity duration-200 hover:opacity-90 disabled:cursor-not-allowed disabled:opacity-40"
-                      >
-                        {state.status === "busy" ? "Adding…" : "Install agent"}
-                      </button>
-                    )}
-                    {state.status === "error" && (
-                      <p className="mt-2 font-mono text-xs text-muted">⚠ {state.detail}</p>
-                    )}
-                  </div>
-                </Reveal>
-              );
-            })}
-            {templates.length === 0 && !note && (
-              <div className="col-span-full">
-                <EmptyState
-                  glyph={<BlocksIcon className="h-7 w-7" />}
-                  title="No templates available"
-                  description="The gallery is empty until the backend seeds its starter agents. You don't have to wait for it — an agent is a name, a prompt, a model, and a set of tools, and you can write one yourself."
-                  action={{ href: "/agents", label: "Build an agent from scratch" }}
-                />
+        {templates === null && !error ? (
+          <div aria-busy="true" className="grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-3">
+            {[0, 1, 2].map((i) => (
+              <Skeleton key={i} className="h-56 w-full rounded-xl" />
+            ))}
+          </div>
+        ) : templates === null ? (
+          <div role="alert" className="flex flex-col items-start gap-3 rounded-xl border border-hue-red/35 bg-hue-red/10 p-4">
+            <p className="flex items-start gap-2 text-sm text-danger-soft">
+              <Icon name="alert-triangle" className="mt-0.5 h-4 w-4 shrink-0" />
+              {error}
+            </p>
+            <Button size="sm" variant="secondary" icon="refresh" onClick={() => {
+                setError(null);
+                void load();
+              }}>
+              Retry
+            </Button>
+          </div>
+        ) : templates.length === 0 ? (
+          <div className="flex flex-col items-center gap-2 rounded-xl border border-dashed border-white/15 px-4 py-10 text-center">
+            <p className="text-sm font-semibold">No templates available</p>
+            <p className="max-w-sm text-[13px] text-muted">
+              The gallery is empty right now. You can still build an agent yourself: a name, a prompt and a few tools.
+            </p>
+            <Link href="/agents" className="mt-1 text-sm font-medium text-[var(--accent-soft)] hover:underline">
+              Build an agent from scratch
+            </Link>
+          </div>
+        ) : (
+          <>
+            <div className="flex flex-wrap items-center justify-between gap-3">
+              <div role="group" aria-label="Filter by category" className="flex flex-wrap gap-2">
+                <Chip selected={category === "all"} onClick={() => setCategory("all")}>
+                  All <span className="tabular-nums">{templates.length}</span>
+                </Chip>
+                {categories.map(([c, n]) => (
+                  <Chip key={c} selected={category === c} onClick={() => setCategory(c)}>
+                    {categoryLabel(c)} <span className="tabular-nums">{n}</span>
+                  </Chip>
+                ))}
               </div>
-            )}
-        </div>
+              {ownedSlugs !== null || inFleet > 0 ? (
+                <p className="text-[13px] text-muted" aria-live="polite">
+                  <span className="tabular-nums">{inFleet}</span> of <span className="tabular-nums">{templates.length}</span>{" "}
+                  in your fleet
+                </p>
+              ) : null}
+            </div>
+            <ul className="mt-4 grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-3">
+              {shown.map((t) => (
+                <TemplateCard
+                  key={t.slug}
+                  template={t}
+                  status={statusFor(t.slug)}
+                  onInstall={(slug) => void install(slug)}
+                  onPreview={setPreviewSlug}
+                />
+              ))}
+            </ul>
+          </>
+        )}
       </Panel>
+
+      <TemplateDrawer
+        template={previewed}
+        status={previewed ? statusFor(previewed.slug) : IDLE}
+        onClose={() => setPreviewSlug(null)}
+        onInstall={(slug) => void install(slug)}
+      />
     </main>
   );
 }

@@ -1,6 +1,7 @@
 import Link from "next/link";
 import type { ReactNode } from "react";
 
+import { Icon } from "@/components/landing/icons";
 import { GLOW_HOVER } from "@/components/ui/glow";
 
 // Shared "nothing here yet" block — pure presentation, no data logic, so it
@@ -49,7 +50,8 @@ export function EmptyState({
       {action &&
         ("href" in action ? (
           <Link href={action.href} className={ACTION_CLASS}>
-            {action.label} →
+            {action.label}
+            <Icon name="arrow-right" className="h-3.5 w-3.5" />
           </Link>
         ) : (
           <button
@@ -58,7 +60,8 @@ export function EmptyState({
             disabled={action.disabled}
             className={`${ACTION_CLASS} disabled:cursor-not-allowed disabled:opacity-40`}
           >
-            {action.label} →
+            {action.label}
+            <Icon name="arrow-right" className="h-3.5 w-3.5" />
           </button>
         ))}
     </div>
@@ -68,7 +71,7 @@ export function EmptyState({
 // One class string for both arms — the whole point of the union is that a
 // callback CTA and a link CTA are indistinguishable to the reader.
 const ACTION_CLASS =
-  "mt-1 cursor-pointer text-sm font-medium text-accent transition-opacity duration-200 hover:opacity-80";
+  "mt-1 inline-flex cursor-pointer items-center gap-1.5 text-sm font-medium text-accent transition-opacity duration-200 hover:opacity-80";
 
 function DefaultGlyph() {
   return (

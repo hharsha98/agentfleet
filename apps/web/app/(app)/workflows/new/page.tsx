@@ -42,11 +42,11 @@ export default function NewWorkflowPage() {
           router.replace(`/workflows/${created.id}`);
           return;
         }
-        if (!cancelled) setError("Could not create the workflow — please retry.");
+        if (!cancelled) setError("Could not create the workflow. Please try again.");
       } catch {
         if (!cancelled) {
           setError(
-            "API offline — it may be waking up from sleep (~10-20s on the hosted demo) or not running locally. Reload in a moment.",
+            "The server may be waking up (about 10 to 20 seconds on the hosted demo), or it is not running locally. Reload in a moment.",
           );
         }
       }

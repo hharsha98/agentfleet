@@ -99,11 +99,11 @@ Most agent demos stop at "it can call a tool." AgentFleet treats an agent like a
 
 **LLM & agents** — OpenAI-compatible client against a pluggable provider (free multi-provider proxy for dev; Groq / NVIDIA / Anthropic-compatible via env) · in-house tiered planner/executor model routing · LangGraph StateGraph agent runtime (model↔tools, conditional edges, checkpointing) — with a hand-built streaming loop as an env-switchable fallback · fastembed (local, CPU, BAAI/bge-small) for embeddings · custom in-process async DAG executor for orchestration (plan → task graph → parallel execution → human-in-the-loop approvals) · MCP in both directions
 
-**Observability & ops** — Langfuse tracing (optional, env-gated) · per-message token/cost/latency metering · Eval Center (LLM-as-judge + deterministic checks) with a GitHub Actions regression gate · per-agent + global cost budgets with hard caps · guardrails (prompt-injection screening + PII masking) + red-team suite · versioned agent publishing with one-click rollback
+**Observability & ops** — Langfuse tracing (optional, env-gated) · per-message token/cost/latency metering · Eval Center (LLM-as-judge + deterministic checks) with a GitHub Actions regression gate · per-agent + global cost budgets with hard caps · per-visitor rate limits (missions, workflows, evals, the Lab and the playground share one hourly and daily allowance; chat has its own) · guardrails (prompt-injection screening + PII masking) + red-team suite · versioned agent publishing with one-click rollback
 
 **Frontend** — Next.js 16 (App Router, Turbopack) · TypeScript · Tailwind v4 (hand-rolled dark design system) · Auth.js v5 (Google OAuth)
 
-**Infra** — Docker + one-command Docker Compose · Kubernetes manifests ([k8s/](k8s/README.md)) · GitHub Actions CI (tests against a live pgvector service) · **297 API tests + 34 Playwright E2E**, plus lint and typecheck gates
+**Infra** — Docker + one-command Docker Compose · Kubernetes manifests ([k8s/](k8s/README.md)) · GitHub Actions CI (tests against a live pgvector service) · **527 API tests + 35 Playwright E2E**, plus lint and typecheck gates
 
 ## Quick start (local)
 

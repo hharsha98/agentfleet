@@ -47,5 +47,6 @@ test("fenced-code replies render an artifact chip that opens the side panel", as
   await expect(artifactChip).toBeVisible();
 
   await artifactChip.click();
-  await expect(page.getByRole("button", { name: "Copy" })).toBeVisible();
+  // exact: replies now also have a "Copy answer" button; this is the panel's.
+  await expect(page.getByRole("button", { name: "Copy", exact: true })).toBeVisible();
 });

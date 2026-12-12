@@ -31,7 +31,15 @@ async def install_template(
         await session.execute(select(Agent).where(Agent.slug == slug))
     ).scalar_one_or_none()
     if existing:
-        raise HTTPException(status_code=409, detail="An agent with this slug already exists")
+        raise HTTPException(
+            status_code=409,
+            detail={
+                "code": "already_installed",
+                "message": "This template is already in your fleet.",
+                "agent_id": str(existing.id),
+                "slug": existing.slug,
+            },
+        )
 
     agent = Agent(
         slug=template["slug"],

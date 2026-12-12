@@ -38,7 +38,7 @@ const instrumentSerif = Instrument_Serif({
 const siteUrl = process.env.NEXT_PUBLIC_SITE_URL ?? "http://localhost:3002";
 
 const DESCRIPTION =
-  "Run a team of AI agents that research, build, and ship for you. Seventeen specialist agents, a mission board that turns goals into tasks, and the evals, guardrails and tracing to trust what they do — open source and self-hosted.";
+  "Run a team of AI agents that research, build, and ship for you. Seventeen specialist agents, a mission board that turns goals into tasks, and the evals, guardrails and tracing to trust what they do. Open source and self-hosted.";
 
 export const metadata: Metadata = {
   metadataBase: new URL(siteUrl),
@@ -48,7 +48,7 @@ export const metadata: Metadata = {
   openGraph: {
     type: "website",
     siteName: "AgentFleet",
-    title: "AgentFleet — run a team of AI agents",
+    title: "AgentFleet: run a team of AI agents",
     description: DESCRIPTION,
     url: siteUrl,
     locale: "en_US",
@@ -58,7 +58,7 @@ export const metadata: Metadata = {
   },
   twitter: {
     card: "summary_large_image",
-    title: "AgentFleet — run a team of AI agents",
+    title: "AgentFleet: run a team of AI agents",
     description: DESCRIPTION,
   },
 };
@@ -74,6 +74,8 @@ export default function RootLayout({
       className={`${geistSans.variable} ${geistMono.variable} ${instrumentSerif.variable} h-full antialiased`}
     >
       <body className="min-h-full flex flex-col">
+        {/* One lit room behind every page: see .af-ground in globals.css. */}
+        <div aria-hidden="true" className="af-ground" />
         {children}
         <CommandPalette />
         {/* Dev-only visual feedback toolbar; never render in production.

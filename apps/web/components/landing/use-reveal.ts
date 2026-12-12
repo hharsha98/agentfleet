@@ -13,11 +13,10 @@ import { useEffect, useRef, useState } from "react";
  * later hover on that element inherits both — which reads as a dead zone the
  * length of `revealDelay` followed by a sluggish 400ms response.
  *
- * @param threshold   IntersectionObserver visibility ratio to trigger on.
  * @param revealDelay The transition-delay (ms) the caller applies, used to
  *                    size the settle fallback timer.
  */
-export function useReveal<T extends HTMLElement>(threshold = 0.15, revealDelay = 0) {
+export function useReveal<T extends HTMLElement>(revealDelay = 0) {
   const ref = useRef<T | null>(null);
   const [visible, setVisible] = useState(false);
   const [settled, setSettled] = useState(false);
@@ -39,6 +38,11 @@ export function useReveal<T extends HTMLElement>(threshold = 0.15, revealDelay =
       return;
     }
 
+    // Reveal once the element's top edge is inside the upper 85% of the
+    // screen, whatever its height. A visibility-ratio threshold (it was 15%)
+    // fails for tall elements: a 3,400 px mission board in a 600 px window
+    // can never be 15% visible until the visitor scrolls, so it sat at
+    // opacity 0 and the page looked empty.
     const observer = new IntersectionObserver(
       ([entry]) => {
         if (entry.isIntersecting) {
@@ -46,12 +50,21 @@ export function useReveal<T extends HTMLElement>(threshold = 0.15, revealDelay =
           observer.disconnect();
         }
       },
-      { threshold },
+      { threshold: 0, rootMargin: "0px 0px -15% 0px" },
     );
-
     observer.observe(el);
-    return () => observer.disconnect();
-  }, [threshold]);
+
+    // Watchdog: content must never stay invisible because an observer did
+    // not fire. Anything already in or above the screen shows after 1.5 s.
+    const watchdog = window.setTimeout(() => {
+      if (el.getBoundingClientRect().top < window.innerHeight) setVisible(true);
+    }, 1500);
+
+    return () => {
+      observer.disconnect();
+      window.clearTimeout(watchdog);
+    };
+  }, []);
 
   // Mark settled when the reveal transition actually ends.
   //

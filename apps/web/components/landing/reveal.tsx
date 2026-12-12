@@ -13,10 +13,10 @@ export function Reveal({
   delay?: number;
   className?: string;
 }) {
-  const { ref, visible, settled } = useReveal<HTMLDivElement>(0.15, delay);
+  const { ref, visible, settled } = useReveal<HTMLDivElement>(delay);
 
   // Once the reveal has finished, get completely out of the way: no
-  // transition-all, no transform utility at all (translate-y-0 would still
+  // broad transition, no transform utility at all (translate-y-0 would still
   // emit a transform and therefore still create a stacking context and a
   // containing block for absolutely-positioned descendants), and no inline
   // transitionDelay. Otherwise every hover style a caller passes in
@@ -33,7 +33,7 @@ export function Reveal({
       className={
         settled
           ? `opacity-100 ${className}`
-          : `transition-all duration-[400ms] ease-out ${
+          : `transition-[opacity,transform] duration-[400ms] ease-out ${
               visible ? "translate-y-0 opacity-100" : "translate-y-3 opacity-0"
             } ${className}`
       }

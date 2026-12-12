@@ -73,7 +73,7 @@ async def test_pydantic_runtime_happy_path_streams_tokens_and_done(monkeypatch) 
     emits. build_pydantic_agent is swapped for one wired to pydantic_ai's
     offline TestModel so this never touches a network or the LLM proxy."""
 
-    def _fake_build(agent_row, base_url, api_key, user_id=None):
+    def _fake_build(agent_row, base_url, api_key, user_id=None, guard_hits=None):
         return PydanticAgent(
             TestModel(custom_output_text="Paris is the capital of France."),
             system_prompt=agent_row.system_prompt,
@@ -105,13 +105,15 @@ async def test_pydantic_runtime_happy_path_streams_tokens_and_done(monkeypatch) 
         await _cleanup([agent_id])
 
 
-async def test_pydantic_runtime_provider_error_yields_error_event_not_exception(monkeypatch) -> None:
+async def test_pydantic_runtime_provider_error_yields_error_event_not_exception(
+    monkeypatch,
+) -> None:
     """If the model provider fails (auth, rate-limit, malformed response —
     all surface as pydantic_ai.exceptions.AgentRunError subclasses), the
     turn must end with a sanitized `error` SSE frame, never an unhandled
     exception reaching the ASGI layer."""
 
-    def _raise_build(agent_row, base_url, api_key, user_id=None):
+    def _raise_build(agent_row, base_url, api_key, user_id=None, guard_hits=None):
         raise ModelHTTPError(status_code=500, model_name=agent_row.model, body={"error": "boom"})
 
     monkeypatch.setattr(pydantic_runtime, "build_pydantic_agent", _raise_build)
@@ -178,3 +180,152 @@ async def test_chat_route_dispatches_by_agent_runtime(monkeypatch) -> None:
         assert "FROM_PYDANTIC_AI" not in lg_res.text
     finally:
         await _cleanup([pai_agent_id, lg_agent_id])
+
+
+async def test_pydantic_runtime_fails_over_across_the_chain_with_a_notice(monkeypatch) -> None:
+    """With a failover chain configured, a model that answers 503 before its
+    first token is skipped, a notice frame says so, and `done` names the
+    model that really answered (the stored message does too)."""
+    from pydantic_ai.models.function import FunctionModel
+
+    from app.config import get_settings
+
+    settings = get_settings()
+    monkeypatch.setattr(settings, "llm_model_chain", "model/a,model/b")
+    # The helper's agent uses "test-model": treat it as the router alias.
+    monkeypatch.setattr(settings, "llm_router_aliases", "test-model")
+    monkeypatch.setattr(settings, "llm_chain_backoff_seconds", 0)
+
+    async def _busy_stream(messages, info):
+        raise ModelHTTPError(status_code=503, model_name="model/a", body=None)
+        yield "never"  # pragma: no cover - makes this an async generator
+
+    def _fake_build(agent_row, base_url, api_key, user_id=None, guard_hits=None):
+        if agent_row.model == "model/a":
+            model = FunctionModel(stream_function=_busy_stream)
+        else:
+            model = TestModel(custom_output_text="answer from b")
+        return PydanticAgent(model, system_prompt=agent_row.system_prompt)
+
+    monkeypatch.setattr(pydantic_runtime, "build_pydantic_agent", _fake_build)
+
+    agent_id, conversation_id = await _make_agent_and_conversation(runtime="pydantic-ai")
+    await engine.dispose()
+    try:
+        frames = [
+            json.loads(f[6:])
+            async for f in pydantic_runtime.stream_chat_pydantic(conversation_id, "hi")
+        ]
+        types = [f["type"] for f in frames]
+        assert types.index("notice") < types.index("token")
+        notice = frames[types.index("notice")]
+        assert notice["kind"] == "model_switch"
+        assert (notice["attempt"], notice["of"]) == (2, 2)
+        assert "a is busy (503)" in notice["message"]
+        assert frames[-1]["type"] == "done"
+        assert frames[-1]["model"] == "model/b"
+        assert frames[-1]["model_label"] == "b"
+    finally:
+        await _cleanup([agent_id])
+
+
+async def test_pydantic_runtime_done_names_the_agents_own_model_without_a_chain(
+    monkeypatch,
+) -> None:
+    from app.config import get_settings
+
+    monkeypatch.setattr(get_settings(), "llm_model_chain", "")
+
+    def _fake_build(agent_row, base_url, api_key, user_id=None, guard_hits=None):
+        return PydanticAgent(TestModel(custom_output_text="ok"), system_prompt="x")
+
+    monkeypatch.setattr(pydantic_runtime, "build_pydantic_agent", _fake_build)
+    agent_id, conversation_id = await _make_agent_and_conversation(runtime="pydantic-ai")
+    await engine.dispose()
+    try:
+        frames = [
+            json.loads(f[6:])
+            async for f in pydantic_runtime.stream_chat_pydantic(conversation_id, "hi")
+        ]
+        assert frames[-1]["type"] == "done"
+        assert frames[-1]["model"] == "test-model"
+    finally:
+        await _cleanup([agent_id])
+
+
+async def test_pydantic_runtime_runs_lossy_router_models_without_streaming(monkeypatch) -> None:
+    """A cloudflare-ai/ model loses number-only stream chunks, so the runtime
+    makes one non-stream run: the exact text arrives as a single token event
+    and usage is reported once (50 in / 20 out)."""
+    from pydantic_ai.messages import ModelResponse, TextPart
+    from pydantic_ai.models.function import FunctionModel
+    from pydantic_ai.usage import RequestUsage
+
+    from app.config import get_settings
+
+    settings = get_settings()
+    monkeypatch.setattr(settings, "llm_model_chain", "cloudflare-ai/@cf/meta/llama-x")
+    monkeypatch.setattr(settings, "llm_router_aliases", "test-model")
+    monkeypatch.setattr(settings, "llm_destream_prefixes", "cloudflare-ai/")
+    streamed = []
+
+    async def _stream_fn(messages, info):  # must never be used
+        streamed.append(1)
+        yield "should not stream"
+
+    def _answer(messages, info):
+        return ModelResponse(
+            parts=[TextPart("Prices rose 12 percent to 49 euros in 2026.")],
+            usage=RequestUsage(input_tokens=50, output_tokens=20),
+        )
+
+    def _fake_build(agent_row, base_url, api_key, user_id=None, guard_hits=None):
+        assert agent_row.model == "cloudflare-ai/@cf/meta/llama-x"
+        return PydanticAgent(FunctionModel(_answer, stream_function=_stream_fn), system_prompt="x")
+
+    monkeypatch.setattr(pydantic_runtime, "build_pydantic_agent", _fake_build)
+    agent_id, conversation_id = await _make_agent_and_conversation(runtime="pydantic-ai")
+    await engine.dispose()
+    try:
+        frames = [
+            json.loads(f[6:])
+            async for f in pydantic_runtime.stream_chat_pydantic(conversation_id, "hi")
+        ]
+        tokens = [f["content"] for f in frames if f["type"] == "token"]
+        assert tokens == ["Prices rose 12 percent to 49 euros in 2026."]
+        assert not streamed
+        assert frames[-1]["type"] == "done"
+        assert frames[-1]["model"] == "cloudflare-ai/@cf/meta/llama-x"
+        assert (frames[-1]["usage"]["tokens_in"], frames[-1]["usage"]["tokens_out"]) == (50, 20)
+    finally:
+        await _cleanup([agent_id])
+
+
+async def test_pydantic_requests_never_carry_null_assistant_content() -> None:
+    from pydantic_ai.messages import (
+        ModelRequest,
+        ModelResponse,
+        ToolCallPart,
+        ToolReturnPart,
+        UserPromptPart,
+    )
+    from pydantic_ai.models import ModelRequestParameters
+    from pydantic_ai.providers.openai import OpenAIProvider
+
+    model = pydantic_runtime._LastUsageChatModel(
+        "cloudflare-ai/@cf/meta/llama-x",
+        provider=OpenAIProvider(base_url="http://router.test/v1", api_key="x"),
+    )
+    history = [
+        ModelRequest(parts=[UserPromptPart(content="find videos")]),
+        ModelResponse(
+            parts=[ToolCallPart(tool_name="web_search", args={"query": "q"}, tool_call_id="c1")]
+        ),
+        ModelRequest(
+            parts=[ToolReturnPart(tool_name="web_search", content="r", tool_call_id="c1")]
+        ),
+    ]
+    mapped = await model._map_messages(history, ModelRequestParameters())
+    assistant = [m for m in mapped if m["role"] == "assistant"]
+    assert assistant and assistant[0].get("tool_calls")
+    assert all(m.get("content") is not None for m in assistant)

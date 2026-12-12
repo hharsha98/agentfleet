@@ -92,6 +92,9 @@ async function fetchToken(): Promise<string> {
   const res = await fetch("/api/token");
   if (res.status === 401) {
     if (typeof window !== "undefined") {
+      // A full page load on purpose (not router.push): it drops every piece
+      // of client state the signed-out session built up.
+      // eslint-disable-next-line @next/next/no-location-assign-relative-destination
       window.location.href = "/signin";
     }
     throw new SignedOutError();

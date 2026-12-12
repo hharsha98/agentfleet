@@ -1,0 +1,63 @@
+/* Keyframes for the Missions live view. Kept out of globals.css on purpose.
+   Every animation is switched off for prefers-reduced-motion: the final
+   state is simply shown. */
+
+.lineIn {
+  animation: lineIn 260ms ease-out both;
+}
+
+.feedIn {
+  animation: feedIn 320ms ease-out both;
+}
+
+.checkCircle {
+  stroke-dasharray: 63;
+  stroke-dashoffset: 63;
+  animation: draw 520ms ease-out 80ms forwards;
+}
+
+.checkMark {
+  stroke-dasharray: 22;
+  stroke-dashoffset: 22;
+  animation: draw 320ms ease-out 480ms forwards;
+}
+
+@keyframes lineIn {
+  from {
+    opacity: 0;
+    transform: translateY(3px);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0);
+  }
+}
+
+@keyframes feedIn {
+  from {
+    opacity: 0;
+    transform: translateY(-4px);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0);
+  }
+}
+
+@keyframes draw {
+  to {
+    stroke-dashoffset: 0;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .lineIn,
+  .feedIn {
+    animation: none;
+  }
+  .checkCircle,
+  .checkMark {
+    animation: none;
+    stroke-dashoffset: 0;
+  }
+}

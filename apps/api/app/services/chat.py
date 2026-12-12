@@ -9,6 +9,7 @@ providers that abort the stream on malformed model tool calls.
 """
 
 import asyncio
+import contextlib
 import json
 import logging
 import time
@@ -21,10 +22,20 @@ from sqlalchemy import select
 from app.costs import cost_usd
 from app.db import SessionLocal
 from app.models import Agent, Conversation, Message
+from app.llm_resilience import (
+    SALVAGE_RULES,
+    friendly_error,
+    guard_salvage_answer,
+    model_label,
+    notice_sink,
+    resolved_model,
+    salvage_user_message,
+)
 from app.providers import get_llm_client
 from app.services.budget import check_budget
 from app.services.guardrails import wrap_tool_output
 from app.services.mcp_client import McpToolbox
+from app.services.prompt_context import with_today
 from app.tools import run_tool, specs_for
 
 logger = logging.getLogger(__name__)
@@ -119,7 +130,7 @@ async def stream_chat(
             )
             history = list(reversed(recent))
 
-            llm_messages: list[dict] = [{"role": "system", "content": agent.system_prompt}]
+            llm_messages: list[dict] = [{"role": "system", "content": with_today(agent.system_prompt)}]
             llm_messages += [
                 {"role": m.role, "content": m.content}
                 for m in history
@@ -138,6 +149,19 @@ async def stream_chat(
         tool_log: list[dict] = []
         findings_texts: list[str] = []  # fuller tool output, for forced-answer notes
         client = get_llm_client()
+        # Failover notices ("X is busy, switched to Y") queue up here while a
+        # completion call is being opened and are yielded as `notice` frames
+        # right after it returns (or fails). ExitStack instead of a `with`
+        # keeps the big loop below at its current indentation.
+        notices: list[dict] = []
+        sink_stack = contextlib.ExitStack()
+        sink_stack.enter_context(notice_sink(notices.append))
+
+        def drain_notices() -> list[str]:
+            frames = [_sse(n) for n in notices]
+            notices.clear()
+            return frames
+
         started = time.monotonic()
         parts: list[str] = []
         tokens_in = tokens_out = 0
@@ -169,13 +193,22 @@ async def stream_chat(
                             if m["role"] in ("system", "user", "assistant")
                             and not m.get("tool_calls")
                         ]
-                        llm_messages.append(
-                            {
-                                "role": "system",
-                                "content": f"Research notes gathered this turn:\n{notes}\n\n"
-                                + FINAL_ANSWER_NOTE,
-                            }
-                        )
+                        # Rules go into the system prompt and the notes onto the
+                        # user's own turn; a trailing system message was echoed
+                        # verbatim by some models, which then invented content.
+                        llm_messages[0] = {
+                            **llm_messages[0],
+                            "content": f"{llm_messages[0]['content']}\n\n{SALVAGE_RULES}",
+                        }
+                        for i in range(len(llm_messages) - 1, -1, -1):
+                            if llm_messages[i]["role"] == "user":
+                                llm_messages[i] = {
+                                    **llm_messages[i],
+                                    "content": salvage_user_message(
+                                        str(llm_messages[i]["content"]), notes
+                                    ),
+                                }
+                                break
                         final_note_added = True
 
                     kwargs: dict = {
@@ -188,6 +221,11 @@ async def stream_chat(
                         kwargs["tools"] = tool_specs
 
                     round_text: list[str] = []
+                    # Some routers repeat a usage object on EVERY chunk (only
+                    # the final, empty-choices one is the true total): keep the
+                    # last one per call instead of summing them.
+                    final_usage = None  # from a chunk with empty choices
+                    running_usage = None  # from chunks that still carry choices
                     pending: dict[int, dict] = {}
                     crashed = False
                     try:
@@ -199,19 +237,27 @@ async def stream_chat(
                             # Only these mean "provider rejects stream_options" — anything
                             # else (auth, network) must propagate, not trigger a second call.
                             stream = await client.chat.completions.create(**kwargs)
+                        for frame in drain_notices():
+                            yield frame
+                        # Stick with the model that just answered, so later tool
+                        # rounds do not re-walk the models that already failed.
+                        model = resolved_model() or model
 
                         async for chunk in stream:
                             if getattr(chunk, "usage", None):
-                                tokens_in += chunk.usage.prompt_tokens or 0
-                                tokens_out += chunk.usage.completion_tokens or 0
+                                if chunk.choices:
+                                    running_usage = chunk.usage
+                                else:
+                                    final_usage = chunk.usage
                             delta = chunk.choices[0].delta if chunk.choices else None
                             if delta is None:
                                 continue
                             delta_text = _content_text(delta.content)
                             if delta_text:
                                 round_text.append(delta_text)
-                                parts.append(delta_text)
-                                yield _sse({"type": "token", "content": delta_text})
+                                if not force_answer:
+                                    parts.append(delta_text)
+                                    yield _sse({"type": "token", "content": delta_text})
                             # Tool-call arguments stream in fragments — accumulate by index.
                             for tc in delta.tool_calls or []:
                                 slot = pending.setdefault(
@@ -223,6 +269,12 @@ async def stream_chat(
                                     slot["name"] = tc.function.name
                                 if tc.function and tc.function.arguments:
                                     slot["args"] += tc.function.arguments
+                        if force_answer:
+                            # Buffered so an echoed instruction block can be
+                            # cut off before the user sees it.
+                            answer = guard_salvage_answer("".join(round_text))
+                            parts.append(answer)
+                            yield _sse({"type": "token", "content": answer})
                     except openai.APIError:
                         if force_answer:
                             raise  # nothing left to salvage — outer handler reports it
@@ -235,6 +287,11 @@ async def stream_chat(
                             exc_info=True,
                         )
                         crashed = True
+
+                    call_usage = final_usage or running_usage
+                    if call_usage is not None:
+                        tokens_in += call_usage.prompt_tokens or 0
+                        tokens_out += call_usage.completion_tokens or 0
 
                     # Keep only complete, well-formed calls (garbled ones upset
                     # strict providers when replayed and cannot be executed anyway).
@@ -318,13 +375,13 @@ async def stream_chat(
                 # embed key fragments and internal URLs (review finding).
                 errored = True
                 logger.exception("provider stream failed for conversation %s", conversation_id)
-                yield _sse(
-                    {
-                        "type": "error",
-                        "message": f"The model provider returned an error ({type(exc).__name__}). "
-                        "Please try again.",
-                    }
-                )
+                for frame in drain_notices():
+                    yield frame
+                yield _sse({"type": "error", "message": friendly_error(exc)})
+
+        sink_stack.close()
+        # The model that really answered (the chain may have swapped it).
+        used_model = resolved_model() or model
 
         full_text = "".join(parts)
         latency_ms = int((time.monotonic() - started) * 1000)
@@ -341,10 +398,10 @@ async def stream_chat(
                         role="assistant",
                         content=full_text,
                         tool_calls=tool_log or None,
-                        model=model,
+                        model=used_model,
                         tokens_in=tokens_in,
                         tokens_out=tokens_out,
-                        cost_usd=cost_usd(model, tokens_in, tokens_out),
+                        cost_usd=cost_usd(used_model, tokens_in, tokens_out),
                         latency_ms=latency_ms,
                     )
                 )
@@ -359,10 +416,12 @@ async def stream_chat(
             yield _sse(
                 {
                     "type": "done",
+                    "model": used_model,
+                    "model_label": model_label(used_model),
                     "usage": {
                         "tokens_in": tokens_in,
                         "tokens_out": tokens_out,
-                        "cost_usd": cost_usd(model, tokens_in, tokens_out),
+                        "cost_usd": cost_usd(used_model, tokens_in, tokens_out),
                         "latency_ms": latency_ms,
                     },
                 }

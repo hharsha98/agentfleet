@@ -18,7 +18,7 @@ import time
 import uuid
 
 import openai
-from fastapi import APIRouter, Depends, HTTPException, Query, Response
+from fastapi import APIRouter, Depends, HTTPException, Query, Request, Response
 from sqlalchemy import func, select
 from sqlalchemy.ext.asyncio import AsyncSession
 
@@ -26,8 +26,10 @@ from app.auth import current_user
 from app.config import get_settings
 from app.costs import cost_usd
 from app.db import get_session
+from app.llm_resilience import AllModelsBusyError, chain_models
 from app.models import PlaygroundExperiment, User
 from app.providers import get_llm_client
+from app.ratelimit import EXPENSIVE_SCOPE, expensive_limit, limiter
 from app.schemas import (
     PlaygroundExperimentCreate,
     PlaygroundExperimentOut,
@@ -44,8 +46,9 @@ MAX_EXPERIMENTS_LISTED = 50
 
 
 @router.post("/run", response_model=PlaygroundRunResponse)
+@limiter.shared_limit(expensive_limit, scope=EXPENSIVE_SCOPE)
 async def run_playground(
-    payload: PlaygroundRunRequest, user: User = Depends(current_user)
+    request: Request, payload: PlaygroundRunRequest, user: User = Depends(current_user)
 ) -> dict:
     client = get_llm_client()
     messages: list[dict] = []
@@ -72,6 +75,10 @@ async def run_playground(
         # breaking the other panel.
         logger.warning("playground run failed for model %s", payload.model, exc_info=True)
         raise HTTPException(status_code=502, detail=str(exc)) from exc
+    except AllModelsBusyError as exc:
+        # Every model in the failover chain was busy: say so in plain words.
+        logger.warning("playground run: all chain models failed for %s", payload.model)
+        raise HTTPException(status_code=503, detail=str(exc)) from exc
     latency_ms = int((time.monotonic() - started) * 1000)
 
     output = completion.choices[0].message.content or "" if completion.choices else ""
@@ -101,6 +108,12 @@ async def list_playground_models(user: User = Depends(current_user)) -> dict:
     — the model field stays free-text either way, so a failed/empty listing
     only costs autocomplete, not functionality."""
     settings = get_settings()
+    # With a failover chain configured, the router's own catalog is mostly
+    # retired models: offer exactly the working chain (never the alias), so
+    # both sides of the A/B start from choices that answer.
+    chain = chain_models()
+    if chain:
+        return {"models": chain}
     try:
         client = get_llm_client()
         response = await client.models.list()

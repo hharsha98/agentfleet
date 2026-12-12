@@ -6,6 +6,7 @@ least privilege: an agent without "web_search" can never invoke it.
 """
 
 import asyncio
+import html
 import ipaddress
 import json
 import re
@@ -13,7 +14,7 @@ import socket
 import uuid
 from datetime import date, datetime
 from decimal import Decimal
-from urllib.parse import urlparse
+from urllib.parse import parse_qs, quote, urlparse
 
 import httpx
 import trafilatura
@@ -85,7 +86,53 @@ async def _search_exa(query: str, k: int) -> list[dict]:
     ]
 
 
+_WIKI_USER_AGENT = "AgentFleet/1.0 (+https://github.com/hharsha98/agentfleet)"
+
+_STOPWORDS = frozenset(
+    """the and for with what which how who are best top most vs versus compare
+    comparison difference between about does from into their them this that
+    these those 2024 2025 2026 guide tutorial list""".split()
+)
+
+
+def _significant_words(query: str) -> list[str]:
+    """Lowercase query words worth matching on (>=3 letters, no stopwords).
+
+    Hyphenated terms count both whole and as separate parts.
+    """
+    words: list[str] = []
+    for token in re.split(r"[^0-9a-zA-Z\-]+", query.lower()):
+        token = token.strip("-")
+        if not token:
+            continue
+        for w in [token, *token.split("-")] if "-" in token else [token]:
+            if len(w) >= 3 and w not in _STOPWORDS and w not in words:
+                words.append(w)
+    return words
+
+
+def _is_relevant(result: dict, words: list[str]) -> bool:
+    if not words:
+        return True
+    haystack = " ".join(
+        str(result.get(f) or "") for f in ("title", "snippet", "url")
+    ).lower()
+    hits = sum(1 for w in words if w in haystack)
+    return hits >= min(2, len(words))
+
+
+def _has_host(url: object) -> bool:
+    if not isinstance(url, str):
+        return False
+    try:
+        parsed = urlparse(url)
+    except ValueError:
+        return False
+    return parsed.scheme in ("http", "https") and bool(parsed.hostname)
+
+
 async def _search_searxng(query: str, k: int) -> list[dict]:
+    """SearXNG results, cleaned: valid URLs only, deduped, on-topic only."""
     settings = get_settings()
     async with httpx.AsyncClient(timeout=_SEARCH_TIMEOUT) as client:
         res = await client.get(
@@ -93,15 +140,67 @@ async def _search_searxng(query: str, k: int) -> list[dict]:
             params={"q": query, "format": "json"},
         )
         res.raise_for_status()
-        results = res.json().get("results", [])[:k]
-    return [
-        {
+        raw = res.json().get("results", [])
+    words = _significant_words(query)
+    out: list[dict] = []
+    seen: set[str] = set()
+    for r in raw:
+        url = r.get("url")
+        if not _has_host(url) or url in seen:
+            continue
+        item = {
             "title": r.get("title"),
-            "url": r.get("url"),
+            "url": url,
             "snippet": (r.get("content") or "")[:300],
         }
-        for r in results
-    ]
+        if not _is_relevant(item, words):
+            continue
+        seen.add(url)
+        out.append(item)
+        if len(out) >= k:
+            break
+    return out
+
+
+def _strip_html(text: str) -> str:
+    text = re.sub(r"<[^>]+>", "", text or "")
+    return re.sub(r"\s+", " ", html.unescape(text)).strip()
+
+
+async def _search_wikipedia(query: str, k: int) -> list[dict]:
+    """English Wikipedia search; any error yields an empty list."""
+    try:
+        async with httpx.AsyncClient(timeout=_SEARCH_TIMEOUT) as client:
+            res = await client.get(
+                "https://en.wikipedia.org/w/api.php",
+                params={
+                    "action": "query",
+                    "list": "search",
+                    "srsearch": query,
+                    "format": "json",
+                    "srlimit": k,
+                    "srprop": "snippet",
+                },
+                headers={"User-Agent": _WIKI_USER_AGENT},
+            )
+            res.raise_for_status()
+            hits = res.json().get("query", {}).get("search", [])[:k]
+        out = []
+        for h in hits:
+            title = h.get("title")
+            if not title:
+                continue
+            slug = quote(title.replace(" ", "_"), safe="_()")
+            out.append(
+                {
+                    "title": title,
+                    "url": f"https://en.wikipedia.org/wiki/{slug}",
+                    "snippet": _strip_html(h.get("snippet", ""))[:300],
+                }
+            )
+        return out
+    except Exception:
+        return []
 
 
 # provider name -> (search fn, Settings attr holding its API key)
@@ -111,15 +210,8 @@ _PROVIDERS = {
 }
 
 
-async def web_search(query: str, max_results: int = 5) -> str:
-    """Search the web via the configured provider, degrading gracefully.
-
-    Routing: settings.web_search_provider picks tavily/exa/searxng. If the
-    chosen provider has no API key configured, raises, or returns zero
-    results, we fall back to SearXNG. If SearXNG also comes up empty, we
-    say so in plain text rather than returning an empty JSON array — that
-    keeps the "no results" case unambiguous for the model.
-    """
+async def _search_web_provider(query: str, k: int) -> list[dict]:
+    """Configured provider first, SearXNG as fallback. Never raises."""
     settings = get_settings()
     provider = (settings.web_search_provider or "searxng").strip().lower()
 
@@ -128,19 +220,105 @@ async def web_search(query: str, max_results: int = 5) -> str:
         search_fn, key_attr = _PROVIDERS[provider]
         if getattr(settings, key_attr, ""):
             try:
-                results = await search_fn(query, max_results)
+                results = await search_fn(query, k)
             except Exception:
                 results = []  # one provider failing never crashes the tool
 
     if not results:
         try:
-            results = await _search_searxng(query, max_results)
+            results = await _search_searxng(query, k)
         except Exception:
             results = []
+    return results
 
-    if not results:
+
+async def web_search(query: str, max_results: int = 5) -> str:
+    """Search the web, then add Wikipedia results after the web ones.
+
+    Web results come from the configured provider (tavily/exa) with SearXNG
+    as fallback; SearXNG output is cleaned and filtered for relevance.
+    Wikipedia is always queried too, and only fills slots the relevant web
+    results leave free. If nothing comes back we say so in plain text rather
+    than returning an empty JSON array.
+    """
+    try:
+        k = max(1, min(8, int(max_results)))
+    except (TypeError, ValueError):
+        k = 5
+
+    web, wiki = await asyncio.gather(
+        _search_web_provider(query, k),
+        _search_wikipedia(query, k),
+        return_exceptions=True,
+    )
+    merged: list[dict] = []
+    seen: set[str] = set()
+    for source in (web, wiki):
+        if isinstance(source, BaseException):
+            continue
+        for r in source:
+            url = r.get("url")
+            if not url or url in seen or len(merged) >= k:
+                continue
+            seen.add(url)
+            merged.append(r)
+
+    if not merged:
         return "No results found."
-    return json.dumps(results, ensure_ascii=False)
+    return json.dumps(merged, ensure_ascii=False)
+
+
+NO_RELEVANT_PASSAGES = "No relevant passages found in the uploaded documents."
+
+
+def filter_relevant_rows(rows: list, min_relevance: float) -> list:
+    """Keep rows (text, ordinal, filename, cosine_distance) whose relevance
+    (1 - distance) is at least `min_relevance`. Pure, so it is testable
+    without embeddings."""
+    return [r for r in rows if (1 - r[3]) >= min_relevance]
+
+
+def describe_fetch_error(exc: BaseException) -> str:
+    """Plain-English reason a page could not be read (no class names)."""
+    if isinstance(exc, httpx.HTTPStatusError):
+        return f"Could not read page: the site answered {exc.response.status_code}"
+    if isinstance(exc, httpx.TimeoutException):
+        return "Could not read page: the site did not answer in time"
+    return "Could not read page: the request failed"
+
+
+async def query_document_chunks(
+    query: str, max_results: int, user_id: uuid.UUID | None
+) -> tuple[list, bool]:
+    """Shared by the search_documents tool and POST /documents/search.
+
+    Returns (rows, any_documents): rows are (text, ordinal, filename,
+    cosine_distance) tuples that passed the relevance filter, best first;
+    any_documents is False when no visible chunk exists at all."""
+    # Lazy import: the embedding model only loads when a doc search happens.
+    from app.services.ingest import embed_texts
+
+    vector = (await asyncio.to_thread(embed_texts, [query]))[0]
+    async with SessionLocal() as session:
+        distance = Chunk.embedding.cosine_distance(vector)
+        rows = (
+            await session.execute(
+                select(
+                    Chunk.text,
+                    Chunk.ordinal,
+                    Document.filename,
+                    distance.label("dist"),
+                    Document.id.label("document_id"),
+                )
+                .join(Document, Chunk.document_id == Document.id)
+                .where(visibility_clause_for_id(Document, user_id))
+                .order_by(distance)
+                .limit(max_results)
+            )
+        ).all()
+    if not rows:
+        return [], False
+    return filter_relevant_rows(list(rows), get_settings().doc_search_min_relevance), True
 
 
 async def search_documents(
@@ -168,23 +346,11 @@ async def search_documents(
     (see visibility_clause_for_id's docstring) — never another user's
     private uploads, and never silently unfiltered.
     """
-    # Lazy import: the embedding model only loads when a doc search happens.
-    from app.services.ingest import embed_texts
-
-    vector = (await asyncio.to_thread(embed_texts, [query]))[0]
-    async with SessionLocal() as session:
-        distance = Chunk.embedding.cosine_distance(vector)
-        rows = (
-            await session.execute(
-                select(Chunk.text, Chunk.ordinal, Document.filename, distance.label("dist"))
-                .join(Document, Chunk.document_id == Document.id)
-                .where(visibility_clause_for_id(Document, user_id))
-                .order_by(distance)
-                .limit(max_results)
-            )
-        ).all()
-    if not rows:
+    rows, any_documents = await query_document_chunks(query, max_results, user_id)
+    if not any_documents:
         return "No documents have been uploaded yet."
+    if not rows:
+        return NO_RELEVANT_PASSAGES
     return json.dumps(
         [
             {
@@ -193,7 +359,7 @@ async def search_documents(
                 "text": text[:400],
                 "relevance": round(1 - dist, 3),
             }
-            for text, ordinal, filename, dist in rows
+            for text, ordinal, filename, dist, _document_id in rows
         ],
         ensure_ascii=False,
     )
@@ -206,7 +372,7 @@ async def search_documents(
 
 _FETCH_TIMEOUT = 15.0
 _FETCH_MAX_BYTES = 2 * 1024 * 1024  # 2MB — guard against huge/streamed bodies
-_FETCH_TRUNCATE_CHARS = 6000
+_FETCH_TRUNCATE_CHARS = 4000  # lean: free models have small daily token allowances
 _FETCH_USER_AGENT = "Mozilla/5.0 (compatible; AgentFleetBot/1.0; +https://agentfleet.local)"
 
 
@@ -289,7 +455,7 @@ async def fetch_url(url: str) -> str:
     except _BlockedHost:
         return "Blocked: refusing to fetch internal address"
     except Exception as exc:
-        return f"Could not read page: {type(exc).__name__}"
+        return describe_fetch_error(exc)
 
     text = trafilatura.extract(html, include_links=False, favor_recall=True)
     if not text:
@@ -463,6 +629,277 @@ async def push_to_crm(contact_json: str) -> str:
         return f"CRM error: {type(exc).__name__}"
 
 
+# ── YouTube: public results page + watch page, no API key ────────────────────
+#
+# YouTube's public pages embed their data as JSON inside <script> tags
+# (`ytInitialData` on search results, `ytInitialPlayerResponse` on watch
+# pages). We locate the assignment and let json.JSONDecoder.raw_decode read
+# exactly one JSON value from there, instead of a fragile "up to </script>"
+# regex. Captions are NOT exposed to servers, so transcripts are unavailable —
+# the tool says so honestly rather than pretending.
+
+_YT_TIMEOUT = 12.0
+_YT_HEADERS = {
+    "User-Agent": (
+        "Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/537.36 "
+        "(KHTML, like Gecko) Chrome/124.0.0.0 Safari/537.36"
+    ),
+    "Accept-Language": "en-US,en;q=0.9",
+}
+_YT_DESCRIPTION_CHARS = 1500
+_YT_ID_RE = re.compile(r"^[A-Za-z0-9_-]{11}$")
+_YT_CHAPTER_RE = re.compile(r"^\(?((?:\d{1,2}:)?\d{1,2}:\d{2})\)?\s*[-–—:|]*\s*(.+)$")
+
+
+def _extract_json_after(html: str, marker: str):
+    """Decode the JSON value that follows `marker` (e.g. 'ytInitialData = ')."""
+    decoder = json.JSONDecoder()
+    pos = html.find(marker)
+    while pos != -1:
+        start = html.find("{", pos + len(marker) - 1)
+        # the value must begin right after the marker (only spaces between)
+        if start != -1 and not html[pos + len(marker) : start].strip():
+            try:
+                value, _ = decoder.raw_decode(html, start)
+                return value
+            except ValueError:
+                pass
+        pos = html.find(marker, pos + 1)
+    return None
+
+
+def _yt_is_consent_page(html: str, url: str = "") -> bool:
+    return "consent.youtube.com" in url or (
+        "consent.youtube.com" in html[:200000] and "ytInitialData" not in html
+    )
+
+
+def _yt_text(node) -> str:
+    """Text of a YouTube text object: {"simpleText": ..} or {"runs": [{"text": ..}]}."""
+    if not isinstance(node, dict):
+        return ""
+    if "simpleText" in node:
+        return str(node["simpleText"])
+    return "".join(str(r.get("text", "")) for r in node.get("runs", []) if isinstance(r, dict))
+
+
+def _yt_find_video_renderers(node, out: list) -> None:
+    """Depth-first walk collecting every `videoRenderer` object."""
+    if isinstance(node, dict):
+        for key, value in node.items():
+            if key == "videoRenderer" and isinstance(value, dict):
+                out.append(value)
+            else:
+                _yt_find_video_renderers(value, out)
+    elif isinstance(node, list):
+        for item in node:
+            _yt_find_video_renderers(item, out)
+
+
+def _parse_youtube_results(html: str, max_results: int) -> list[dict]:
+    data = _extract_json_after(html, "ytInitialData = ")
+    if data is None:
+        return []
+    renderers: list[dict] = []
+    _yt_find_video_renderers(data, renderers)
+    videos: list[dict] = []
+    seen: set[str] = set()
+    for r in renderers:
+        video_id = r.get("videoId")
+        endpoint = r.get("navigationEndpoint") or {}
+        if (
+            not isinstance(video_id, str)
+            or not _YT_ID_RE.match(video_id)
+            or video_id in seen
+            or "reelWatchEndpoint" in endpoint  # a Short
+        ):
+            continue
+        seen.add(video_id)
+        snippets = r.get("detailedMetadataSnippets") or []
+        snippet = _yt_text(snippets[0].get("snippetText")) if snippets else ""
+        videos.append(
+            {
+                "title": _yt_text(r.get("title")),
+                "channel": _yt_text(r.get("ownerText")),
+                "views": _yt_text(r.get("viewCountText")),
+                "length": _yt_text(r.get("lengthText")),
+                "published": _yt_text(r.get("publishedTimeText")),
+                "url": f"https://www.youtube.com/watch?v={video_id}",
+                "snippet": " ".join(snippet.split())[:200],
+            }
+        )
+        if len(videos) >= max_results:
+            break
+    return videos
+
+
+async def _yt_get(url: str, params: dict | None = None) -> httpx.Response:
+    async with httpx.AsyncClient(
+        timeout=_YT_TIMEOUT, follow_redirects=True, headers=_YT_HEADERS
+    ) as client:
+        return await client.get(url, params=params)
+
+
+_YT_FILLER = frozenset(
+    "tutorial tutorials best top learn video videos youtube course guide explained for beginners".split()
+)
+_YT_YEAR_RE = re.compile(r"^(19|20)\d\d$")
+_YT_RETRY_DELAY = 0.7
+
+
+def _simplify_youtube_query(query: str) -> str | None:
+    """Drop years and filler words; None if that empties or does not change the query."""
+    words = query.split()
+    kept = [w for w in words if not _YT_YEAR_RE.match(w) and w.lower() not in _YT_FILLER]
+    if not kept or len(kept) == len(words):
+        return None
+    return " ".join(kept)
+
+
+async def _yt_search_once(query: str, max_results: int) -> tuple[list[dict], str | None]:
+    """One fetch+parse. Returns (videos, problem); problem is a user-facing message or None."""
+    try:
+        res = await _yt_get("https://www.youtube.com/results", {"search_query": query})
+    except Exception as exc:
+        return [], f"YouTube search failed: {type(exc).__name__}"
+    html = res.text
+    if _yt_is_consent_page(html, str(res.url)):
+        return [], (
+            "YouTube showed a consent page instead of results, so no videos could be read. "
+            "Try web_search instead."
+        )
+    return _parse_youtube_results(html, max_results), None
+
+
+async def youtube_search(query: str, max_results: int = 6) -> str:
+    query = (query or "").strip()
+    if not query:
+        return "Please give a search query."
+    try:
+        max_results = max(1, min(int(max_results), 10))
+    except (TypeError, ValueError):
+        max_results = 6
+    # YouTube sometimes serves a page without parsable results: retry once,
+    # then once more with a simplified query (at most 2 extra fetches).
+    attempts = [query, query]
+    simplified = _simplify_youtube_query(query)
+    if simplified:
+        attempts.append(simplified)
+    videos: list[dict] = []
+    problem: str | None = None
+    used = query
+    for i, q in enumerate(attempts):
+        if i == 1:
+            await asyncio.sleep(_YT_RETRY_DELAY)
+        videos, problem = await _yt_search_once(q, max_results)
+        if problem and problem.startswith("YouTube showed a consent"):
+            return problem  # retrying will not get past a consent page
+        if videos:
+            used = q
+            break
+    if not videos:
+        if problem:
+            return problem
+        return (
+            f"No YouTube videos found for “{query}”. "
+            "Do not invent videos; tell the user none were found."
+        )
+    note = f" (simplified from “{query}”)" if used != query else ""
+    query_shown = used
+    lines = [f"Found {len(videos)} YouTube videos for “{query_shown}”{note}."]
+    for i, v in enumerate(videos, 1):
+        meta = " · ".join(x for x in (v["channel"], v["length"], v["views"], v["published"]) if x)
+        lines.append(f"{i}. {v['title']} — {meta}\n   {v['url']}")
+        if v["snippet"]:
+            lines.append(f"   {v['snippet']}")
+    return "\n".join(lines)
+
+
+def _yt_video_id(video: str) -> str | None:
+    video = (video or "").strip()
+    if _YT_ID_RE.match(video):
+        return video
+    parsed = urlparse(video if "://" in video else f"https://{video}")
+    host = (parsed.hostname or "").removeprefix("www.").removeprefix("m.")
+    if host == "youtu.be":
+        candidate = parsed.path.lstrip("/").split("/")[0]
+    elif host.endswith("youtube.com"):
+        if parsed.path == "/watch":
+            candidate = (parse_qs(parsed.query).get("v") or [""])[0]
+        else:
+            parts = [p for p in parsed.path.split("/") if p]
+            candidate = parts[1] if len(parts) >= 2 and parts[0] in ("shorts", "embed", "live") else ""
+    else:
+        return None
+    return candidate if _YT_ID_RE.match(candidate) else None
+
+
+def _yt_parse_chapters(description: str) -> list[str]:
+    chapters = []
+    for line in description.splitlines():
+        m = _YT_CHAPTER_RE.match(line.strip())
+        if m:
+            chapters.append(f"{m.group(1)} {m.group(2).strip()}")
+    # A single timestamp is probably not a chapter list.
+    return chapters if len(chapters) >= 2 else []
+
+
+def _yt_clock(seconds) -> str:
+    try:
+        total = int(seconds)
+    except (TypeError, ValueError):
+        return ""
+    h, rem = divmod(total, 3600)
+    m, s_ = divmod(rem, 60)
+    return f"{h}:{m:02d}:{s_:02d}" if h else f"{m}:{s_:02d}"
+
+
+async def youtube_video(video: str) -> str:
+    video_id = _yt_video_id(video)
+    if video_id is None:
+        return "That does not look like a YouTube link or video id."
+    try:
+        res = await _yt_get("https://www.youtube.com/watch", {"v": video_id})
+    except Exception as exc:
+        return f"YouTube lookup failed: {type(exc).__name__}"
+    html = res.text
+    if _yt_is_consent_page(html, str(res.url)):
+        return "YouTube showed a consent page instead of the video, so no details could be read."
+    player = _extract_json_after(html, "ytInitialPlayerResponse = ")
+    details = (player or {}).get("videoDetails") if isinstance(player, dict) else None
+    if not isinstance(details, dict) or not details.get("title"):
+        return (
+            f"YouTube did not share the page for video {video_id} with this server "
+            "(it often blocks data-centre addresses). Use the title, channel, length "
+            "and views from the YouTube search results instead."
+        )
+    micro = ((player.get("microformat") or {}).get("playerMicroformatRenderer")) or {}
+    description = str(details.get("shortDescription") or "")
+    views = details.get("viewCount")
+    try:
+        views_text = f"{int(views):,} views"
+    except (TypeError, ValueError):
+        views_text = ""
+    lines = [
+        f"YouTube video details: {details.get('title')}",
+        f"Channel: {details.get('author', 'unknown')}",
+        f"Length: {_yt_clock(details.get('lengthSeconds')) or 'unknown'}",
+    ]
+    if views_text:
+        lines.append(f"Views: {views_text}")
+    if micro.get("publishDate"):
+        lines.append(f"Published: {str(micro['publishDate'])[:10]}")
+    lines.append(f"URL: https://www.youtube.com/watch?v={video_id}")
+    if description:
+        cut = description[:_YT_DESCRIPTION_CHARS]
+        lines.append("Description:\n" + cut + ("…" if len(description) > len(cut) else ""))
+    chapters = _yt_parse_chapters(description)
+    if chapters:
+        lines.append("Chapters:\n" + "\n".join(chapters))
+    lines.append("Transcript: not available from this server.")
+    return "\n".join(lines)
+
+
 TOOLS: dict[str, dict] = {
     "web_search": {
         "spec": {
@@ -507,6 +944,53 @@ TOOLS: dict[str, dict] = {
             },
         },
         "run": fetch_url,
+    },
+    "youtube_search": {
+        "spec": {
+            "type": "function",
+            "function": {
+                "name": "youtube_search",
+                "description": (
+                    "Search YouTube and get real videos back: title, channel, length, views, "
+                    "published date, link and a short description snippet. No transcripts."
+                ),
+                "parameters": {
+                    "type": "object",
+                    "properties": {
+                        "query": {"type": "string", "description": "What to search YouTube for"},
+                        "max_results": {
+                            "type": "integer",
+                            "description": "How many videos to return (default 6, max 10)",
+                        },
+                    },
+                    "required": ["query"],
+                },
+            },
+        },
+        "run": youtube_search,
+    },
+    "youtube_video": {
+        "spec": {
+            "type": "function",
+            "function": {
+                "name": "youtube_video",
+                "description": (
+                    "Get details for one YouTube video: title, channel, length, views, "
+                    "publish date, description and chapters. Transcripts are not available."
+                ),
+                "parameters": {
+                    "type": "object",
+                    "properties": {
+                        "video": {
+                            "type": "string",
+                            "description": "A YouTube URL or the 11-character video id",
+                        },
+                    },
+                    "required": ["video"],
+                },
+            },
+        },
+        "run": youtube_video,
     },
     "search_documents": {
         "spec": {

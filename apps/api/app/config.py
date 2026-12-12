@@ -3,6 +3,12 @@ from functools import lru_cache
 from pydantic_settings import BaseSettings, SettingsConfigDict
 
 
+# The one shared identity every public-demo visitor signs in as (apps/web/auth.ts,
+# scripts/seed_demo_user.py). Defined once here so the rate limiter can tell it
+# apart from a real user.
+DEMO_ACCOUNT_EMAIL = "demo@agentfleet.local"
+
+
 class Settings(BaseSettings):
     model_config = SettingsConfigDict(env_file=".env", extra="ignore")
 
@@ -73,6 +79,15 @@ class Settings(BaseSettings):
     # in app/worker.py, survives an API restart; set by compose/k8s).
     orchestrator_mode: str = "inprocess"  # "arq" | "inprocess"
 
+    # Fire due schedules from a background task inside the API process, for
+    # deployments with no arq worker/Redis. Ignored when orchestrator_mode is
+    # "arq" (the worker's cron job does it). Env: SCHEDULER_INPROCESS=1
+    scheduler_inprocess: bool = False
+    # Shared demo only (demo_login_enabled): most missions the schedule poller
+    # may start per UTC day, across all schedules. Run-now is not counted.
+    # Env: DEMO_SCHEDULED_RUNS_PER_DAY
+    demo_scheduled_runs_per_day: int = 3
+
     free_llm_base_url: str = "http://localhost:3001/v1"
     free_llm_key: str = ""
     default_model: str = "openai/gpt-oss-120b"
@@ -106,6 +121,51 @@ class Settings(BaseSettings):
     # latency; anything beyond that is self-heal's job, not the SDK's.
     llm_max_retries: int = 1
 
+    # Model failover chain (app/llm_resilience.py). Free-tier models get
+    # retired or rate-limited without warning, so every LLM call can walk an
+    # ordered list of known-good models instead of failing on the first 503.
+    #
+    # Comma-separated, best model first, e.g.
+    # "cloudflare-ai/@cf/meta/llama-3.3-70b-instruct-fp8-fast,cloudflare-ai/@cf/meta/llama-3.1-8b-instruct-fast".
+    # EMPTY (default) -> failover is OFF and every call behaves exactly as
+    # before this setting existed (one model, errors propagate unchanged).
+    llm_model_chain: str = ""
+    # Model ids that mean "the router decides" (e.g. OmniRoute's
+    # auto/best-chat, which tries dozens of models and often exhausts its own
+    # retry budget). When the chain above is non-empty, a request for one of
+    # these is served by the chain instead and the alias itself is never
+    # called. Comma-separated.
+    llm_router_aliases: str = "auto/best-chat"
+    # Most models tried for ONE call (the requested model + chain, capped).
+    llm_chain_max_attempts: int = 6
+    # Short pause before moving to the next model, in seconds. Tests set 0.
+    llm_chain_backoff_seconds: float = 0.4
+    # Streaming calls: how long to wait for the FIRST chunk from a model
+    # before giving up on it and trying the next one. Once a chunk has
+    # arrived the stream is committed to that model (no mid-answer switch).
+    llm_first_token_timeout_seconds: float = 40.0
+    # Output cap for every chat completion whose caller did not set one.
+    # Without it the router applies its own tiny default (256 tokens on the
+    # free Cloudflare models) and answers are cut mid-sentence. Callers that
+    # pass max_tokens / max_completion_tokens themselves keep their value.
+    llm_max_output_tokens: int = 1500
+    # Comma-separated model-id prefixes whose real token streams are LOSSY:
+    # the free router drops stream chunks that are only a number ("2026",
+    # "12"), so streamed answers lose digits. For these models a stream=True
+    # request is answered with one normal (non-stream) call and replayed to
+    # the caller as stream chunks, so the text arrives complete. Empty = off.
+    llm_destream_prefixes: str = "cloudflare-ai/"
+
+    # Self-Improving Lab (read with getattr by the lab worker's code): the
+    # model that plays the support team, the coach that rewrites the
+    # playbook, and the judge that scores replies. Empty -> the lab picks
+    # its own default from the chain. cycles_per_day caps how many improve
+    # cycles visitors may start per day (each one spends free-model quota).
+    lab_team_model: str = ""
+    lab_coach_model: str = ""
+    lab_judge_model: str = ""
+    lab_cycles_per_day: int = 20
+
     # Shared HS256 JWT signing secret (Phase 12 B): same value the web app
     # uses to mint tokens. Blank -> app.auth.current_user fails CLOSED (503),
     # never open. Env: AUTH_SECRET.
@@ -124,6 +184,11 @@ class Settings(BaseSettings):
     checkpointer: str = "postgres"  # "postgres" | "memory"
 
     searxng_url: str = "http://localhost:8081"
+
+    # search_documents drops passages whose relevance (1 - cosine distance)
+    # is below this. Measured with bge-small-en-v1.5: unrelated queries score
+    # 0.42-0.58, real questions about a document 0.75-0.81.
+    doc_search_min_relevance: float = 0.6
 
     # New-agent integrations (Phase 10 H): leave blank to disable that
     # agent's external action — the agent still loads and runs, it just
@@ -175,6 +240,13 @@ class Settings(BaseSettings):
     rate_limit_chat: str = "30/minute"
     rate_limit_upload: str = "10/minute"
     rate_limit_public: str = "60/minute"
+    # Actions that start LLM work (launch a mission, run a workflow, run a
+    # schedule now, webhook test/trigger, playground, evals, lab cycle). Two
+    # windows at once, `limits` ";"-separated. In the public demo the key is
+    # per visitor IP (see app/ratelimit.py). Env: RATE_LIMIT_EXPENSIVE
+    # 30 an hour leaves room for a full live walkthrough of every feature
+    # (a mission plus its approvals, workflows, evals, lab) from one address.
+    rate_limit_expensive: str = "30/hour;100/day"
     # Set to true (env RATE_LIMIT_DISABLED=1) to turn all rate limiting off —
     # used by the test suite (tests/conftest.py) and available for local dev.
     rate_limit_disabled: bool = False
@@ -188,6 +260,10 @@ class Settings(BaseSettings):
     # for /health reporting and the Space boot seed gate; it is not itself
     # an auth bypass. Env: DEMO_LOGIN_ENABLED=1
     demo_login_enabled: bool = False
+    # Shared demo only: schedules and webhooks are visible to every visitor,
+    # so creating a new one is refused (409) once this many exist.
+    demo_max_schedules: int = 25
+    demo_max_webhooks: int = 25
 
     # Deploy safety (Phase 12 F2): load the fastembed model in a background
     # thread at API startup so the first document upload doesn't eat the

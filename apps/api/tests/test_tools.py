@@ -47,3 +47,39 @@ def test_fetch_url_blocks_loopback_address() -> None:
 def test_fetch_url_blocks_localhost_hostname() -> None:
     result = asyncio.run(run_tool("fetch_url", {"url": "http://localhost/"}))
     assert result == "Blocked: refusing to fetch internal address"
+
+
+# --- document search relevance floor and plain-English fetch errors -------------------
+
+
+def test_filter_relevant_rows_drops_weak_matches() -> None:
+    from app.tools import filter_relevant_rows
+
+    rows = [
+        ("strong", 0, "a.txt", 0.2),  # relevance 0.8
+        ("edge", 1, "a.txt", 0.4),  # relevance 0.6 -> kept (>=)
+        ("unrelated", 2, "b.txt", 0.55),  # relevance 0.45
+    ]
+    kept = filter_relevant_rows(rows, 0.6)
+    assert [r[0] for r in kept] == ["strong", "edge"]
+    assert filter_relevant_rows(rows, 0.9) == []
+    assert len(filter_relevant_rows(rows, 0.0)) == 3
+
+
+def test_fetch_errors_are_plain_english() -> None:
+    import httpx
+
+    from app.tools import describe_fetch_error
+
+    request = httpx.Request("GET", "https://example.com/x")
+    status = httpx.HTTPStatusError(
+        "boom", request=request, response=httpx.Response(404, request=request)
+    )
+    assert describe_fetch_error(status) == "Could not read page: the site answered 404"
+    assert describe_fetch_error(httpx.ReadTimeout("slow")) == (
+        "Could not read page: the site did not answer in time"
+    )
+    assert describe_fetch_error(httpx.ConnectTimeout("slow")) == (
+        "Could not read page: the site did not answer in time"
+    )
+    assert describe_fetch_error(RuntimeError("x")) == "Could not read page: the request failed"

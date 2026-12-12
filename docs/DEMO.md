@@ -58,7 +58,7 @@ A 3–5 minute walkthrough for a portfolio recording. Follow the scenes in order
 ## Scene 7 — Usage: cost budgets (30s)
 
 1. Go to **Usage**. Show today's token/cost totals ticking up from the calls made so far in the recording.
-2. Point at the global budget and one agent-scoped budget (daily token limit / daily $ limit).
+2. Point at the global budget (daily token limit / daily $ limit). A hosted demo (`DEMO_LOGIN_ENABLED=1`) shows budgets read-only; on a copy without demo login you can also add an agent-scoped budget here.
 3. **Say:** "Every assistant message is metered for tokens, cost, and latency. Budgets are enforced per-agent and globally — cross the cap and the next call is blocked with a clear message instead of silently overspending."
 
 ## Scene 8 — Evals: run one, show the CI gate (30–45s)

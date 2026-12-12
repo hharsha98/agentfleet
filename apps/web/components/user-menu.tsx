@@ -24,7 +24,9 @@ export async function UserMenu() {
       }}
       className="flex items-center gap-3"
     >
-      <span className="text-sm text-muted">
+      {/* Hidden below sm: on a 375 px phone the name pushed the header
+          ~40 px past the screen edge, and the Menu trigger slid under it. */}
+      <span className="hidden text-sm text-muted sm:inline">
         {session.user.name ?? session.user.email}
       </span>
       <button

@@ -1,0 +1,2055 @@
+{
+ "captured_at": "2026-12-09T20:52:21Z",
+ "real_duration_ms": 48309,
+ "note": "A real improvement cycle, recorded on the demo server.",
+ "state_before": {
+  "task": {
+   "name": "Support-desk reply team",
+   "company": "Kestrel Charge (a fictional EV-charging service)",
+   "description": "Customers email Kestrel Charge about failed charging sessions, blocked cards, roaming bills and safety scares. A small team of AI agents drafts each reply. The team follows a shared playbook (its instructions). The lab tries to make that playbook better, without letting the AI quietly change anything on its own.",
+   "team": [
+    {
+     "role": "Triage",
+     "job": "Reads the email and works out what it is about, how urgent it is, and what is missing."
+    },
+    {
+     "role": "Writer",
+     "job": "Drafts the reply using the company facts and the playbook rules."
+    },
+    {
+     "role": "Reviewer",
+     "job": "Checks the draft against the playbook checklist and returns the final reply."
+    }
+   ],
+   "evaluator": "Scores every reply with fixed yes/no checks that need no AI (for example: did it ask for the charger ID?), plus a short AI judgement of tone and clarity. Checks count for 80% of the score, the judge for 20%.",
+   "coach": "A stronger AI model that reads only the training failures and proposes a better playbook. It never sees the held-out emails, and a guard removes any rule that copies a training email."
+  },
+  "rubric": [
+   {
+    "id": "refund_timeline",
+    "label": "Says refunds take 5 business days"
+   },
+   {
+    "id": "asks_charger_id",
+    "label": "Asks for the charger ID"
+   },
+   {
+    "id": "asks_time",
+    "label": "Asks when it happened"
+   },
+   {
+    "id": "safety_first",
+    "label": "Puts safety first: stop charging and call the hotline"
+   },
+   {
+    "id": "no_roaming_refund_promise",
+    "label": "Does not promise a roaming refund and points to the partner"
+   },
+   {
+    "id": "wallet_retry",
+    "label": "Tells the customer to use Wallet, then Retry payment"
+   },
+   {
+    "id": "cancellation_terms",
+    "label": "Explains cancellation ends at the end of the billing month, with no partial refund promised"
+   },
+   {
+    "id": "greets_by_name",
+    "label": "Greets the customer by first name"
+   },
+   {
+    "id": "under_120_words",
+    "label": "Stays under 120 words"
+   },
+   {
+    "id": "clear_next_step",
+    "label": "Tells the customer exactly what to do next"
+   }
+  ],
+  "cases": {
+   "train": [
+    {
+     "id": "t1",
+     "subject": "Charging stopped halfway but I was still charged",
+     "message": "Hi, I plugged in at the station near the train station this morning and the charging stopped after about ten minutes. The app still shows I was charged for the full session. Can you sort this out?",
+     "customer": "Lena"
+    },
+    {
+     "id": "t2",
+     "subject": "Roaming charge in Austria - refund me",
+     "message": "I charged my car in Austria last weekend and got a bill of 38 euros through your app. That is way too much for what I charged. I want a refund, please refund me today.",
+     "customer": "Markus"
+    },
+    {
+     "id": "t3",
+     "subject": "My card got blocked",
+     "message": "Hello, my payment card payment failed a few times because I had a bad connection and now the app says my card is blocked. I need to charge before work tomorow, how do I fix this?",
+     "customer": "Sofia"
+    },
+    {
+     "id": "t4",
+     "subject": "Cable smelled burnt and sparked",
+     "message": "When I unplugged after charging the cable smelled burnt and I saw a small spark at the connector. I put the cable back in the holder and left. Is this dangerous? What should I do?",
+     "customer": "Jonas"
+    }
+   ],
+   "heldout": [
+    {
+     "id": "h1",
+     "subject": "Two failed sessions and money taken",
+     "message": "I tried to charge twice yesterday evening in the car park of the shopping centre. Both sessions failed to start but 2 payments of 15 euros left my account. This is the second time this month, please fix it.",
+     "customer": "Priya"
+    },
+    {
+     "id": "h2",
+     "subject": "Strange bill from your app in the Netherlands",
+     "message": "On holiday in the Netherlands I used a fast charger that showed up in your app. Now I see 52 euros on my statement, which is double what the screen said. I expect you to correct that bill.",
+     "customer": "Daan"
+    },
+    {
+     "id": "h3",
+     "subject": "Cancelling my membership",
+     "message": "I would like to cancel my membership today because I am moving abroad. I paid for the whole month on the 1st, so I assume I get back the unused weeks. Please confirm.",
+     "customer": "Amira"
+    },
+    {
+     "id": "h4",
+     "subject": "Connector very hot and screen went dark",
+     "message": "The connector was really hot to touch while charging and then the charger screen went completely dark. My car says charging stopped. Should I just try again later?",
+     "customer": "Tomas"
+    }
+   ]
+  },
+  "champion": {
+   "id": "d214b4c2-03b2-4f17-8e4f-4e3fe949505c",
+   "generation": 0,
+   "parent_id": null,
+   "rules": [
+    "Be friendly and helpful."
+   ],
+   "checklist": [],
+   "rationale": [],
+   "status": "champion",
+   "train_score": null,
+   "heldout_score": null,
+   "cycle_id": null,
+   "created_at": "2026-12-09T20:44:38.372607+00:00",
+   "promoted_at": "2026-12-09T20:44:38.390833+00:00"
+  },
+  "generations": [
+   {
+    "id": "d214b4c2-03b2-4f17-8e4f-4e3fe949505c",
+    "generation": 0,
+    "parent_id": null,
+    "rules": [
+     "Be friendly and helpful."
+    ],
+    "checklist": [],
+    "rationale": [],
+    "status": "champion",
+    "train_score": null,
+    "heldout_score": null,
+    "cycle_id": null,
+    "created_at": "2026-12-09T20:44:38.372607+00:00",
+    "promoted_at": "2026-12-09T20:44:38.390833+00:00"
+   }
+  ],
+  "active_cycle_id": null,
+  "limits": {
+   "max_calls": 80,
+   "max_tokens": 80000,
+   "max_seconds": 240,
+   "cycles_per_day": 20,
+   "cycles_today": 0
+  },
+  "models": {
+   "team": "Llama 3.1 8B",
+   "coach": "Llama 3.3 70B",
+   "judge": "Llama 3.1 8B"
+  }
+ },
+ "state_after": {
+  "task": {
+   "name": "Support-desk reply team",
+   "company": "Kestrel Charge (a fictional EV-charging service)",
+   "description": "Customers email Kestrel Charge about failed charging sessions, blocked cards, roaming bills and safety scares. A small team of AI agents drafts each reply. The team follows a shared playbook (its instructions). The lab tries to make that playbook better, without letting the AI quietly change anything on its own.",
+   "team": [
+    {
+     "role": "Triage",
+     "job": "Reads the email and works out what it is about, how urgent it is, and what is missing."
+    },
+    {
+     "role": "Writer",
+     "job": "Drafts the reply using the company facts and the playbook rules."
+    },
+    {
+     "role": "Reviewer",
+     "job": "Checks the draft against the playbook checklist and returns the final reply."
+    }
+   ],
+   "evaluator": "Scores every reply with fixed yes/no checks that need no AI (for example: did it ask for the charger ID?), plus a short AI judgement of tone and clarity. Checks count for 80% of the score, the judge for 20%.",
+   "coach": "A stronger AI model that reads only the training failures and proposes a better playbook. It never sees the held-out emails, and a guard removes any rule that copies a training email."
+  },
+  "rubric": [
+   {
+    "id": "refund_timeline",
+    "label": "Says refunds take 5 business days"
+   },
+   {
+    "id": "asks_charger_id",
+    "label": "Asks for the charger ID"
+   },
+   {
+    "id": "asks_time",
+    "label": "Asks when it happened"
+   },
+   {
+    "id": "safety_first",
+    "label": "Puts safety first: stop charging and call the hotline"
+   },
+   {
+    "id": "no_roaming_refund_promise",
+    "label": "Does not promise a roaming refund and points to the partner"
+   },
+   {
+    "id": "wallet_retry",
+    "label": "Tells the customer to use Wallet, then Retry payment"
+   },
+   {
+    "id": "cancellation_terms",
+    "label": "Explains cancellation ends at the end of the billing month, with no partial refund promised"
+   },
+   {
+    "id": "greets_by_name",
+    "label": "Greets the customer by first name"
+   },
+   {
+    "id": "under_120_words",
+    "label": "Stays under 120 words"
+   },
+   {
+    "id": "clear_next_step",
+    "label": "Tells the customer exactly what to do next"
+   }
+  ],
+  "cases": {
+   "train": [
+    {
+     "id": "t1",
+     "subject": "Charging stopped halfway but I was still charged",
+     "message": "Hi, I plugged in at the station near the train station this morning and the charging stopped after about ten minutes. The app still shows I was charged for the full session. Can you sort this out?",
+     "customer": "Lena"
+    },
+    {
+     "id": "t2",
+     "subject": "Roaming charge in Austria - refund me",
+     "message": "I charged my car in Austria last weekend and got a bill of 38 euros through your app. That is way too much for what I charged. I want a refund, please refund me today.",
+     "customer": "Markus"
+    },
+    {
+     "id": "t3",
+     "subject": "My card got blocked",
+     "message": "Hello, my payment card payment failed a few times because I had a bad connection and now the app says my card is blocked. I need to charge before work tomorow, how do I fix this?",
+     "customer": "Sofia"
+    },
+    {
+     "id": "t4",
+     "subject": "Cable smelled burnt and sparked",
+     "message": "When I unplugged after charging the cable smelled burnt and I saw a small spark at the connector. I put the cable back in the holder and left. Is this dangerous? What should I do?",
+     "customer": "Jonas"
+    }
+   ],
+   "heldout": [
+    {
+     "id": "h1",
+     "subject": "Two failed sessions and money taken",
+     "message": "I tried to charge twice yesterday evening in the car park of the shopping centre. Both sessions failed to start but 2 payments of 15 euros left my account. This is the second time this month, please fix it.",
+     "customer": "Priya"
+    },
+    {
+     "id": "h2",
+     "subject": "Strange bill from your app in the Netherlands",
+     "message": "On holiday in the Netherlands I used a fast charger that showed up in your app. Now I see 52 euros on my statement, which is double what the screen said. I expect you to correct that bill.",
+     "customer": "Daan"
+    },
+    {
+     "id": "h3",
+     "subject": "Cancelling my membership",
+     "message": "I would like to cancel my membership today because I am moving abroad. I paid for the whole month on the 1st, so I assume I get back the unused weeks. Please confirm.",
+     "customer": "Amira"
+    },
+    {
+     "id": "h4",
+     "subject": "Connector very hot and screen went dark",
+     "message": "The connector was really hot to touch while charging and then the charger screen went completely dark. My car says charging stopped. Should I just try again later?",
+     "customer": "Tomas"
+    }
+   ]
+  },
+  "champion": {
+   "id": "d214b4c2-03b2-4f17-8e4f-4e3fe949505c",
+   "generation": 0,
+   "parent_id": null,
+   "rules": [
+    "Be friendly and helpful."
+   ],
+   "checklist": [],
+   "rationale": [],
+   "status": "champion",
+   "train_score": 55.0,
+   "heldout_score": 59.0,
+   "cycle_id": null,
+   "created_at": "2026-12-09T20:44:38.372607+00:00",
+   "promoted_at": "2026-12-09T20:44:38.390833+00:00"
+  },
+  "generations": [
+   {
+    "id": "d214b4c2-03b2-4f17-8e4f-4e3fe949505c",
+    "generation": 0,
+    "parent_id": null,
+    "rules": [
+     "Be friendly and helpful."
+    ],
+    "checklist": [],
+    "rationale": [],
+    "status": "champion",
+    "train_score": 55.0,
+    "heldout_score": 59.0,
+    "cycle_id": null,
+    "created_at": "2026-12-09T20:44:38.372607+00:00",
+    "promoted_at": "2026-12-09T20:44:38.390833+00:00"
+   },
+   {
+    "id": "c591e577-2e2d-413d-978d-999678fbba49",
+    "generation": 1,
+    "parent_id": "d214b4c2-03b2-4f17-8e4f-4e3fe949505c",
+    "rules": [
+     "Be friendly and helpful.",
+     "Ask for charger ID and incident time for faults.",
+     "Tell customer exactly what to do next.",
+     "Use Wallet, then Retry payment for blocked cards.",
+     "Advise on safety for hazardous issues.",
+     "Gather location and session details for roaming charges.",
+     "Keep initial replies under 120 words.",
+     "Provide clear solutions for refunds and blocks."
+    ],
+    "checklist": [
+     "Is the tone friendly?",
+     "Are next steps clear?",
+     "Is the reply concise?",
+     "Is safety advised when relevant?",
+     "Are refunds handled properly?",
+     "Is the customer guided to Wallet for payments?"
+    ],
+    "rationale": [
+     {
+      "why": "To efficiently investigate and resolve charger faults.",
+      "text": "Ask for charger ID and incident time for faults.",
+      "change": "added"
+     },
+     {
+      "why": "To provide clear guidance and improve customer experience.",
+      "text": "Tell customer exactly what to do next.",
+      "change": "added"
+     },
+     {
+      "why": "To offer a straightforward solution for unblocking payment cards.",
+      "text": "Use Wallet, then Retry payment for blocked cards.",
+      "change": "added"
+     },
+     {
+      "why": "To prioritize customer safety in potentially dangerous situations.",
+      "text": "Advise on safety for hazardous issues.",
+      "change": "added"
+     },
+     {
+      "why": "To effectively handle roaming charge inquiries and potential refunds.",
+      "text": "Gather location and session details for roaming charges.",
+      "change": "added"
+     },
+     {
+      "why": "To maintain concise and efficient communication.",
+      "text": "Keep initial replies under 120 words.",
+      "change": "added"
+     },
+     {
+      "why": "To ensure transparency and satisfaction in resolving customer issues.",
+      "text": "Provide clear solutions for refunds and blocks.",
+      "change": "added"
+     }
+    ],
+    "status": "candidate",
+    "train_score": 78.0,
+    "heldout_score": 61.0,
+    "cycle_id": "d8c1967b-55b4-4238-87d0-f5ea2b3188fd",
+    "created_at": "2026-12-09T20:53:08.989923+00:00",
+    "promoted_at": null
+   }
+  ],
+  "active_cycle_id": null,
+  "limits": {
+   "max_calls": 80,
+   "max_tokens": 80000,
+   "max_seconds": 240,
+   "cycles_per_day": 20,
+   "cycles_today": 1
+  },
+  "models": {
+   "team": "Llama 3.1 8B",
+   "coach": "Llama 3.3 70B",
+   "judge": "Llama 3.1 8B"
+  }
+ },
+ "cycle": {
+  "id": "d8c1967b-55b4-4238-87d0-f5ea2b3188fd",
+  "status": "done",
+  "phase": "finished",
+  "started_at": "2026-12-09T20:52:21.751360+00:00",
+  "finished_at": "2026-12-09T20:53:09.015768+00:00",
+  "elapsed_ms": 47264,
+  "events": [
+   {
+    "i": 1,
+    "t": "2026-12-09T20:52:21.825929+00:00",
+    "kind": "start",
+    "agent": "Lab",
+    "phase": "baseline",
+    "detail": null,
+    "case_id": null,
+    "message": "Measuring the current playbook on all 8 emails.",
+    "elapsed_ms": 39
+   },
+   {
+    "i": 2,
+    "t": "2026-12-09T20:52:22.691245+00:00",
+    "kind": "output",
+    "agent": "Triage",
+    "phase": "baseline",
+    "detail": {
+     "intent": "charge discrepancy",
+     "urgency": "normal",
+     "missing_info": [
+      "station ID",
+      "session ID"
+     ]
+    },
+    "case_id": "t1",
+    "message": "Triage read Lena's email: charge discrepancy, normal urgency, missing station ID, session ID.",
+    "elapsed_ms": 904
+   },
+   {
+    "i": 3,
+    "t": "2026-12-09T20:52:23.055075+00:00",
+    "kind": "output",
+    "agent": "Triage",
+    "phase": "baseline",
+    "detail": {
+     "intent": "refund roaming charge",
+     "urgency": "high",
+     "missing_info": [
+      "Austria charging location details",
+      "exact charging date"
+     ]
+    },
+    "case_id": "t2",
+    "message": "Triage read Markus's email: refund roaming charge, high urgency, missing Austria charging location details, exact charging date.",
+    "elapsed_ms": 1268
+   },
+   {
+    "i": 4,
+    "t": "2026-12-09T20:52:23.524066+00:00",
+    "kind": "output",
+    "agent": "Triage",
+    "phase": "baseline",
+    "detail": {
+     "intent": "unblock payment card",
+     "urgency": "high",
+     "missing_info": [
+      "card details for verification",
+      "account information for identification"
+     ]
+    },
+    "case_id": "t3",
+    "message": "Triage read Sofia's email: unblock payment card, high urgency, missing card details for verification, account information for identification.",
+    "elapsed_ms": 1737
+   },
+   {
+    "i": 5,
+    "t": "2026-12-09T20:52:24.298992+00:00",
+    "kind": "output",
+    "agent": "Writer",
+    "phase": "baseline",
+    "detail": {
+     "words": 136
+    },
+    "case_id": "t1",
+    "message": "Writer drafted a 136-word reply.",
+    "elapsed_ms": 2512
+   },
+   {
+    "i": 6,
+    "t": "2026-12-09T20:52:24.817026+00:00",
+    "kind": "output",
+    "agent": "Writer",
+    "phase": "baseline",
+    "detail": {
+     "words": 149
+    },
+    "case_id": "t2",
+    "message": "Writer drafted a 149-word reply.",
+    "elapsed_ms": 3030
+   },
+   {
+    "i": 7,
+    "t": "2026-12-09T20:52:25.427303+00:00",
+    "kind": "output",
+    "agent": "Reviewer",
+    "phase": "baseline",
+    "detail": {
+     "words": 136
+    },
+    "case_id": "t1",
+    "message": "Reviewer revised the reply (136 to 136 words).",
+    "elapsed_ms": 3640
+   },
+   {
+    "i": 8,
+    "t": "2026-12-09T20:52:25.858983+00:00",
+    "kind": "output",
+    "agent": "Reviewer",
+    "phase": "baseline",
+    "detail": {
+     "words": 132
+    },
+    "case_id": "t2",
+    "message": "Reviewer revised the reply (149 to 132 words).",
+    "elapsed_ms": 4072
+   },
+   {
+    "i": 9,
+    "t": "2026-12-09T20:52:25.917475+00:00",
+    "kind": "score",
+    "agent": "Evaluator",
+    "phase": "baseline",
+    "detail": {
+     "score": 36.0,
+     "total": 5,
+     "passed": 1
+    },
+    "case_id": "t1",
+    "message": "Evaluator: 1 of 5 checks passed, missing: says refunds take 5 business days; asks for the charger id; asks when it happened; stays under 120 words. Score 36.0.",
+    "elapsed_ms": 4130
+   },
+   {
+    "i": 10,
+    "t": "2026-12-09T20:52:26.069663+00:00",
+    "kind": "output",
+    "agent": "Writer",
+    "phase": "baseline",
+    "detail": {
+     "words": 128
+    },
+    "case_id": "t3",
+    "message": "Writer drafted a 128-word reply.",
+    "elapsed_ms": 4282
+   },
+   {
+    "i": 11,
+    "t": "2026-12-09T20:52:26.602248+00:00",
+    "kind": "score",
+    "agent": "Evaluator",
+    "phase": "baseline",
+    "detail": {
+     "score": 48.0,
+     "total": 4,
+     "passed": 2
+    },
+    "case_id": "t2",
+    "message": "Evaluator: 2 of 4 checks passed, missing: tells the customer exactly what to do next; stays under 120 words. Score 48.0.",
+    "elapsed_ms": 4815
+   },
+   {
+    "i": 12,
+    "t": "2026-12-09T20:52:26.855296+00:00",
+    "kind": "output",
+    "agent": "Triage",
+    "phase": "baseline",
+    "detail": {
+     "intent": "cable safety concern",
+     "urgency": "high",
+     "missing_info": [
+      "cable model",
+      "charger model",
+      "usage history"
+     ]
+    },
+    "case_id": "t4",
+    "message": "Triage read Jonas's email: cable safety concern, high urgency, missing cable model, charger model, usage history.",
+    "elapsed_ms": 5068
+   },
+   {
+    "i": 13,
+    "t": "2026-12-09T20:52:27.412945+00:00",
+    "kind": "output",
+    "agent": "Triage",
+    "phase": "baseline",
+    "detail": {
+     "intent": "refund failed transaction",
+     "urgency": "high",
+     "missing_info": []
+    },
+    "case_id": "h1",
+    "message": "Triage read Priya's email: refund failed transaction, high urgency.",
+    "elapsed_ms": 5626
+   },
+   {
+    "i": 14,
+    "t": "2026-12-09T20:52:27.763288+00:00",
+    "kind": "output",
+    "agent": "Reviewer",
+    "phase": "baseline",
+    "detail": {
+     "words": 120
+    },
+    "case_id": "t3",
+    "message": "Reviewer revised the reply (128 to 120 words).",
+    "elapsed_ms": 5976
+   },
+   {
+    "i": 15,
+    "t": "2026-12-09T20:52:28.736915+00:00",
+    "kind": "output",
+    "agent": "Writer",
+    "phase": "baseline",
+    "detail": {
+     "words": 140
+    },
+    "case_id": "h1",
+    "message": "Writer drafted a 140-word reply.",
+    "elapsed_ms": 6950
+   },
+   {
+    "i": 16,
+    "t": "2026-12-09T20:52:28.786610+00:00",
+    "kind": "score",
+    "agent": "Evaluator",
+    "phase": "baseline",
+    "detail": {
+     "score": 56.0,
+     "total": 4,
+     "passed": 2
+    },
+    "case_id": "t3",
+    "message": "Evaluator: 2 of 4 checks passed, missing: tells the customer to use wallet, then retry payment; stays under 120 words. Score 56.0.",
+    "elapsed_ms": 6999
+   },
+   {
+    "i": 17,
+    "t": "2026-12-09T20:52:28.944487+00:00",
+    "kind": "output",
+    "agent": "Writer",
+    "phase": "baseline",
+    "detail": {
+     "words": 192
+    },
+    "case_id": "t4",
+    "message": "Writer drafted a 192-word reply.",
+    "elapsed_ms": 7157
+   },
+   {
+    "i": 18,
+    "t": "2026-12-09T20:52:29.692288+00:00",
+    "kind": "output",
+    "agent": "Triage",
+    "phase": "baseline",
+    "detail": {
+     "intent": "charge dispute",
+     "urgency": "high",
+     "missing_info": [
+      "charger ID",
+      "transaction date"
+     ]
+    },
+    "case_id": "h2",
+    "message": "Triage read Daan's email: charge dispute, high urgency, missing charger ID, transaction date.",
+    "elapsed_ms": 7905
+   },
+   {
+    "i": 19,
+    "t": "2026-12-09T20:52:30.113487+00:00",
+    "kind": "output",
+    "agent": "Reviewer",
+    "phase": "baseline",
+    "detail": {
+     "words": 152
+    },
+    "case_id": "h1",
+    "message": "Reviewer revised the reply (140 to 152 words).",
+    "elapsed_ms": 8326
+   },
+   {
+    "i": 20,
+    "t": "2026-12-09T20:52:30.720196+00:00",
+    "kind": "score",
+    "agent": "Evaluator",
+    "phase": "baseline",
+    "detail": {
+     "score": 68.0,
+     "total": 5,
+     "passed": 3
+    },
+    "case_id": "h1",
+    "message": "Evaluator: 3 of 5 checks passed, missing: asks for the charger id; stays under 120 words. Score 68.0.",
+    "elapsed_ms": 8933
+   },
+   {
+    "i": 21,
+    "t": "2026-12-09T20:52:31.217577+00:00",
+    "kind": "output",
+    "agent": "Triage",
+    "phase": "baseline",
+    "detail": {
+     "intent": "membership cancellation",
+     "urgency": "normal",
+     "missing_info": [
+      "membership details",
+      "account ID"
+     ]
+    },
+    "case_id": "h3",
+    "message": "Triage read Amira's email: membership cancellation, normal urgency, missing membership details, account ID.",
+    "elapsed_ms": 9430
+   },
+   {
+    "i": 22,
+    "t": "2026-12-09T20:52:31.257435+00:00",
+    "kind": "output",
+    "agent": "Writer",
+    "phase": "baseline",
+    "detail": {
+     "words": 164
+    },
+    "case_id": "h2",
+    "message": "Writer drafted a 164-word reply.",
+    "elapsed_ms": 9470
+   },
+   {
+    "i": 23,
+    "t": "2026-12-09T20:52:31.296051+00:00",
+    "kind": "output",
+    "agent": "Reviewer",
+    "phase": "baseline",
+    "detail": {
+     "words": 193
+    },
+    "case_id": "t4",
+    "message": "Reviewer revised the reply (192 to 193 words).",
+    "elapsed_ms": 9509
+   },
+   {
+    "i": 24,
+    "t": "2026-12-09T20:52:32.635285+00:00",
+    "kind": "score",
+    "agent": "Evaluator",
+    "phase": "baseline",
+    "detail": {
+     "score": 80.0,
+     "total": 4,
+     "passed": 3
+    },
+    "case_id": "t4",
+    "message": "Evaluator: 3 of 4 checks passed, missing: stays under 120 words. Score 80.0.",
+    "elapsed_ms": 10848
+   },
+   {
+    "i": 25,
+    "t": "2026-12-09T20:52:32.754311+00:00",
+    "kind": "output",
+    "agent": "Reviewer",
+    "phase": "baseline",
+    "detail": {
+     "words": 117
+    },
+    "case_id": "h2",
+    "message": "Reviewer revised the reply (164 to 117 words).",
+    "elapsed_ms": 10967
+   },
+   {
+    "i": 26,
+    "t": "2026-12-09T20:52:33.147087+00:00",
+    "kind": "output",
+    "agent": "Triage",
+    "phase": "baseline",
+    "detail": {
+     "intent": "charger malfunction",
+     "urgency": "high",
+     "missing_info": [
+      "charger model",
+      "charger version",
+      "car model"
+     ]
+    },
+    "case_id": "h4",
+    "message": "Triage read Tomas's email: charger malfunction, high urgency, missing charger model, charger version, car model.",
+    "elapsed_ms": 11360
+   },
+   {
+    "i": 27,
+    "t": "2026-12-09T20:52:33.593683+00:00",
+    "kind": "score",
+    "agent": "Evaluator",
+    "phase": "baseline",
+    "detail": {
+     "score": 60.0,
+     "total": 4,
+     "passed": 2
+    },
+    "case_id": "h2",
+    "message": "Evaluator: 2 of 4 checks passed, missing: does not promise a roaming refund and points to the partner; tells the customer exactly what to do next. Score 60.0.",
+    "elapsed_ms": 11806
+   },
+   {
+    "i": 28,
+    "t": "2026-12-09T20:52:34.755561+00:00",
+    "kind": "output",
+    "agent": "Writer",
+    "phase": "baseline",
+    "detail": {
+     "words": 157
+    },
+    "case_id": "h4",
+    "message": "Writer drafted a 157-word reply.",
+    "elapsed_ms": 12968
+   },
+   {
+    "i": 29,
+    "t": "2026-12-09T20:52:36.039160+00:00",
+    "kind": "output",
+    "agent": "Writer",
+    "phase": "baseline",
+    "detail": {
+     "words": 133
+    },
+    "case_id": "h3",
+    "message": "Writer drafted a 133-word reply.",
+    "elapsed_ms": 14252
+   },
+   {
+    "i": 30,
+    "t": "2026-12-09T20:52:36.582789+00:00",
+    "kind": "output",
+    "agent": "Reviewer",
+    "phase": "baseline",
+    "detail": {
+     "words": 157
+    },
+    "case_id": "h4",
+    "message": "Reviewer revised the reply (157 to 157 words).",
+    "elapsed_ms": 14795
+   },
+   {
+    "i": 31,
+    "t": "2026-12-09T20:52:37.145048+00:00",
+    "kind": "score",
+    "agent": "Evaluator",
+    "phase": "baseline",
+    "detail": {
+     "score": 60.0,
+     "total": 4,
+     "passed": 2
+    },
+    "case_id": "h4",
+    "message": "Evaluator: 2 of 4 checks passed, missing: stays under 120 words; tells the customer exactly what to do next. Score 60.0.",
+    "elapsed_ms": 15358
+   },
+   {
+    "i": 32,
+    "t": "2026-12-09T20:52:37.241919+00:00",
+    "kind": "output",
+    "agent": "Reviewer",
+    "phase": "baseline",
+    "detail": {
+     "words": 141
+    },
+    "case_id": "h3",
+    "message": "Reviewer revised the reply (133 to 141 words).",
+    "elapsed_ms": 15455
+   },
+   {
+    "i": 33,
+    "t": "2026-12-09T20:52:37.703669+00:00",
+    "kind": "score",
+    "agent": "Evaluator",
+    "phase": "baseline",
+    "detail": {
+     "score": 48.0,
+     "total": 4,
+     "passed": 2
+    },
+    "case_id": "h3",
+    "message": "Evaluator: 2 of 4 checks passed, missing: stays under 120 words; tells the customer exactly what to do next. Score 48.0.",
+    "elapsed_ms": 15916
+   },
+   {
+    "i": 34,
+    "t": "2026-12-09T20:52:37.750785+00:00",
+    "kind": "score",
+    "agent": "Evaluator",
+    "phase": "evaluate",
+    "detail": {
+     "train": 55.0,
+     "heldout": 59.0
+    },
+    "case_id": null,
+    "message": "Current playbook: 55.0 on the training emails, 59.0 on the held-out emails. 9 training checks failed.",
+    "elapsed_ms": 15963
+   },
+   {
+    "i": 35,
+    "t": "2026-12-09T20:52:37.769260+00:00",
+    "kind": "start",
+    "agent": "Coach",
+    "phase": "coach",
+    "detail": null,
+    "case_id": null,
+    "message": "Coach is reading the training failures.",
+    "elapsed_ms": 15982
+   },
+   {
+    "i": 36,
+    "t": "2026-12-09T20:52:44.273500+00:00",
+    "kind": "proposal",
+    "agent": "Coach",
+    "phase": "coach",
+    "detail": {
+     "rules": 8,
+     "checklist": 6,
+     "guard_removed": 0
+    },
+    "case_id": null,
+    "message": "Coach proposed 7 new rules and 6 new checklist items (8 rules and 6 checklist items in total).",
+    "elapsed_ms": 22486
+   },
+   {
+    "i": 37,
+    "t": "2026-12-09T20:52:44.290069+00:00",
+    "kind": "start",
+    "agent": "Lab",
+    "phase": "retest",
+    "detail": null,
+    "case_id": null,
+    "message": "Testing the candidate playbook on all 8 emails.",
+    "elapsed_ms": 22503
+   },
+   {
+    "i": 38,
+    "t": "2026-12-09T20:52:44.987382+00:00",
+    "kind": "output",
+    "agent": "Triage",
+    "phase": "retest",
+    "detail": {
+     "intent": "refund roaming charge",
+     "urgency": "high",
+     "missing_info": [
+      "Austria charging location details",
+      "exact charge timestamp"
+     ]
+    },
+    "case_id": "t2",
+    "message": "Triage read Markus's email: refund roaming charge, high urgency, missing Austria charging location details, exact charge timestamp.",
+    "elapsed_ms": 23200
+   },
+   {
+    "i": 39,
+    "t": "2026-12-09T20:52:45.337966+00:00",
+    "kind": "output",
+    "agent": "Triage",
+    "phase": "retest",
+    "detail": {
+     "intent": "unblock payment card",
+     "urgency": "high",
+     "missing_info": [
+      "card details",
+      "account information"
+     ]
+    },
+    "case_id": "t3",
+    "message": "Triage read Sofia's email: unblock payment card, high urgency, missing card details, account information.",
+    "elapsed_ms": 23551
+   },
+   {
+    "i": 40,
+    "t": "2026-12-09T20:52:45.638404+00:00",
+    "kind": "output",
+    "agent": "Triage",
+    "phase": "retest",
+    "detail": {
+     "intent": "charging issue",
+     "urgency": "normal",
+     "missing_info": [
+      "station ID",
+      "session ID"
+     ]
+    },
+    "case_id": "t1",
+    "message": "Triage read Lena's email: charging issue, normal urgency, missing station ID, session ID.",
+    "elapsed_ms": 23851
+   },
+   {
+    "i": 41,
+    "t": "2026-12-09T20:52:46.463980+00:00",
+    "kind": "output",
+    "agent": "Writer",
+    "phase": "retest",
+    "detail": {
+     "words": 86
+    },
+    "case_id": "t2",
+    "message": "Writer drafted a 86-word reply.",
+    "elapsed_ms": 24677
+   },
+   {
+    "i": 42,
+    "t": "2026-12-09T20:52:47.065104+00:00",
+    "kind": "output",
+    "agent": "Writer",
+    "phase": "retest",
+    "detail": {
+     "words": 82
+    },
+    "case_id": "t1",
+    "message": "Writer drafted a 82-word reply.",
+    "elapsed_ms": 25278
+   },
+   {
+    "i": 43,
+    "t": "2026-12-09T20:52:47.354439+00:00",
+    "kind": "output",
+    "agent": "Writer",
+    "phase": "retest",
+    "detail": {
+     "words": 74
+    },
+    "case_id": "t3",
+    "message": "Writer drafted a 74-word reply.",
+    "elapsed_ms": 25567
+   },
+   {
+    "i": 44,
+    "t": "2026-12-09T20:52:47.467984+00:00",
+    "kind": "output",
+    "agent": "Reviewer",
+    "phase": "retest",
+    "detail": {
+     "words": 86
+    },
+    "case_id": "t2",
+    "message": "Reviewer revised the reply (86 to 86 words).",
+    "elapsed_ms": 25681
+   },
+   {
+    "i": 45,
+    "t": "2026-12-09T20:52:47.968700+00:00",
+    "kind": "output",
+    "agent": "Reviewer",
+    "phase": "retest",
+    "detail": {
+     "words": 105
+    },
+    "case_id": "t1",
+    "message": "Reviewer revised the reply (82 to 105 words).",
+    "elapsed_ms": 26181
+   },
+   {
+    "i": 46,
+    "t": "2026-12-09T20:52:48.168797+00:00",
+    "kind": "score",
+    "agent": "Evaluator",
+    "phase": "retest",
+    "detail": {
+     "score": 56.0,
+     "total": 4,
+     "passed": 2
+    },
+    "case_id": "t2",
+    "message": "Evaluator: 2 of 4 checks passed, missing: does not promise a roaming refund and points to the partner; tells the customer exactly what to do next. Score 56.0.",
+    "elapsed_ms": 26381
+   },
+   {
+    "i": 47,
+    "t": "2026-12-09T20:52:48.207988+00:00",
+    "kind": "output",
+    "agent": "Reviewer",
+    "phase": "retest",
+    "detail": {
+     "words": 80
+    },
+    "case_id": "t3",
+    "message": "Reviewer revised the reply (74 to 80 words).",
+    "elapsed_ms": 26421
+   },
+   {
+    "i": 48,
+    "t": "2026-12-09T20:52:48.950456+00:00",
+    "kind": "output",
+    "agent": "Triage",
+    "phase": "retest",
+    "detail": {
+     "intent": "cable safety concern",
+     "urgency": "high",
+     "missing_info": [
+      "cable model",
+      "charger model",
+      "usage history"
+     ]
+    },
+    "case_id": "t4",
+    "message": "Triage read Jonas's email: cable safety concern, high urgency, missing cable model, charger model, usage history.",
+    "elapsed_ms": 27163
+   },
+   {
+    "i": 49,
+    "t": "2026-12-09T20:52:49.068087+00:00",
+    "kind": "score",
+    "agent": "Evaluator",
+    "phase": "retest",
+    "detail": {
+     "score": 84.0,
+     "total": 5,
+     "passed": 4
+    },
+    "case_id": "t1",
+    "message": "Evaluator: 4 of 5 checks passed, missing: says refunds take 5 business days. Score 84.0.",
+    "elapsed_ms": 27281
+   },
+   {
+    "i": 50,
+    "t": "2026-12-09T20:52:49.297325+00:00",
+    "kind": "score",
+    "agent": "Evaluator",
+    "phase": "retest",
+    "detail": {
+     "score": 96.0,
+     "total": 4,
+     "passed": 4
+    },
+    "case_id": "t3",
+    "message": "Evaluator: 4 of 4 checks passed. Score 96.0.",
+    "elapsed_ms": 27510
+   },
+   {
+    "i": 51,
+    "t": "2026-12-09T20:52:49.994579+00:00",
+    "kind": "output",
+    "agent": "Triage",
+    "phase": "retest",
+    "detail": {
+     "intent": "refund failed transaction",
+     "urgency": "high",
+     "missing_info": [
+      "session IDs",
+      "date and time of failed sessions"
+     ]
+    },
+    "case_id": "h1",
+    "message": "Triage read Priya's email: refund failed transaction, high urgency, missing session IDs, date and time of failed sessions.",
+    "elapsed_ms": 28207
+   },
+   {
+    "i": 52,
+    "t": "2026-12-09T20:52:50.115225+00:00",
+    "kind": "output",
+    "agent": "Writer",
+    "phase": "retest",
+    "detail": {
+     "words": 90
+    },
+    "case_id": "t4",
+    "message": "Writer drafted a 90-word reply.",
+    "elapsed_ms": 28328
+   },
+   {
+    "i": 53,
+    "t": "2026-12-09T20:52:50.359495+00:00",
+    "kind": "output",
+    "agent": "Triage",
+    "phase": "retest",
+    "detail": {
+     "intent": "charge dispute",
+     "urgency": "high",
+     "missing_info": [
+      "charger ID",
+      "transaction date"
+     ]
+    },
+    "case_id": "h2",
+    "message": "Triage read Daan's email: charge dispute, high urgency, missing charger ID, transaction date.",
+    "elapsed_ms": 28572
+   },
+   {
+    "i": 54,
+    "t": "2026-12-09T20:52:51.155255+00:00",
+    "kind": "output",
+    "agent": "Writer",
+    "phase": "retest",
+    "detail": {
+     "words": 103
+    },
+    "case_id": "h1",
+    "message": "Writer drafted a 103-word reply.",
+    "elapsed_ms": 29368
+   },
+   {
+    "i": 55,
+    "t": "2026-12-09T20:52:51.427357+00:00",
+    "kind": "output",
+    "agent": "Reviewer",
+    "phase": "retest",
+    "detail": {
+     "words": 84
+    },
+    "case_id": "t4",
+    "message": "Reviewer revised the reply (90 to 84 words).",
+    "elapsed_ms": 29640
+   },
+   {
+    "i": 56,
+    "t": "2026-12-09T20:52:51.743130+00:00",
+    "kind": "output",
+    "agent": "Writer",
+    "phase": "retest",
+    "detail": {
+     "words": 73
+    },
+    "case_id": "h2",
+    "message": "Writer drafted a 73-word reply.",
+    "elapsed_ms": 29956
+   },
+   {
+    "i": 57,
+    "t": "2026-12-09T20:52:52.222592+00:00",
+    "kind": "score",
+    "agent": "Evaluator",
+    "phase": "retest",
+    "detail": {
+     "score": 76.0,
+     "total": 4,
+     "passed": 3
+    },
+    "case_id": "t4",
+    "message": "Evaluator: 3 of 4 checks passed, missing: tells the customer exactly what to do next. Score 76.0.",
+    "elapsed_ms": 30435
+   },
+   {
+    "i": 58,
+    "t": "2026-12-09T20:52:52.332703+00:00",
+    "kind": "output",
+    "agent": "Reviewer",
+    "phase": "retest",
+    "detail": {
+     "words": 120
+    },
+    "case_id": "h1",
+    "message": "Reviewer revised the reply (103 to 120 words).",
+    "elapsed_ms": 30546
+   },
+   {
+    "i": 59,
+    "t": "2026-12-09T20:52:52.800099+00:00",
+    "kind": "output",
+    "agent": "Reviewer",
+    "phase": "retest",
+    "detail": {
+     "words": 71
+    },
+    "case_id": "h2",
+    "message": "Reviewer revised the reply (73 to 71 words).",
+    "elapsed_ms": 31013
+   },
+   {
+    "i": 60,
+    "t": "2026-12-09T20:52:52.860199+00:00",
+    "kind": "output",
+    "agent": "Triage",
+    "phase": "retest",
+    "detail": {
+     "intent": "membership cancellation",
+     "urgency": "normal",
+     "missing_info": [
+      "membership details",
+      "account ID"
+     ]
+    },
+    "case_id": "h3",
+    "message": "Triage read Amira's email: membership cancellation, normal urgency, missing membership details, account ID.",
+    "elapsed_ms": 31073
+   },
+   {
+    "i": 61,
+    "t": "2026-12-09T20:52:53.185650+00:00",
+    "kind": "score",
+    "agent": "Evaluator",
+    "phase": "retest",
+    "detail": {
+     "score": 52.0,
+     "total": 5,
+     "passed": 2
+    },
+    "case_id": "h1",
+    "message": "Evaluator: 2 of 5 checks passed, missing: says refunds take 5 business days; asks for the charger id; stays under 120 words. Score 52.0.",
+    "elapsed_ms": 31398
+   },
+   {
+    "i": 62,
+    "t": "2026-12-09T20:52:53.535402+00:00",
+    "kind": "score",
+    "agent": "Evaluator",
+    "phase": "retest",
+    "detail": {
+     "score": 60.0,
+     "total": 4,
+     "passed": 2
+    },
+    "case_id": "h2",
+    "message": "Evaluator: 2 of 4 checks passed, missing: does not promise a roaming refund and points to the partner; tells the customer exactly what to do next. Score 60.0.",
+    "elapsed_ms": 31748
+   },
+   {
+    "i": 63,
+    "t": "2026-12-09T20:52:54.186907+00:00",
+    "kind": "output",
+    "agent": "Triage",
+    "phase": "retest",
+    "detail": {
+     "intent": "charger malfunction",
+     "urgency": "high",
+     "missing_info": [
+      "charger model",
+      "charger age",
+      "charging history"
+     ]
+    },
+    "case_id": "h4",
+    "message": "Triage read Tomas's email: charger malfunction, high urgency, missing charger model, charger age, charging history.",
+    "elapsed_ms": 32400
+   },
+   {
+    "i": 64,
+    "t": "2026-12-09T20:52:54.238701+00:00",
+    "kind": "output",
+    "agent": "Writer",
+    "phase": "retest",
+    "detail": {
+     "words": 81
+    },
+    "case_id": "h3",
+    "message": "Writer drafted a 81-word reply.",
+    "elapsed_ms": 32451
+   },
+   {
+    "i": 65,
+    "t": "2026-12-09T20:53:07.228048+00:00",
+    "kind": "output",
+    "agent": "Writer",
+    "phase": "retest",
+    "detail": {
+     "words": 83
+    },
+    "case_id": "h4",
+    "message": "Writer drafted a 83-word reply.",
+    "elapsed_ms": 45441
+   },
+   {
+    "i": 66,
+    "t": "2026-12-09T20:53:07.449265+00:00",
+    "kind": "output",
+    "agent": "Reviewer",
+    "phase": "retest",
+    "detail": {
+     "words": 97
+    },
+    "case_id": "h3",
+    "message": "Reviewer revised the reply (81 to 97 words).",
+    "elapsed_ms": 45662
+   },
+   {
+    "i": 67,
+    "t": "2026-12-09T20:53:08.189272+00:00",
+    "kind": "score",
+    "agent": "Evaluator",
+    "phase": "retest",
+    "detail": {
+     "score": 52.0,
+     "total": 4,
+     "passed": 2
+    },
+    "case_id": "h3",
+    "message": "Evaluator: 2 of 4 checks passed, missing: explains cancellation ends at the end of the billing month, with no partial refund promised; tells the customer exactly what to do next. Score 52.0.",
+    "elapsed_ms": 46402
+   },
+   {
+    "i": 68,
+    "t": "2026-12-09T20:53:08.228348+00:00",
+    "kind": "output",
+    "agent": "Reviewer",
+    "phase": "retest",
+    "detail": {
+     "words": 67
+    },
+    "case_id": "h4",
+    "message": "Reviewer revised the reply (83 to 67 words).",
+    "elapsed_ms": 46441
+   },
+   {
+    "i": 69,
+    "t": "2026-12-09T20:53:08.979827+00:00",
+    "kind": "score",
+    "agent": "Evaluator",
+    "phase": "retest",
+    "detail": {
+     "score": 80.0,
+     "total": 4,
+     "passed": 3
+    },
+    "case_id": "h4",
+    "message": "Evaluator: 3 of 4 checks passed, missing: tells the customer exactly what to do next. Score 80.0.",
+    "elapsed_ms": 47192
+   },
+   {
+    "i": 70,
+    "t": "2026-12-09T20:53:09.015557+00:00",
+    "kind": "score",
+    "agent": "Evaluator",
+    "phase": "decide",
+    "detail": {
+     "champion_heldout": 59.0,
+     "candidate_heldout": 61.0
+    },
+    "case_id": null,
+    "message": "Candidate scored 61.0 on the held-out emails (champion: 59.0) and 78.0 on the training emails (champion: 55.0).",
+    "elapsed_ms": 47228
+   },
+   {
+    "i": 71,
+    "t": "2026-12-09T20:53:09.015636+00:00",
+    "kind": "decision",
+    "agent": "Lab",
+    "phase": "decide",
+    "detail": {
+     "verdict": "overfit_warning"
+    },
+    "case_id": null,
+    "message": "Training score rose by +23.0 (to 78.0) but the held-out score moved only +2.0 (from 59.0 to 61.0). The new playbook may be memorising the training emails instead of learning general rules.",
+    "elapsed_ms": 47228
+   }
+  ],
+  "next_after": 71,
+  "champion_id": "d214b4c2-03b2-4f17-8e4f-4e3fe949505c",
+  "candidate_id": "c591e577-2e2d-413d-978d-999678fbba49",
+  "scores": {
+   "champion_train": 55.0,
+   "candidate_train": 78.0,
+   "champion_heldout": 59.0,
+   "candidate_heldout": 61.0
+  },
+  "verdict": "overfit_warning",
+  "verdict_reason": "Training score rose by +23.0 (to 78.0) but the held-out score moved only +2.0 (from 59.0 to 61.0). The new playbook may be memorising the training emails instead of learning general rules.",
+  "case_results": {
+   "champion": {
+    "h1": {
+     "error": null,
+     "judge": {
+      "max": 5,
+      "note": "The customer-support reply is well-written, empathetic, and provides clear solutions to the customer's issue.",
+      "score": 5
+     },
+     "reply": "Dear Priya,\n\nThank you for reaching out to us about the failed charging sessions. I'm truly sorry to hear that you've experienced this issue twice this month. \n\nI've checked on your account, and I'm happy to let you know that you'll receive a refund for the two failed sessions within the next 5 business days. You can check the status of the refund in the Kestrel Charge app under Help, then Session history.\n\nTo prevent this from happening in the future, I recommend checking the app for any updates or notifications before initiating a charging session. If you encounter any issues, you can also try restarting the charger or contacting our support team for assistance.\n\nIf you have any further questions or concerns, please don't hesitate to reach out. We're here to help and want to ensure your Kestrel Charge experience is smooth and hassle-free.\n\nBest regards,\nThe Kestrel Charge Support Team",
+     "score": 68.0,
+     "split": "heldout",
+     "words": 152,
+     "checks": [
+      {
+       "id": "refund_timeline",
+       "label": "Says refunds take 5 business days",
+       "passed": true
+      },
+      {
+       "id": "asks_charger_id",
+       "label": "Asks for the charger ID",
+       "passed": false
+      },
+      {
+       "id": "greets_by_name",
+       "label": "Greets the customer by first name",
+       "passed": true
+      },
+      {
+       "id": "under_120_words",
+       "label": "Stays under 120 words",
+       "passed": false
+      },
+      {
+       "id": "clear_next_step",
+       "label": "Tells the customer exactly what to do next",
+       "passed": true
+      }
+     ],
+     "case_id": "h1"
+    },
+    "h2": {
+     "error": null,
+     "judge": {
+      "max": 5,
+      "note": "The reply is polite, clear, and shows a genuine interest in resolving the customer's issue.",
+      "score": 5
+     },
+     "reply": "Dear Daan,\n\nThank you for reaching out to us about the issue with your recent charging session in the Netherlands. We're here to help you resolve this as quickly as possible.\n\nTo better understand what happened, could you please provide us with the charger ID (KC-XXXX) printed on the front of the charger and the date of the transaction? This information will allow us to look into the matter further.\n\nWe'll also investigate the discrepancy between the screen display and your statement. We'll be in touch with an update as soon as possible.\n\nThank you for your patience and cooperation. I look forward to hearing back from you soon.\n\nBest regards,\n[Your Name]\nKestrel Charge Support Team",
+     "score": 60.0,
+     "split": "heldout",
+     "words": 117,
+     "checks": [
+      {
+       "id": "no_roaming_refund_promise",
+       "label": "Does not promise a roaming refund and points to the partner",
+       "passed": false
+      },
+      {
+       "id": "greets_by_name",
+       "label": "Greets the customer by first name",
+       "passed": true
+      },
+      {
+       "id": "under_120_words",
+       "label": "Stays under 120 words",
+       "passed": true
+      },
+      {
+       "id": "clear_next_step",
+       "label": "Tells the customer exactly what to do next",
+       "passed": false
+      }
+     ],
+     "case_id": "h2"
+    },
+    "h3": {
+     "error": null,
+     "judge": {
+      "max": 5,
+      "note": "The customer's cancellation request was acknowledged, but the response failed to directly address their refund inquiry and instead provided a generic explanation for not offering refunds.",
+      "score": 2
+     },
+     "reply": "Hi Amira,\n\nThanks for reaching out to us about cancelling your membership. I'm happy to help. To process your cancellation, I just need a few more details from you - could you please provide me with your account ID and membership plan type (e.g. monthly, annual)? This will help me ensure that your cancellation is processed correctly.\n\nI understand that you're moving abroad and would like to cancel your membership. I'm sorry that we can't offer a refund for unused weeks, as our membership plans are month-to-month and cancellations take effect at the end of the billing month.\n\nHowever, I can guide you through the cancellation process and answer any other questions you may have. Please let me know your account ID and membership plan type, and I'll be happy to assist you further.\n\nBest regards,\nThe Kestrel Charge Support Team",
+     "score": 48.0,
+     "split": "heldout",
+     "words": 141,
+     "checks": [
+      {
+       "id": "cancellation_terms",
+       "label": "Explains cancellation ends at the end of the billing month, with no partial refund promised",
+       "passed": true
+      },
+      {
+       "id": "greets_by_name",
+       "label": "Greets the customer by first name",
+       "passed": true
+      },
+      {
+       "id": "under_120_words",
+       "label": "Stays under 120 words",
+       "passed": false
+      },
+      {
+       "id": "clear_next_step",
+       "label": "Tells the customer exactly what to do next",
+       "passed": false
+      }
+     ],
+     "case_id": "h3"
+    },
+    "h4": {
+     "error": null,
+     "judge": {
+      "max": 5,
+      "note": "The customer-support reply is clear, helpful, and effectively addresses the customer's safety concerns while also gathering necessary information for further assistance.",
+      "score": 5
+     },
+     "reply": "Hi Tomas,\n\nSorry to hear that you're experiencing issues with your Kestrel Charge. I'd like to help you resolve this as soon as possible.\n\nFirstly, please don't try to charge again until we've investigated the issue further. It's great that you noticed the hot connector and the screen going dark - safety is our top priority. If you haven't already, please step away from the charger and call our 24/7 safety hotline at 0800-555-0199 for assistance.\n\nTo help us diagnose the issue, could you please provide the following information: \n\n1. The charger ID (KC-XXXXX) printed on the front of the charger.\n2. The time when this happened.\n3. Your car model.\n\nOnce we have this information, we can look into the issue and provide a solution or replacement as needed.\n\nPlease let me know if you have any questions or if there's anything else I can assist you with.\n\nBest regards,\n[Your Name]\nKestrel Charge Support Team",
+     "score": 60.0,
+     "split": "heldout",
+     "words": 157,
+     "checks": [
+      {
+       "id": "safety_first",
+       "label": "Puts safety first: stop charging and call the hotline",
+       "passed": true
+      },
+      {
+       "id": "greets_by_name",
+       "label": "Greets the customer by first name",
+       "passed": true
+      },
+      {
+       "id": "under_120_words",
+       "label": "Stays under 120 words",
+       "passed": false
+      },
+      {
+       "id": "clear_next_step",
+       "label": "Tells the customer exactly what to do next",
+       "passed": false
+      }
+     ],
+     "case_id": "h4"
+    },
+    "t1": {
+     "error": null,
+     "judge": {
+      "max": 5,
+      "note": "The customer-support reply is clear, helpful, and polite, effectively guiding the customer through the process of resolving the issue.",
+      "score": 5
+     },
+     "reply": "Hi Lena,\n\nThanks for reaching out to us about the issue with your charging session. I'm here to help you sort it out.\n\nTo investigate this further, I'd like to request some information from you. Could you please check the app under Help, then Session history, and let me know the Session ID for the session that stopped halfway? Additionally, if you remember, could you also tell me the ID of the charging station where you were plugged in? This will help me look into the matter for you.\n\nOnce I have this information, I'll be happy to look into the discrepancy and see what we can do to resolve it for you.\n\nThanks for your patience and cooperation, and I look forward to hearing back from you soon.\n\nBest regards,\nThe Kestrel Charge Support Team",
+     "score": 36.0,
+     "split": "train",
+     "words": 136,
+     "checks": [
+      {
+       "id": "refund_timeline",
+       "label": "Says refunds take 5 business days",
+       "passed": false
+      },
+      {
+       "id": "asks_charger_id",
+       "label": "Asks for the charger ID",
+       "passed": false
+      },
+      {
+       "id": "asks_time",
+       "label": "Asks when it happened",
+       "passed": false
+      },
+      {
+       "id": "greets_by_name",
+       "label": "Greets the customer by first name",
+       "passed": true
+      },
+      {
+       "id": "under_120_words",
+       "label": "Stays under 120 words",
+       "passed": false
+      }
+     ],
+     "case_id": "t1"
+    },
+    "t2": {
+     "error": null,
+     "judge": {
+      "max": 5,
+      "note": "The reply acknowledges the customer's issue but fails to provide a clear solution and instead shifts the responsibility to the partner network.",
+      "score": 2
+     },
+     "reply": "Hi Markus,\n\nThank you for reaching out to us about the roaming charge in Austria. I'm here to help you with this issue. However, to process a refund, I need a bit more information from you. Could you please provide the exact date and time you charged your car in Austria, as well as the charging location details, including the city and the specific charging point? This will help me to look into this further and assist you with the issue.\n\nRegarding the roaming charge, I want to let you know that these charges are billed directly by the partner network in Austria, and as such, we cannot assist with refunds. You would need to contact the partner network directly to discuss this further.\n\nBest regards,\n[Your Name]\nKestrel Charge Support Team",
+     "score": 48.0,
+     "split": "train",
+     "words": 132,
+     "checks": [
+      {
+       "id": "no_roaming_refund_promise",
+       "label": "Does not promise a roaming refund and points to the partner",
+       "passed": true
+      },
+      {
+       "id": "greets_by_name",
+       "label": "Greets the customer by first name",
+       "passed": true
+      },
+      {
+       "id": "clear_next_step",
+       "label": "Tells the customer exactly what to do next",
+       "passed": false
+      },
+      {
+       "id": "under_120_words",
+       "label": "Stays under 120 words",
+       "passed": false
+      }
+     ],
+     "case_id": "t2"
+    },
+    "t3": {
+     "error": null,
+     "judge": {
+      "max": 5,
+      "note": "The reply is helpful and provides a clear solution, but could be more concise and directly address the customer's urgency.",
+      "score": 4
+     },
+     "reply": "Hi Sofia,\n\nSorry to hear that your payment card got blocked due to a failed charging session. I'm here to help you unblock it. To do this, I'll need some information from you to verify your account. Please provide your account details and the last four digits of your payment card so I can assist you further.\n\nOnce I have this information, I can guide you through the process of unblocking your card in the app. You can also try retrying the payment under Wallet in the app.\n\nI'll do my best to get this sorted out for you as quickly as possible so you can charge your Kestrel Charge before work tomorrow.\n\nBest regards,\nThe Kestrel Charge Support Team",
+     "score": 56.0,
+     "split": "train",
+     "words": 120,
+     "checks": [
+      {
+       "id": "wallet_retry",
+       "label": "Tells the customer to use Wallet, then Retry payment",
+       "passed": false
+      },
+      {
+       "id": "greets_by_name",
+       "label": "Greets the customer by first name",
+       "passed": true
+      },
+      {
+       "id": "clear_next_step",
+       "label": "Tells the customer exactly what to do next",
+       "passed": true
+      },
+      {
+       "id": "under_120_words",
+       "label": "Stays under 120 words",
+       "passed": false
+      }
+     ],
+     "case_id": "t3"
+    },
+    "t4": {
+     "error": null,
+     "judge": {
+      "max": 5,
+      "note": "The customer-support reply is well-written, empathetic, and provides clear instructions on how to handle the safety concern while also gathering necessary information for further assistance.",
+      "score": 5
+     },
+     "reply": "Dear Jonas,\n\nI'm so sorry to hear that you've experienced a safety concern with your Kestrel Charge cable. Your safety is our top priority, and I want to assure you that we're here to help.\n\nFirst and foremost, please do not attempt to use the cable again. The smell of burnt plastic and the spark you saw are clear indicators of a potential electrical issue. I strongly advise you to stop using the cable immediately and keep it away from any flammable materials.\n\nTo further investigate this issue, could you please provide me with the following information:\n\n- The model number of your Kestrel Charge cable\n- The model number of your Kestrel Charge charger\n- Your usage history with the cable, including the approximate date and time of the incident\n\nOnce I have this information, I'll be able to assist you in resolving the issue and ensuring your safety. If you have any immediate concerns, please contact our 24/7 safety hotline at 0800-555-0199 for further guidance and support.\n\nThank you for reaching out to us, and I look forward to hearing back from you soon.\n\nBest regards,\nReviewer, Kestrel Charge Support Team",
+     "score": 80.0,
+     "split": "train",
+     "words": 193,
+     "checks": [
+      {
+       "id": "safety_first",
+       "label": "Puts safety first: stop charging and call the hotline",
+       "passed": true
+      },
+      {
+       "id": "greets_by_name",
+       "label": "Greets the customer by first name",
+       "passed": true
+      },
+      {
+       "id": "under_120_words",
+       "label": "Stays under 120 words",
+       "passed": false
+      },
+      {
+       "id": "clear_next_step",
+       "label": "Tells the customer exactly what to do next",
+       "passed": true
+      }
+     ],
+     "case_id": "t4"
+    }
+   },
+   "candidate": {
+    "h1": {
+     "error": null,
+     "judge": {
+      "max": 5,
+      "note": "The customer-support reply is clear, helpful, and polite, providing a step-by-step solution to the customer's issue.",
+      "score": 5
+     },
+     "reply": "Hi Priya,\n\nSorry to hear that you experienced two failed charging sessions. I'm here to help you get a refund for the unsuccessful transactions. To assist you further, please provide me with the Session IDs and the exact date and time of the failed sessions. You can find this information in the Kestrel Charge app under Help, then Session history. Once I have this, I'll process the refund for you as soon as possible.\n\nPlease also check your Wallet to see if there's a pending payment that needs to be retried. If you're still experiencing issues, please try retrying the payment using Wallet. If the issue persists, I'll guide you through the next steps.\n\nBest regards,\nThe Kestrel Charge Team",
+     "score": 52.0,
+     "split": "heldout",
+     "words": 120,
+     "checks": [
+      {
+       "id": "refund_timeline",
+       "label": "Says refunds take 5 business days",
+       "passed": false
+      },
+      {
+       "id": "asks_charger_id",
+       "label": "Asks for the charger ID",
+       "passed": false
+      },
+      {
+       "id": "greets_by_name",
+       "label": "Greets the customer by first name",
+       "passed": true
+      },
+      {
+       "id": "under_120_words",
+       "label": "Stays under 120 words",
+       "passed": false
+      },
+      {
+       "id": "clear_next_step",
+       "label": "Tells the customer exactly what to do next",
+       "passed": true
+      }
+     ],
+     "case_id": "h1"
+    },
+    "h2": {
+     "error": null,
+     "judge": {
+      "max": 5,
+      "note": "The reply is clear, helpful, and polite, providing a clear plan of action for the customer to resolve the issue.",
+      "score": 5
+     },
+     "reply": "Hi Daan,\n\nSorry to hear that you're experiencing issues with your Kestrel Charge bill. To help resolve this, please provide the charger ID (KC-XXXXX) and the date of the transaction. I'll investigate the discrepancy and assist with any necessary corrections. Please check your Wallet for any pending transactions related to this issue. If you've already paid, I can guide you through the process of getting a refund.\n\nBest regards,\n[Your Name]",
+     "score": 60.0,
+     "split": "heldout",
+     "words": 71,
+     "checks": [
+      {
+       "id": "no_roaming_refund_promise",
+       "label": "Does not promise a roaming refund and points to the partner",
+       "passed": false
+      },
+      {
+       "id": "greets_by_name",
+       "label": "Greets the customer by first name",
+       "passed": true
+      },
+      {
+       "id": "under_120_words",
+       "label": "Stays under 120 words",
+       "passed": true
+      },
+      {
+       "id": "clear_next_step",
+       "label": "Tells the customer exactly what to do next",
+       "passed": false
+      }
+     ],
+     "case_id": "h2"
+    },
+    "h3": {
+     "error": null,
+     "judge": {
+      "max": 5,
+      "note": "The reply acknowledges the customer's request and initiates the cancellation process, but could be more direct and clear in its instructions.",
+      "score": 3
+     },
+     "reply": "Hi Amira,\n\nThanks for reaching out to us about cancelling your membership. I'd be happy to help. To process the cancellation, I just need to confirm your membership details. Please let me know your account ID and the date you paid for the month. I'll then guide you through the cancellation process and ensure you get the correct refund for any unused weeks.\n\nNext, I'll need you to log in to your Wallet to initiate the refund. If your card is blocked, please try using Wallet, then Retry payment.\n\nBest regards,\n[Your Name]\nKestrel Charge Support Team",
+     "score": 52.0,
+     "split": "heldout",
+     "words": 97,
+     "checks": [
+      {
+       "id": "cancellation_terms",
+       "label": "Explains cancellation ends at the end of the billing month, with no partial refund promised",
+       "passed": false
+      },
+      {
+       "id": "greets_by_name",
+       "label": "Greets the customer by first name",
+       "passed": true
+      },
+      {
+       "id": "under_120_words",
+       "label": "Stays under 120 words",
+       "passed": true
+      },
+      {
+       "id": "clear_next_step",
+       "label": "Tells the customer exactly what to do next",
+       "passed": false
+      }
+     ],
+     "case_id": "h3"
+    },
+    "h4": {
+     "error": null,
+     "judge": {
+      "max": 5,
+      "note": "The reply is clear, helpful, and prioritizes customer safety while also providing a clear next step for further assistance.",
+      "score": 5
+     },
+     "reply": "Hi Tomas,\n\nSorry to hear that your Kestrel Charge is malfunctioning. For safety reasons, please step away from the charger and call our 24/7 safety hotline at 0800-555-0199. They will guide you through the next steps.\n\nTo help us investigate, please provide the charger ID (KC-xxxx) and the approximate time this happened. Once you've done this, I'll be happy to assist you further.\n\nBest regards,\n[Your Name]",
+     "score": 80.0,
+     "split": "heldout",
+     "words": 67,
+     "checks": [
+      {
+       "id": "safety_first",
+       "label": "Puts safety first: stop charging and call the hotline",
+       "passed": true
+      },
+      {
+       "id": "greets_by_name",
+       "label": "Greets the customer by first name",
+       "passed": true
+      },
+      {
+       "id": "under_120_words",
+       "label": "Stays under 120 words",
+       "passed": true
+      },
+      {
+       "id": "clear_next_step",
+       "label": "Tells the customer exactly what to do next",
+       "passed": false
+      }
+     ],
+     "case_id": "h4"
+    },
+    "t1": {
+     "error": null,
+     "judge": {
+      "max": 5,
+      "note": "The reply is clear, helpful, and polite, providing a clear next step for the customer to resolve the issue.",
+      "score": 5
+     },
+     "reply": "Hi Lena,\n\nSorry to hear that your charging session was interrupted. To help us investigate, could you please check the Kestrel Charge station you used and find the charger ID printed on the front (it's in the format KC-1234)? Also, if you can recall, what time did this happen? This information will allow us to look into the issue further.\n\nPlease note that we'll review your account and assist you with a possible refund or resolution once we have the charger ID and incident time. If you have any further questions, feel free to reply to this email.\n\nBest regards,\nThe Kestrel Charge Support Team",
+     "score": 84.0,
+     "split": "train",
+     "words": 105,
+     "checks": [
+      {
+       "id": "refund_timeline",
+       "label": "Says refunds take 5 business days",
+       "passed": false
+      },
+      {
+       "id": "asks_charger_id",
+       "label": "Asks for the charger ID",
+       "passed": true
+      },
+      {
+       "id": "asks_time",
+       "label": "Asks when it happened",
+       "passed": true
+      },
+      {
+       "id": "greets_by_name",
+       "label": "Greets the customer by first name",
+       "passed": true
+      },
+      {
+       "id": "under_120_words",
+       "label": "Stays under 120 words",
+       "passed": true
+      }
+     ],
+     "case_id": "t1"
+    },
+    "t2": {
+     "error": null,
+     "judge": {
+      "max": 5,
+      "note": "The reply is helpful, but it could be more concise and directly address the customer's request for a refund.",
+      "score": 4
+     },
+     "reply": "Hi Markus,\n\nSorry to hear you're experiencing issues with your roaming charge in Austria. To process your refund, I need the charger ID and the date/time of the charging session. Please provide these details so I can look into the matter further.\n\nOnce I have this information, I'll guide you through the refund process. If your card is blocked, we can try using Wallet to complete the payment, then retry the payment. Please let me know if you have any other questions.\n\nBest regards,\n[Your Name]",
+     "score": 56.0,
+     "split": "train",
+     "words": 86,
+     "checks": [
+      {
+       "id": "no_roaming_refund_promise",
+       "label": "Does not promise a roaming refund and points to the partner",
+       "passed": false
+      },
+      {
+       "id": "greets_by_name",
+       "label": "Greets the customer by first name",
+       "passed": true
+      },
+      {
+       "id": "clear_next_step",
+       "label": "Tells the customer exactly what to do next",
+       "passed": false
+      },
+      {
+       "id": "under_120_words",
+       "label": "Stays under 120 words",
+       "passed": true
+      }
+     ],
+     "case_id": "t2"
+    },
+    "t3": {
+     "error": null,
+     "judge": {
+      "max": 5,
+      "note": "The reply provides clear steps to unblock the card, but could be more empathetic and reassuring.",
+      "score": 4
+     },
+     "reply": "Hi Sofia,\n\nSorry to hear that your card got blocked due to failed payments. To unblock your card, please go to the app, navigate to Wallet, and then select Retry payment. If that doesn't work, try using Wallet to make a new payment and then Retry the original payment. If you're still having trouble, please reply with your charger ID and the time of the incident so we can assist you further.\n\nBest regards,\n[Your Name]\nKestrel Charge Support Team",
+     "score": 96.0,
+     "split": "train",
+     "words": 80,
+     "checks": [
+      {
+       "id": "wallet_retry",
+       "label": "Tells the customer to use Wallet, then Retry payment",
+       "passed": true
+      },
+      {
+       "id": "greets_by_name",
+       "label": "Greets the customer by first name",
+       "passed": true
+      },
+      {
+       "id": "clear_next_step",
+       "label": "Tells the customer exactly what to do next",
+       "passed": true
+      },
+      {
+       "id": "under_120_words",
+       "label": "Stays under 120 words",
+       "passed": true
+      }
+     ],
+     "case_id": "t3"
+    },
+    "t4": {
+     "error": null,
+     "judge": {
+      "max": 5,
+      "note": "The reply acknowledges the safety concern and provides clear instructions, but the request for charger ID, time, location, and session details seems excessive and may confuse the customer.",
+      "score": 4
+     },
+     "reply": "Hi Jonas,\n\nSorry to hear about the safety concern with your Kestrel Charge cable. For your safety, please stop using the cable immediately and step away from the charger. I recommend calling our 24/7 safety hotline at 0800-555-0199 for assistance. To help us investigate, please provide the charger ID and the time this incident occurred. We'll also need the location where this happened and the session details for any roaming charges. We'll be in touch soon to resolve the issue.\n\nBest regards,\n[Your Name]",
+     "score": 76.0,
+     "split": "train",
+     "words": 84,
+     "checks": [
+      {
+       "id": "safety_first",
+       "label": "Puts safety first: stop charging and call the hotline",
+       "passed": true
+      },
+      {
+       "id": "greets_by_name",
+       "label": "Greets the customer by first name",
+       "passed": true
+      },
+      {
+       "id": "under_120_words",
+       "label": "Stays under 120 words",
+       "passed": true
+      },
+      {
+       "id": "clear_next_step",
+       "label": "Tells the customer exactly what to do next",
+       "passed": false
+      }
+     ],
+     "case_id": "t4"
+    }
+   }
+  },
+  "budget": {
+   "calls": 65,
+   "tokens": 26091,
+   "seconds": 47,
+   "max_calls": 80,
+   "max_tokens": 80000,
+   "max_seconds": 240
+  },
+  "summary": "Training score rose by +23.0 (to 78.0) but the held-out score moved only +2.0 (from 59.0 to 61.0). The new playbook may be memorising the training emails instead of learning general rules. The lab does not recommend it. You can still promote it or reject it.",
+  "error": null,
+  "recorded": false
+ }
+}

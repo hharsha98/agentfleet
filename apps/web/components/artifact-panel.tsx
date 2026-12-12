@@ -107,9 +107,9 @@ export function ArtifactPanel({ artifact, onClose }: { artifact: Artifact; onClo
       )}
 
       <div className="flex items-center justify-between border-b border-hairline px-4 py-3">
-        <div className="flex items-center gap-2 font-mono text-xs text-muted">
+        <div className="flex items-center gap-2 text-xs text-muted">
           <span className="flex items-center text-foreground/80">{TYPE_LABEL[artifact.type]}</span>
-          <span className="text-foreground">{artifact.lang}</span>
+          <span className="font-mono text-foreground">{artifact.lang}</span>
         </div>
         <div className="flex items-center gap-3">
           <button
@@ -215,7 +215,7 @@ function ChartArtifact({ source }: { source: string }) {
   if (invalid) {
     return (
       <div>
-        <p className="mb-2 text-xs text-muted">chart spec invalid — showing source</p>
+        <p className="mb-2 text-xs text-muted">Chart spec is invalid, showing the source</p>
         <pre className="overflow-x-auto whitespace-pre-wrap break-words font-mono text-xs leading-relaxed text-foreground">
           {source}
         </pre>

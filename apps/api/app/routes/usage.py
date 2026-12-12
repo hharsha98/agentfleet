@@ -16,9 +16,18 @@ from app.auth import current_user
 from app.costs import is_priced
 from app.db import get_session
 from app.models import Agent, Conversation, Message, User
+from app.services.sample_data import SAMPLE_MARKER
 from app.schemas import UsageDailyOut, UsagePerAgentOut, UsageSummaryOut, UsageTodayOut
 
 router = APIRouter()
+
+
+def _real_activity():
+    """Messages NOT belonging to an old invented "[demo]" seed conversation."""
+    sample_convs = select(Conversation.id).where(
+        Conversation.title.startswith(SAMPLE_MARKER, autoescape=True)
+    )
+    return Message.conversation_id.not_in(sample_convs)
 
 
 def _today_start_utc() -> datetime:
@@ -45,6 +54,7 @@ async def summary(
             )
             .where(Message.role == "assistant")
             .where(Message.created_at >= today_start)
+            .where(_real_activity())
         )
     ).one()
 
@@ -57,6 +67,7 @@ async def summary(
             select(Message.model, func.count(Message.id))
             .where(Message.role == "assistant")
             .where(Message.created_at >= today_start)
+            .where(_real_activity())
             .group_by(Message.model)
         )
     ).all()
@@ -86,6 +97,7 @@ async def summary(
             .join(Agent, Agent.id == Conversation.agent_id)
             .where(Message.role == "assistant")
             .where(Message.created_at >= week_start)
+            .where(_real_activity())
             .group_by(Agent.id, Agent.slug, Agent.name)
             .order_by(func.sum(Message.tokens_in + Message.tokens_out).desc())
         )
@@ -123,6 +135,7 @@ async def daily(
             )
             .where(Message.role == "assistant")
             .where(Message.created_at >= start_dt)
+            .where(_real_activity())
             .group_by("day")
             .order_by("day")
         )

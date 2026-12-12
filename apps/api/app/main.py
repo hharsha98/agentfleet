@@ -23,6 +23,7 @@ from app.routes.evals import router as evals_router
 from app.routes.guardrails import router as guardrails_router
 from app.routes.hooks import router as hooks_router
 from app.routes.keys import router as keys_router
+from app.routes.lab import router as lab_router
 from app.routes.playground import router as playground_router
 from app.routes.public import router as public_router
 from app.routes.runs import router as runs_router
@@ -95,6 +96,17 @@ def _start_embeddings_prewarm() -> None:
             _set_embeddings_status("failed")
 
     threading.Thread(target=_warm, name="embeddings-prewarm", daemon=True).start()
+
+
+def _start_inprocess_scheduler() -> "asyncio.Task | None":
+    """Start the in-process schedule poller (B1) when SCHEDULER_INPROCESS is
+    set and there is no arq worker to do it. Returns the task, or None."""
+    settings = get_settings()
+    if not settings.scheduler_inprocess or settings.orchestrator_mode == "arq":
+        return None
+    from app.services.scheduler import run_inprocess_scheduler
+
+    return asyncio.create_task(run_inprocess_scheduler(), name="inprocess-scheduler")
 
 
 # Bug 3 (Wave 1): flipped True at the start of shutdown, before anything else
@@ -180,7 +192,23 @@ async def lifespan(app: FastAPI):
     global _shutting_down
 
     _start_embeddings_prewarm()
+    # A lab cycle is an in-process task, so one still marked "running" in the
+    # database belongs to a process that no longer exists.
+    try:
+        from app.services.lab import mark_running_cycles_failed
+
+        await mark_running_cycles_failed()
+    except Exception:  # noqa: BLE001 - startup must not depend on the lab tables
+        logger.warning("lab: could not mark stale cycles failed", exc_info=True)
+    scheduler_task = _start_inprocess_scheduler()
     yield
+
+    if scheduler_task is not None:
+        scheduler_task.cancel()
+        try:
+            await scheduler_task
+        except asyncio.CancelledError:
+            pass
 
     # --- Everything below only runs on a clean (non-SIGKILL) shutdown ---
     # A SIGKILL gives the process no chance to run any of this — there is
@@ -305,6 +333,7 @@ app.include_router(usage_router, prefix="/api/v1/usage", tags=["usage"])
 app.include_router(budgets_router, prefix="/api/v1/budgets", tags=["budgets"])
 app.include_router(playground_router, prefix="/api/v1/playground", tags=["playground"])
 app.include_router(voice_router, prefix="/api/v1/voice", tags=["voice"])
+app.include_router(lab_router, prefix="/api/v1/lab", tags=["lab"])
 
 
 @app.get("/health")

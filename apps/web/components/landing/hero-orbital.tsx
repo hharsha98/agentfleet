@@ -13,11 +13,11 @@
 // pointer, same as before — the scene then sits flat with every orbit ring
 // and node in its static (unrotated, upright) resting position.
 
+import Link from "next/link";
 import { useEffect, useRef } from "react";
 
 import { AGENT_VISUALS, AgentGlyph } from "@/components/agent-visual";
 import { Icon } from "@/components/landing/icons";
-import { HUE_GLOW_STRONG } from "@/components/ui/glow";
 
 const MAX_TILT_DEG = 8;
 const LERP_FACTOR = 0.08;
@@ -124,7 +124,6 @@ function pointOnRing(angleDeg: number) {
 
 function OrbitNodeTile({ node, ring }: { node: OrbitNode; ring: Ring }) {
   const { left, top } = pointOnRing(node.angleDeg);
-  const hue = AGENT_VISUALS[node.slug]?.hue ?? "blue";
 
   return (
     <div
@@ -142,19 +141,19 @@ function OrbitNodeTile({ node, ring }: { node: OrbitNode; ring: Ring }) {
         className={ring.reverse ? "animate-orbit-spin" : "animate-orbit-spin-reverse"}
         style={{ animationDuration: `${ring.durationSec}s` }}
       >
-        <div className="group relative">
-          {/* State tier, not ambient: an orbit node is a *lit* agent, and
-              it is the hero's whole subject. The ambient 14% recipe reads
-              as almost-off at this tile size against pure black. */}
-          <div
-            className={`rounded-lg transition-transform duration-200 group-hover:scale-125 ${HUE_GLOW_STRONG[hue]}`}
-          >
+        <Link
+          href={`/agents/${node.slug}`}
+          aria-label={`Open ${node.name}`}
+          className="group pointer-events-auto relative block rounded-lg focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent focus-visible:ring-offset-2 focus-visible:ring-offset-background"
+        >
+          {/* The tile carries its own hue border; no glow. */}
+          <div className="rounded-lg transition-transform duration-200 group-hover:scale-110 motion-reduce:transition-none">
             <AgentGlyph slug={node.slug} name={node.name} size="md" />
           </div>
-          <span className="pointer-events-none absolute left-1/2 top-full mt-1.5 -translate-x-1/2 whitespace-nowrap font-mono text-[9px] text-muted opacity-0 transition-opacity duration-200 group-hover:opacity-100">
+          <span className="pointer-events-none absolute left-1/2 top-full mt-1.5 -translate-x-1/2 whitespace-nowrap rounded bg-surface-2 px-1.5 py-0.5 text-[11px] text-muted opacity-0 transition-opacity duration-200 group-hover:opacity-100 group-focus-visible:opacity-100">
             {node.name}
           </span>
-        </div>
+        </Link>
       </div>
     </div>
   );
@@ -226,8 +225,9 @@ export function HeroOrbital() {
   return (
     <div
       ref={containerRef}
-      aria-hidden
-      className="relative mx-auto aspect-square w-[280px] sm:w-[380px] lg:w-[520px]"
+      role="group"
+      aria-label="The agent fleet. Each icon opens that agent."
+      className="af-hub-light relative mx-auto aspect-square w-[280px] sm:w-[380px] lg:w-[520px]"
       style={{ perspective: "1000px" }}
     >
       <div
@@ -235,8 +235,9 @@ export function HeroOrbital() {
         className="absolute inset-0"
         style={{ transformStyle: "preserve-3d" }}
       >
-        {/* (a) Starfield — back layer. */}
+        {/* (a) Starfield, back layer. */}
         <div
+          aria-hidden
           className="absolute inset-0"
           style={{ transform: "translateZ(-40px)" }}
         >
@@ -259,7 +260,7 @@ export function HeroOrbital() {
         {RINGS.map((ring) => (
           <div
             key={ring.key}
-            className={`absolute rounded-full border border-hairline/60 ${
+            className={`pointer-events-none absolute rounded-full border border-hairline/60 ${
               ring.reverse ? "animate-orbit-spin-reverse" : "animate-orbit-spin"
             }`}
             style={{
@@ -277,26 +278,13 @@ export function HeroOrbital() {
           </div>
         ))}
 
-        {/* (d) Center core — front-most layer, dispatching agents outward. */}
+        {/* (d) Center core, front-most layer. */}
         <div
           className="absolute left-1/2 top-1/2 -translate-x-1/2 -translate-y-1/2"
           style={{ transform: "translate(-50%, -50%) translateZ(80px)" }}
         >
           <div className="relative flex h-[72px] w-[72px] items-center justify-center">
-            <div
-              aria-hidden
-              className="pointer-events-none absolute -inset-4 rounded-full bg-accent/25 blur-2xl"
-            />
-            <span
-              aria-hidden
-              className="animate-core-ping absolute inset-0 rounded-2xl border-2 border-accent/40"
-            />
-            <span
-              aria-hidden
-              className="animate-core-ping absolute inset-0 rounded-2xl border-2 border-accent/40"
-              style={{ animationDelay: "2s" }}
-            />
-            <div className="relative flex h-full w-full items-center justify-center rounded-2xl border border-accent/30 bg-accent/10 backdrop-blur-sm">
+            <div className="relative flex h-full w-full items-center justify-center rounded-2xl border border-accent/40 bg-surface-1">
               <Icon name="workflow" className="h-8 w-8 text-accent" />
             </div>
           </div>

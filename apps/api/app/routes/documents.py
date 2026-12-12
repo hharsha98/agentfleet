@@ -1,13 +1,19 @@
+import time
+import uuid
+
 from fastapi import APIRouter, Depends, HTTPException, Query, Request, Response, UploadFile
+from pydantic import BaseModel, Field, StringConstraints
+from typing import Annotated
 from sqlalchemy import func, select
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.auth import current_user
 from app.db import get_session
 from app.models import Document, User
-from app.ownership import visibility_clause
+from app.ownership import is_mutable, is_visible, visibility_clause
 from app.ratelimit import limiter, upload_limit
 from app.services.ingest import ingest_document
+from app.tools import query_document_chunks
 
 router = APIRouter()
 
@@ -76,3 +82,47 @@ async def list_documents(
         }
         for d in documents
     ]
+
+
+class DocumentSearch(BaseModel):
+    query: Annotated[str, StringConstraints(strip_whitespace=True, min_length=1, max_length=500)]
+    k: int = Field(default=5, ge=1, le=10)
+
+
+@router.post("/search")
+@limiter.limit(upload_limit)
+async def search_documents_route(
+    request: Request,
+    payload: DocumentSearch,
+    user: User = Depends(current_user),
+) -> dict:
+    """Exactly what an agent's search_documents tool call would get for this
+    query: same ownership scope and relevance filter (shared query code)."""
+    started = time.monotonic()
+    rows, _any = await query_document_chunks(payload.query, payload.k, user.id)
+    results = [
+        {
+            "document_id": str(document_id),
+            "filename": filename,
+            "chunk_index": ordinal,
+            "text": text[:400],
+            "score": round(min(1.0, max(0.0, 1 - dist)), 3),
+        }
+        for text, ordinal, filename, dist, document_id in rows
+    ]
+    results.sort(key=lambda r: r["score"], reverse=True)
+    return {"results": results, "took_ms": round((time.monotonic() - started) * 1000)}
+
+
+@router.delete("/{document_id}", status_code=204)
+async def delete_document(
+    document_id: uuid.UUID,
+    session: AsyncSession = Depends(get_session),
+    user: User = Depends(current_user),
+) -> Response:
+    document = await session.get(Document, document_id)
+    if document is None or not is_visible(document, user) or not is_mutable(document, user):
+        raise HTTPException(status_code=404, detail="Document not found")
+    await session.delete(document)
+    await session.commit()
+    return Response(status_code=204)

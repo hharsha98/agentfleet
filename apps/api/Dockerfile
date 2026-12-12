@@ -42,7 +42,14 @@ FROM python:3.12.14-slim AS runtime
 # crash-loop on permission errors.
 RUN groupadd -g 1000 app && useradd -m -u 1000 -g 1000 app
 
-# No apt layer in the runtime stage on purpose. The HEALTHCHECK below uses
+# Debian security fixes published after the base image was built. Trivy
+# (.github/workflows/trivy.yml) fails on fixable HIGH/CRITICAL OS findings;
+# upgrading the packages already in the image clears them without adding
+# a single new package.
+RUN apt-get update && apt-get upgrade -y --no-install-recommends \
+    && rm -rf /var/lib/apt/lists/*
+
+# No packages are installed in the runtime stage on purpose. The HEALTHCHECK below uses
 # the interpreter that already ships in this image rather than installing
 # curl for it — adding a package to an image whose whole point is a reduced
 # attack surface is a bad trade, and it measurably grew the sibling web

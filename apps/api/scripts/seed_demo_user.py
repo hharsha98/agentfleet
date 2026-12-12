@@ -83,14 +83,14 @@ import uuid
 from sqlalchemy import func, select
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from app.config import get_settings
+from app.config import DEMO_ACCOUNT_EMAIL, get_settings
 from app.db import SessionLocal
 from app.models import Agent, AgentVersion, Budget, User
 from app.services.versioning import publish_version
 
 # --- Identity ---------------------------------------------------------
 
-DEMO_EMAIL = "demo@agentfleet.local"
+DEMO_EMAIL = DEMO_ACCOUNT_EMAIL
 DEMO_NAME = "Demo Visitor"
 
 #: Deterministic id so a fresh seed of an EMPTY database is reproducible
@@ -153,7 +153,7 @@ async def _seed(session: AsyncSession) -> dict[str, bool]:
             slug=SANDBOX_AGENT_SLUG,
             name="Demo sandbox agent",
             description=(
-                "Mutable demo agent — publish, version, roll back, and attach MCP "
+                "Mutable demo agent: publish, version, roll back, and attach MCP "
                 "servers here. Built-in roster agents cannot be edited."
             ),
             system_prompt=(

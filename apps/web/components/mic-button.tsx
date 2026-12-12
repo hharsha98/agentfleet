@@ -92,12 +92,12 @@ export function MicButton({
       title={listening ? "Stop dictation" : "Dictate"}
       className={
         listening
-          ? `flex shrink-0 cursor-pointer items-center justify-center gap-1.5 rounded-md border border-hue-red/40 px-2.5 text-hue-red transition-colors duration-200 ${className}`
-          : `flex shrink-0 cursor-pointer items-center justify-center rounded-md border border-hairline px-2.5 text-muted transition-colors duration-200 hover:text-foreground ${className}`
+          ? `kit-focus kit-press flex shrink-0 cursor-pointer items-center justify-center gap-1.5 rounded-md border border-hue-red/40 px-2.5 text-hue-red transition-colors duration-200 ${className}`
+          : `kit-focus kit-press flex shrink-0 cursor-pointer items-center justify-center rounded-md border border-hairline px-2.5 text-muted transition-colors duration-200 hover:text-foreground ${className}`
       }
     >
       {listening && (
-        <span aria-hidden="true" className="h-1.5 w-1.5 animate-pulse rounded-full bg-hue-red" />
+        <span aria-hidden="true" className="h-1.5 w-1.5 animate-pulse motion-reduce:animate-none rounded-full bg-hue-red" />
       )}
       <svg
         viewBox="0 0 24 24"

@@ -27,6 +27,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.db import get_session
 from app.models import Run, Webhook
+from app.ratelimit import EXPENSIVE_SCOPE, expensive_limit, limiter
 from app.services.queue import dispatch_plan
 
 logger = logging.getLogger(__name__)
@@ -64,7 +65,26 @@ def _build_goal(goal_template: str, body: bytes) -> str:
     return goal_template.replace(PAYLOAD_TOKEN, payload_text)
 
 
+async def start_webhook_run(session: AsyncSession, webhook: Webhook, body: bytes) -> Run:
+    """Template the goal from `body`, create the Run, dispatch it and stamp
+    last_triggered_at. Shared by the public trigger and the owner test trigger."""
+    goal = _build_goal(webhook.goal_template, body)
+    run = Run(goal=goal)
+    session.add(run)
+    await session.commit()
+    await session.refresh(run)
+
+    await dispatch_plan(run.id)
+
+    webhook.last_triggered_at = datetime.now(timezone.utc)
+    await session.commit()
+
+    logger.info("webhook %s triggered run %s", webhook.id, run.id)
+    return run
+
+
 @router.post("/{webhook_id}")
+@limiter.shared_limit(expensive_limit, scope=EXPENSIVE_SCOPE)
 async def trigger_webhook(
     webhook_id: uuid.UUID,
     request: Request,
@@ -81,16 +101,5 @@ async def trigger_webhook(
 
     _authenticate(webhook, authorization)
 
-    goal = _build_goal(webhook.goal_template, body)
-    run = Run(goal=goal)
-    session.add(run)
-    await session.commit()
-    await session.refresh(run)
-
-    await dispatch_plan(run.id)
-
-    webhook.last_triggered_at = datetime.now(timezone.utc)
-    await session.commit()
-
-    logger.info("webhook %s triggered run %s", webhook.id, run.id)
+    run = await start_webhook_run(session, webhook, body)
     return {"run_id": str(run.id), "status": "queued"}
