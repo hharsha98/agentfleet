@@ -48,15 +48,25 @@ Values must match on API and web where marked **shared**.
 | `DEMO_LOGIN_ENABLED` | var | `1` |
 | `SCHEDULER_INPROCESS` | var | `1` to fire schedules from the API process (single instance, no arq worker). |
 | `DEMO_SCHEDULED_RUNS_PER_DAY` | var | Demo only: most missions schedules may start per UTC day (default `3`; Run now is not counted). |
+| `RATE_LIMIT_EXPENSIVE` | var | One allowance per visitor (per user when signed in with their own account) shared by every route that starts AI work: missions, task re-runs, workflow runs, Run now, webhook calls and tests, playground, evals and red-team, Lab cycles. Default `30/hour;100/day`, in every deployment. Chat has its own `RATE_LIMIT_CHAT` (default `30/minute`). `RATE_LIMIT_DISABLED=1` turns all limits off. |
+| `DEMO_MAX_SCHEDULES` / `DEMO_MAX_WEBHOOKS` | var | Demo only: most schedules / webhooks the shared demo account may hold (default `25` each). |
 | `SEED_DEMO_DATA` | var | `1` |
 | `RUN_MIGRATIONS_ON_BOOT` | var | `1` (single-instance only — Cloudflare Container / HF Space) |
 | `EMBEDDINGS_PREWARM` | var | `1` |
 | `CORS_ORIGINS` | var | web origin, comma-separated. Optional for the UI if it uses `/backend`; required for MCP/clients hitting the API host. |
-| `TRUST_PROXY_HEADERS` | var | `1` on Spaces / any reverse proxy |
+| `TRUST_PROXY_HEADERS` | var | `1` when every request reaches the API through a proxy that overwrites `X-Forwarded-For` (Spaces, or Compose with the web container in front), so limits key on the visitor and not on the proxy. Not needed when the web's `/backend` proxy calls the API on `127.0.0.1`: uvicorn already reads the forwarded address there. |
 
 `RUN_MIGRATIONS_ON_BOOT=1` is load-bearing. The Worker already sends it.
 If the image ignores it, Chat can look alive (old `agents` table) while
 `/runs`, `/workflows`, `/documents`, `/evals` 500 on missing relations.
+
+With `DEMO_LOGIN_ENABLED=1` every visitor shares one account, so the
+public demo adds three guards: every rate limit is keyed by visitor
+address instead of by account, budgets are read-only (`PUT /budgets`
+answers 403, so one visitor can't stop everyone's runs), and the
+schedule and webhook caps apply. When an allowance runs out the API
+answers 429 with `Retry-After`, and the page tells the visitor how long
+to wait.
 
 ### Web (`agentfleet-app` wrangler vars/secrets, or web container env)
 
