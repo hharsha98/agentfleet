@@ -54,9 +54,10 @@ LIST_PATHS = (
 
 SEEDED_NONEMPTY = (
     "/api/v1/agents",
-    "/api/v1/runs",
     "/api/v1/workflows",
     "/api/v1/templates",
+    # Not /runs: the demo seed writes no missions on purpose (see scripts/seed_demo.py).
+    "/api/v1/schedules",
 )
 
 
@@ -260,7 +261,7 @@ def main(argv: list[str] | None = None) -> int:
     parser.add_argument(
         "--require-seeded",
         action="store_true",
-        help="Fail if /runs and /workflows are empty (SEED_DEMO_DATA=1 expected).",
+        help="Fail if the seeded workflows or schedule are missing (SEED_DEMO_DATA=1 expected).",
     )
     parser.add_argument("--retries", type=int, default=8, help="Retries on connection failure (cold start).")
     args = parser.parse_args(argv)
