@@ -9,6 +9,20 @@ type Release = {
 
 const RELEASES: Release[] = [
   {
+    version: "Hardening-1",
+    date: "2026-12-12",
+    summary: "A safer public demo: one fair allowance per visitor, fixed budgets and patched libraries.",
+    changes: [
+      "Missions, workflows, evals, Lab cycles, playground runs and webhook calls share one allowance per visitor: 30 an hour and 100 a day. When it runs out, the page says how long to wait. Chat keeps its own limit of 30 messages a minute",
+      "Budgets are fixed in the public demo, so one visitor can't stop everyone's runs. A self-hosted copy can still change them",
+      "The shared demo holds at most 25 schedules and 25 webhooks",
+      "Recorded runs and history show your local time, with its time zone",
+      "The Fact Checker's tools go through the same guardrail as the other agents, and its chat shows the badge when it fires",
+      "Libraries and container images upgraded to fix known security issues, among them Next.js 16.5.1, Pydantic AI 2.31, PyJWT, pypdf and Pillow",
+      "The phone header fits a 375 px screen, and chart date labels no longer get cut off",
+    ],
+  },
+  {
     version: "UI-3",
     date: "2026-12-11",
     summary: "Every feature page starts with a guided choice instead of an empty text box, and schedules now run on their own.",
