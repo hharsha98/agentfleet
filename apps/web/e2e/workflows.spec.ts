@@ -23,7 +23,9 @@ test("/workflows/new creates a blank workflow and redirects to the builder", asy
   page.on("dialog", (dialog) => dialog.accept());
 
   await page.goto("/workflows/new");
-  await expect(page).toHaveURL(/\/workflows\/([^/]+)$/);
+  // Wait for the redirect to the created workflow: "/workflows/new" itself
+  // also matches /workflows/[^/]+, which captured "new" as the id.
+  await expect(page).toHaveURL(/\/workflows\/(?!new$)[^/]+$/);
   const workflowId = new URL(page.url()).pathname.split("/").pop()!;
   await expect(page.locator(".react-flow")).toBeVisible();
   await expect(page.getByPlaceholder("Workflow name")).toHaveValue("Untitled workflow");
@@ -63,7 +65,7 @@ test("builds a two-node graph, saves, and validates successfully", async ({ page
 
   await page.getByRole("button", { name: "Validate", exact: true }).click();
   await expect(page.getByText(/^Valid\b/)).toBeVisible();
-  await expect(page.locator('[class*="ring-red-500"]')).toHaveCount(0);
+  await expect(page.locator('[data-node-invalid="true"]')).toHaveCount(0);
 
   // Cleanup: delete from the workflows list page (not via a direct API
   // call) — this spec must not depend on, or leave behind, other data.
@@ -113,7 +115,7 @@ test("an empty instruction warns but never blocks validation or rings the node",
   await expect(page.getByText(/empty_instruction/)).toBeVisible();
 
   // A warning must never get NodeShell's error-only red ring.
-  await expect(page.locator('[class*="ring-red-500"]')).toHaveCount(0);
+  await expect(page.locator('[data-node-invalid="true"]')).toHaveCount(0);
 
   await page.getByRole("link", { name: "← All workflows" }).click();
   const card = page.locator("div", { hasText: name }).last();
@@ -155,7 +157,7 @@ test("a cycle fails validation, rings both nodes, and never creates a run", asyn
   await expect(page.getByText(/cycle/i)).toBeVisible();
 
   // Both nodes in the cycle get NodeShell's red ring.
-  await expect(page.locator('[class*="ring-red-500"]')).toHaveCount(2);
+  await expect(page.locator('[data-node-invalid="true"]')).toHaveCount(2);
 
   // No Run button was ever clicked, and staying on the builder route (never
   // navigating to /missions) confirms nothing was dispatched.
@@ -295,7 +297,7 @@ test("an example from the workflows page opens a multi-step builder", async ({ p
   await page.getByRole("button", { name: "Validate", exact: true }).click();
   await expect(page.getByText(/^Valid\b/)).toBeVisible();
   await expect(page.getByText(/empty_instruction/)).toHaveCount(0);
-  await expect(page.locator('[class*="ring-red-500"]')).toHaveCount(0);
+  await expect(page.locator('[data-node-invalid="true"]')).toHaveCount(0);
 
   await page.getByRole("link", { name: "← All workflows" }).click();
   // NOT the `page.locator("div", { hasText: name }).last()` idiom the other

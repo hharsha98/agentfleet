@@ -7,7 +7,7 @@
     "build": "next build",
     "start": "next start -p 3002",
     "lint": "eslint",
-    "test:unit": "tsx --test components/message-markdown.test.tsx",
+    "test:unit": "tsx --test \"components/**/*.test.ts\" \"components/**/*.test.tsx\" \"lib/**/*.test.ts\" \"lib/**/*.test.tsx\" \"app/**/*.test.ts\" \"app/**/*.test.tsx\"",
     "e2e": "playwright test",
     "e2e:fast": "E2E_SKIP_LLM=1 playwright test",
     "cf:build": "OPEN_NEXT=1 opennextjs-cloudflare build",

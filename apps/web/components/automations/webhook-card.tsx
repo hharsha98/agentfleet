@@ -18,9 +18,9 @@ export function hookUrl(origin: string, id: string): string {
   return `${origin}/api/v1/hooks/${id}`;
 }
 
-/** curl example with a placeholder, never the real secret. */
+/** curl example reading the secret from a shell variable, never the real secret. */
 export function curlExample(url: string): string {
-  return `curl -X POST ${url} \\\n  -H "Authorization: Bearer YOUR_SECRET" \\\n  -d '{"payload":"..."}'`;
+  return `curl -X POST ${url} \\\n  -H "Authorization: Bearer $WEBHOOK_SECRET" \\\n  -d '{"payload":"..."}'`;
 }
 
 export function WebhookCard({
@@ -107,7 +107,7 @@ export function WebhookCard({
             {curl}
           </pre>
           <div className="flex flex-wrap items-center justify-between gap-2">
-            <p className="text-xs text-muted">Replace YOUR_SECRET with the secret shown once when you created the webhook.</p>
+            <p className="text-xs text-muted">Set WEBHOOK_SECRET to the secret shown once when you created the webhook (export WEBHOOK_SECRET=…).</p>
             <CopyButton text={curl} label="Copy curl" />
           </div>
         </div>

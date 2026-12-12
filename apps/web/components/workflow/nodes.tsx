@@ -188,10 +188,13 @@ export function NodeShell({
       style={{ width: NODE_W, minHeight: NODE_H }}
       className={`relative rounded-md border border-hairline bg-background p-2.5 text-sm ring-1 ${ringClass}`}
       title={invalid ? (invalidReason ?? "Depends on a task not shown in this run") : undefined}
+      // Stable hook for tests (e2e/workflows.spec.ts): the ring's colour
+      // class changes with every restyle, this attribute does not.
+      data-node-invalid={invalid ? "true" : undefined}
     >
       {/* The glow rides its own absolutely-positioned overlay instead of the
           shell above, for one hard reason: every ring-* utility on the shell
-          (ring-1, ring-2 ring-red-500/60, ring-accent) is box-shadow based
+          (ring-1, ring-2 ring-hue-red/60, ring-accent) is box-shadow based
           and LAYERED, while .af-glow-* is unlayered and therefore wins any
           box-shadow tie — putting the glow on the shell would silently erase
           the status ring, including the invalid-node red ring that three
