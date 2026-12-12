@@ -12,20 +12,26 @@
 #
 # Everything else was fixed rather than ignored. For the record, on
 # 2026-09-01 the two images went from 106 fixable HIGH/CRITICAL findings
-# (7 of them CRITICAL) down to this single entry, by bumping the base images
-# (python:3.12.11-slim -> 3.12.14-slim, node:22.11.0-slim -> 22.23.2-slim),
-# deleting npm from the web runtime stage, and upgrading cryptography
-# (49.0.0 -> 50.0.1) and next (16.2.10 -> 16.2.11).
+# (7 of them CRITICAL) down to a single entry (sharp 0.34.5), by bumping the
+# base images (python:3.12.11-slim -> 3.12.14-slim, node:22.11.0-slim ->
+# 22.23.2-slim), deleting npm from the web runtime stage, and upgrading
+# cryptography (49.0.0 -> 50.0.1) and next (16.2.10 -> 16.2.11).
+# On 2026-12-12 that sharp entry (GHSA-f88m-g3jw-g9cj) was deleted: next
+# 16.5.1 accepts sharp 0.35.x and installs 0.35.6, which carries the fix.
 
-# 2026-09-01 - sharp 0.34.5 in the web image. Fixed upstream in 0.35.0.
+# 2026-12-12 - pydantic-ai-slim 2.31.1 in the API image (CVE-2026-107286).
+# Fixed upstream in 2.53.0. The sibling CVE-2026-107295 is already fixed
+# here by the move from 2.11.0 to 2.31.1.
 #
-# Why it is not simply upgraded: next 16.2.11 declares sharp as an OPTIONAL
-# dependency pinned to ^0.34.5, and that range excludes 0.35.0. Forcing it
-# through an npm `overrides` entry would run sharp outside the range next
-# supports. apps/web/app/opengraph-image.tsx genuinely uses next/image, so
-# the cost is a broken Open Graph image pipeline - a real regression traded
-# for a tidier scan result.
+# Why it is not simply upgraded: 2.53.0 requires the openai SDK 3.x, a major
+# jump that also drags langchain-openai, langchain-core and langsmith along.
+# app/providers.py and app/llm_resilience.py import the openai SDK directly,
+# so this touches the whole LLM path. The only code that reaches the affected
+# area is the Fact Checker (app/services/pydantic_runtime.py), which uses
+# run_stream but sets no pydantic-ai concurrency limit; its routes are
+# rate-limited per visitor, which bounds the exposure meanwhile.
 #
-# Unblocked when next widens its sharp range to admit >= 0.35.0. Re-check on
-# every next upgrade and delete this entry as soon as that lands.
-GHSA-f88m-g3jw-g9cj
+# Unblocked when openai is upgraded to 3.x together with langchain-openai,
+# the runtime tests are re-run and a live chat works on every runtime. Then
+# delete this entry.
+CVE-2026-107286

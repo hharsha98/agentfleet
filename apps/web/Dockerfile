@@ -34,7 +34,7 @@ FROM node:22.23.2-slim AS runtime
 # Kubernetes' runAsUser matches the numeric UID, not the name, so `node`
 # satisfies the same 1000/1000 contract that `app` does in the API image.
 #
-# No apt layer here on purpose. The HEALTHCHECK below uses node's built-in
+# No packages are installed here on purpose. The HEALTHCHECK below uses node's built-in
 # global fetch (Node 18+) rather than installing curl to call one URL.
 # Installing curl measurably grew this image by ~25MB (424MB -> 449MB),
 # which is a bad trade in an image whose point is a smaller attack surface.
@@ -51,6 +51,12 @@ FROM node:22.23.2-slim AS runtime
 # The build stage above still has npm, which is where `npm ci` needs it.
 RUN rm -rf /usr/local/lib/node_modules/npm /usr/local/bin/npm /usr/local/bin/npx \
     && mkdir -p /home/node/.cache && chown -R node:node /home/node
+
+# Debian security fixes published after the base image was built: upgrades
+# only the packages already in the image (nothing new is installed), so
+# Trivy's fixable HIGH/CRITICAL OS findings clear without a .trivyignore.
+RUN apt-get update && apt-get upgrade -y --no-install-recommends \
+    && rm -rf /var/lib/apt/lists/*
 
 WORKDIR /app
 ENV NODE_ENV=production
