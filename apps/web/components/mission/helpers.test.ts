@@ -230,8 +230,23 @@ test("recording frames are scheduled by elapsed time", () => {
 
 test("recordedLabel always says it is recorded", () => {
   assert.equal(
-    recordedLabel({ captured_at: "2026-12-09T23:10:00Z", real_duration_ms: 108_000, speed: 3 }),
+    recordedLabel({
+      captured_at: "2026-12-09T23:10:00Z",
+      real_duration_ms: 108_000,
+      speed: 3,
+      timeZone: "UTC",
+    }),
     "Recorded run, captured 9 Dec, 23:10 UTC. The real run took 1 min 48 s. Replayed at 3×.",
+  );
+  // Viewer's local time with the zone abbreviation; a zone-less timestamp counts as UTC.
+  assert.equal(
+    recordedLabel({
+      captured_at: "2026-12-09T23:10:00",
+      real_duration_ms: null,
+      speed: 1,
+      timeZone: "America/New_York",
+    }),
+    "Recorded run, captured 9 Dec, 18:10 EST.",
   );
   assert.equal(
     recordedLabel({ captured_at: null, real_duration_ms: 38_000, speed: 1 }),

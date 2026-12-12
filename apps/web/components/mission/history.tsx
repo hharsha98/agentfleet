@@ -6,6 +6,7 @@ import { AgentGlyph } from "@/components/agent-visual";
 import { Button, Chip, Skeleton, StatusPill, TextInput } from "@/components/kit";
 import { Icon } from "@/components/landing/icons";
 import { agentDisplayName } from "@/components/workflow/format";
+import { formatLocalTime } from "@/lib/format-time";
 
 import { formatDuration, parseTime, type MissionRun } from "./helpers";
 import {
@@ -312,7 +313,11 @@ function RunMeta({
     <span className="flex flex-wrap items-center gap-x-2.5 gap-y-1.5 text-xs text-muted">
       <RunStatusPill status={run.status} />
       {run.sample ? <StatusPill status="sample" /> : null}
-      {when ? <span className="tabular-nums">{when}</span> : null}
+      {when ? (
+        <span className="tabular-nums" title={formatLocalTime(run.created_at)}>
+          {when}
+        </span>
+      ) : null}
       {summary?.durationMs != null ? (
         <span className="tabular-nums">took {formatDuration(summary.durationMs)}</span>
       ) : null}

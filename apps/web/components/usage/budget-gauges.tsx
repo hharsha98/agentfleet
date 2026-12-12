@@ -62,6 +62,7 @@ function BudgetRow({
   budget,
   today,
   startEditing,
+  readOnly,
   onSaved,
   onCancelNew,
 }: {
@@ -71,6 +72,8 @@ function BudgetRow({
   /** Only the Global row gets today's real spend, because the server reports today for all agents together. */
   today: UsageToday | null;
   startEditing: boolean;
+  /** Public demo: show the cap but offer no way to change it. */
+  readOnly: boolean;
   onSaved: () => Promise<void> | void;
   onCancelNew: () => void;
 }) {
@@ -135,7 +138,7 @@ function BudgetRow({
           <h3 className="text-sm font-semibold">{label}</h3>
           {!hasCap && !editing ? <StatusPill status="not-run" label="No cap" /> : null}
         </div>
-        {!editing ? (
+        {!editing && !readOnly ? (
           <Button size="sm" variant="secondary" icon="sliders" onClick={() => setEditing(true)}>
             {hasCap ? "Edit" : "Set a cap"}
           </Button>
@@ -248,11 +251,14 @@ export function BudgetGauges({
   today,
   budgets,
   agents,
+  readOnly = false,
   onSaved,
 }: {
   today: UsageToday | null;
   budgets: Budget[];
   agents: AgentRef[];
+  /** True on the public demo: caps are shown, not editable. */
+  readOnly?: boolean;
   onSaved: () => Promise<void> | void;
 }) {
   const [pending, setPending] = useState<string[]>([]);
@@ -274,6 +280,7 @@ export function BudgetGauges({
           budget={globalBudget}
           today={today}
           startEditing={false}
+          readOnly={readOnly}
           onSaved={onSaved}
           onCancelNew={() => {}}
         />
@@ -285,6 +292,7 @@ export function BudgetGauges({
             budget={b}
             today={null}
             startEditing={false}
+            readOnly={readOnly}
             onSaved={onSaved}
             onCancelNew={() => {}}
           />
@@ -297,6 +305,7 @@ export function BudgetGauges({
             budget={null}
             today={null}
             startEditing
+            readOnly={readOnly}
             onSaved={async () => {
               setPending((p) => p.filter((x) => x !== id));
               await onSaved();
@@ -311,7 +320,7 @@ export function BudgetGauges({
         daily caps.
       </p>
 
-      {available.length > 0 ? (
+      {!readOnly && available.length > 0 ? (
         <div className="mt-4 flex flex-wrap items-end gap-2">
           <div className="w-full sm:w-72">
             <Field label="Add a cap for one agent">

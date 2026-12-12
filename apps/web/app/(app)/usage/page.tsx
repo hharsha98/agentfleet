@@ -23,6 +23,10 @@ import {
   type UsageSummary,
 } from "@/components/usage/logic";
 import { apiFetch } from "@/lib/api";
+import { loadPublicConfig } from "@/lib/public-config";
+
+const DEMO_BUDGETS_NOTE =
+  "Budgets are fixed in the public demo, so one visitor can't stop everyone's runs. Run Agent Fleet yourself to change them.";
 
 const OFFLINE_NOTE =
   "The service is not answering. On the hosted demo it may be waking up (10 to 20 seconds). Try again in a moment.";
@@ -51,6 +55,8 @@ export default function UsagePage() {
   const [dailyError, setDailyError] = useState<string | null>(null);
   const [budgetError, setBudgetError] = useState<string | null>(null);
   const [metric, setMetric] = useState<"tokens" | "cost">("tokens");
+  // True on the shared public demo, where budgets can be read but not changed.
+  const [demo, setDemo] = useState(false);
 
   const loadSummary = useCallback(async () => {
     try {
@@ -118,6 +124,7 @@ export default function UsagePage() {
     void loadDaily();
     void loadBudgets();
     void loadAgents();
+    void loadPublicConfig().then((cfg) => setDemo(cfg.demoLogin));
   }, [loadSummary, loadDaily, loadBudgets, loadAgents]);
 
   const chartData = useMemo(
@@ -229,8 +236,13 @@ export default function UsagePage() {
         delay={120}
         hue="blue"
       >
+        {demo ? (
+          <p role="note" className="mb-4 max-w-3xl text-[13px] leading-relaxed text-warn-soft">
+            {DEMO_BUDGETS_NOTE}
+          </p>
+        ) : null}
         <p className="mb-4 max-w-3xl text-[13px] leading-relaxed text-muted">
-          Leave a box blank for no cap. Before each reply, the server adds up what the agent has used since 00:00 UTC and
+          {demo ? "" : "Leave a box blank for no cap. "}Before each reply, the server adds up what the agent has used since 00:00 UTC and
           checks it against the agent&apos;s own cap, then the Global cap. The tally starts again at 00:00 UTC.
         </p>
         {budgets === null && !budgetError ? (

@@ -2,6 +2,7 @@
 // tested with node:test. Every new API field (Contract 2) may be missing on
 // older responses, so everything here treats them as optional.
 import type { Task } from "@/components/workflow/types";
+import { formatLocalTime } from "@/lib/format-time";
 
 export type ActivityEvent = {
   t: string;
@@ -374,9 +375,12 @@ export function recordedLabel(opts: {
   captured_at?: string | null;
   real_duration_ms?: number | null;
   speed: number;
+  /** Tests only: pin the zone. In the app the viewer's own zone is used. */
+  timeZone?: string;
 }): string {
-  const captured = formatReportDate(parseTime(opts.captured_at));
-  const sentences = [captured ? `Recorded run, captured ${captured} UTC` : "Recorded run"];
+  // The viewer's local time with the zone abbreviation (e.g. "9 Dec, 22:24 CET").
+  const captured = formatLocalTime(opts.captured_at, opts.timeZone);
+  const sentences = [captured ? `Recorded run, captured ${captured}` : "Recorded run"];
   if (opts.real_duration_ms != null) {
     sentences.push(`The real run took ${formatDuration(opts.real_duration_ms)}`);
   }

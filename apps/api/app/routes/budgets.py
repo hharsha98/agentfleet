@@ -7,12 +7,18 @@ from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.auth import current_user
+from app.config import get_settings
 from app.db import get_session
 from app.models import Agent, Budget, User
 from app.ownership import is_visible
 from app.schemas import BudgetOut, BudgetUpsert
 
 router = APIRouter()
+
+DEMO_BUDGETS_FIXED = (
+    "Budgets are fixed in the public demo, so one visitor can't stop everyone's runs. "
+    "Run Agent Fleet yourself to change them."
+)
 
 
 @router.get("", response_model=list[BudgetOut])
@@ -44,6 +50,10 @@ async def upsert_budget(
     session: AsyncSession = Depends(get_session),
     user: User = Depends(current_user),
 ) -> dict:
+    # Every demo visitor shares one account, so one visitor setting a cap of
+    # zero would block everyone's runs. Reading budgets stays open.
+    if get_settings().demo_login_enabled:
+        raise HTTPException(status_code=403, detail=DEMO_BUDGETS_FIXED)
     if payload.agent_id is not None:
         agent = await session.get(Agent, payload.agent_id)
         if agent is None or not is_visible(agent, user, builtin=True):

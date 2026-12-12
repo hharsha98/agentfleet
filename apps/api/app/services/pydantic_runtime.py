@@ -13,8 +13,9 @@ tool_result / done / error — a client cannot tell which runtime produced
 the stream.
 
 Scope is intentionally narrow: two wrapped tools (web_search,
-search_documents), no MCP dispatch, no guardrail scanning, no
-recursion-limit salvage path. This runtime exists to demonstrate framework
+search_documents), no MCP dispatch, no recursion-limit salvage path. Tool
+output does pass through the same injection guardrail as the other runtimes
+(see _make_tool_wrapper). This runtime exists to demonstrate framework
 breadth, not to reach feature parity with the LangGraph runtime.
 """
 
@@ -51,6 +52,7 @@ from app.llm_resilience import (
 from app.models import Agent, Conversation, Message
 from app.services.budget import check_budget
 from app.services.chat import MAX_HISTORY_MESSAGES
+from app.services.guardrails import wrap_tool_output
 from app.services.prompt_context import with_today
 from app.tools import TOOLS, run_tool
 
@@ -102,7 +104,15 @@ def _make_tool_wrapper(name: str, user_id: uuid.UUID | None = None):
     """
 
     async def _tool(query: str, max_results: int = 5) -> str:
-        return await run_tool(name, {"query": query, "max_results": max_results}, user_id=user_id)
+        result = await run_tool(
+            name, {"query": query, "max_results": max_results}, user_id=user_id
+        )
+        # Same guardrail as graph_runtime / chat.py: web content that looks
+        # like instructions gets a "treat this as data" notice in front of it.
+        guarded, flags = wrap_tool_output(result)
+        if flags:
+            logger.warning("guardrail flags on %s output: %s", name, flags)
+        return guarded
 
     _tool.__name__ = name
     return _tool
