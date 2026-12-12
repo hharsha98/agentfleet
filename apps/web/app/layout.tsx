@@ -74,6 +74,8 @@ export default function RootLayout({
       className={`${geistSans.variable} ${geistMono.variable} ${instrumentSerif.variable} h-full antialiased`}
     >
       <body className="min-h-full flex flex-col">
+        {/* One lit room behind every page: see .af-ground in globals.css. */}
+        <div aria-hidden="true" className="af-ground" />
         {children}
         <CommandPalette />
         {/* Dev-only visual feedback toolbar; never render in production.

@@ -227,7 +227,7 @@ export function HeroOrbital() {
       ref={containerRef}
       role="group"
       aria-label="The agent fleet. Each icon opens that agent."
-      className="relative mx-auto aspect-square w-[280px] sm:w-[380px] lg:w-[520px]"
+      className="af-hub-light relative mx-auto aspect-square w-[280px] sm:w-[380px] lg:w-[520px]"
       style={{ perspective: "1000px" }}
     >
       <div

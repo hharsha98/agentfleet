@@ -39,12 +39,6 @@ const NAV_LINKS = [
 export default function Home() {
   return (
     <>
-      {/* Page-scoped background: an ultra-subtle dot texture, fixed so it
-          reads as one continuous surface behind every section. */}
-      <div aria-hidden className="pointer-events-none fixed inset-0 -z-10">
-        <div className="bg-dot-texture absolute inset-0 opacity-[0.03]" />
-      </div>
-
       <header className="sticky top-0 z-50 border-b border-hairline bg-background/70 backdrop-blur">
         <div className="mx-auto flex max-w-6xl items-center justify-between px-6 py-3">
           <Link href="/" className="cursor-pointer">
@@ -96,7 +90,7 @@ export default function Home() {
         >
           <div
             aria-hidden
-            className="pointer-events-none absolute inset-0 bg-[linear-gradient(to_right,var(--hairline)_1px,transparent_1px),linear-gradient(to_bottom,var(--hairline)_1px,transparent_1px)] bg-[size:32px_32px] opacity-[0.12]"
+            className="af-grid-fade pointer-events-none absolute inset-0 bg-[linear-gradient(to_right,var(--hairline)_1px,transparent_1px),linear-gradient(to_bottom,var(--hairline)_1px,transparent_1px)] bg-[size:32px_32px] opacity-[0.12]"
           />
 
           <div className="relative mx-auto grid max-w-6xl grid-cols-1 items-center gap-10 px-6 py-20 sm:py-28 lg:grid-cols-2 lg:gap-14 lg:py-32">

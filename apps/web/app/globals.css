@@ -194,38 +194,78 @@ html {
   backdrop-filter: blur(var(--glass-blur)) saturate(var(--glass-sat));
 }
 
-/* --- App-shell ambient ground (UI-7) ------------------------------------
-   The landing page has an atmosphere (blueprint grid, gradients, an
-   orbital) for backdrop-filter to blur; the 13 signed-in (app) pages sat on
-   flat --surface-0 with nothing behind them, which is why an earlier
-   .af-glass attempt on those pages composited darker than a flat fill —
-   blurring flat black just produces flat black. This gives the app shell a
-   single, very low-alpha radial glow anchored above the viewport: fixed
-   (never repaints on scroll — one composited layer, cheap for 13
-   data-heavy pages), and mounted as a SIBLING of <AppNav/> and {children}
-   in app/(app)/layout.tsx via negative z-index rather than an extra
-   ancestor element (e2e/workflows.spec.ts's card locator resolves to the
-   wrong element the moment a card gains a new wrapping div). No animation,
-   so nothing to add to the prefers-reduced-motion block below. */
-.af-app-ground {
+/* --- Ambient light: one lit room behind every page ----------------------
+   The 11 Dec clean-up rightly removed the floating blurred orbs, but it
+   left every page on flat #0a0a0a, which reads as a black void, not a dark
+   room. UI-7's app-shell glow (20% accent, centred above the viewport) had
+   faded before the content started and the nav bar covered the rest.
+   This puts back light that has a source instead of decoration:
+   - a "moonlight" key light: the accent lifted toward pale blue, so it is
+     not the violet-to-blue AI glow, falling from just under the header,
+     strongest where page titles sit and gone by mid-screen;
+   - a light vignette, so the centre reads as lit against the edges;
+   - fine grain at 5%: a flat dark ground bands on real displays, and grain
+     is the difference between "a dark page" and "a lit room".
+   Mounted once, as the first child of <body> in app/layout.tsx, so the
+   landing page, sign-in and every signed-in page share one light. Fixed and
+   behind everything (z-index -1): one composited layer that never repaints
+   on scroll, and never an ancestor of page content (e2e/workflows.spec.ts
+   locates cards by text and breaks if a card gains a new wrapping div).
+   Static, so nothing to add to the prefers-reduced-motion block below. */
+.af-ground {
+  --af-light: color-mix(in oklab, var(--accent) 55%, #b4c6ff);
   position: fixed;
   inset: 0;
   z-index: -1;
-  /* UI-7 follow-up: 14% alpha / 560px of vertical spread read as
-     essentially gone by the time any panel content starts (measured — see
-     the chat/missions UX pass that flagged this). Nudged to 20%/640px, the
-     same restrained move as the --surface-1 bump above (a proportional
-     increase, not a redesign): still low-alpha "something is behind this
-     shell", now carrying far enough to still be visible where the goal
-     input / stat cards sit on missions, instead of only existing behind
-     the nav bar. Panels themselves (bg-surface-1, opaque) still fully
-     occlude it — this only ever shows in the gaps between them, so it
-     can't compete with real content. */
+  pointer-events: none;
+  background:
+    radial-gradient(
+      85% 60% at 50% 0%,
+      color-mix(in oklab, var(--af-light) 30%, transparent) 0%,
+      color-mix(in oklab, var(--af-light) 17%, transparent) 25%,
+      color-mix(in oklab, var(--af-light) 7%, transparent) 50%,
+      color-mix(in oklab, var(--af-light) 2%, transparent) 75%,
+      transparent 90%
+    ),
+    radial-gradient(150% 110% at 50% 25%, transparent 55%, rgb(0 0 0 / 0.45) 100%),
+    var(--background);
+}
+.af-ground::after {
+  content: "";
+  position: absolute;
+  inset: 0;
+  background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='180' height='180'%3E%3Cfilter id='n'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='.85' numOctaves='3' stitchTiles='stitch'/%3E%3CfeColorMatrix type='saturate' values='0'/%3E%3C/filter%3E%3Crect width='100%25' height='100%25' filter='url(%23n)'/%3E%3C/svg%3E");
+  background-size: 180px 180px;
+  opacity: 0.05;
+}
+
+/* The landing hero's own light. The orbit's centre tile is the
+   orchestrator, the subject of the hero, so it is the light source: a pool
+   of accent light behind the orbit lights the rings and the blueprint grid
+   near it, then falls off to nothing. It sits on the orbit wrapper, whose
+   inline perspective makes it a stacking context, so z-index -1 paints it
+   behind the orbit but above .af-ground; the hero <section> clips it. */
+.af-hub-light::before {
+  content: "";
+  position: absolute;
+  inset: -28%;
+  z-index: -1;
+  pointer-events: none;
+  border-radius: 50%;
   background: radial-gradient(
-    1100px 640px at 50% -12%,
-    color-mix(in srgb, var(--accent) 20%, transparent),
-    transparent 70%
+    closest-side,
+    color-mix(in oklab, var(--accent) 30%, transparent) 0%,
+    color-mix(in oklab, var(--accent) 14%, transparent) 40%,
+    color-mix(in oklab, var(--accent) 4%, transparent) 70%,
+    transparent 100%
   );
+}
+
+/* The hero's blueprint grid fades out toward the hero's edges instead of
+   stopping in a hard line where the section ends; on a lit ground that
+   edge shows. */
+.af-grid-fade {
+  mask-image: radial-gradient(ellipse 80% 85% at 55% 45%, #000 40%, transparent 100%);
 }
 
 /* Per-page identity tint (UI-7): swaps .af-card's neutral white top-edge
@@ -460,16 +500,6 @@ html {
 
 .af-hover-surface:hover {
   border-color: rgba(255, 255, 255, 0.18);
-}
-
-/* Ultra-subtle dot texture, layered under the accent glows in the hero.
-   Kept at very low opacity so it reads as grain, not decoration. */
-.bg-dot-texture {
-  background-image: radial-gradient(
-    rgba(255, 255, 255, 0.5) 1px,
-    transparent 1px
-  );
-  background-size: 24px 24px;
 }
 
 @keyframes blink-caret {

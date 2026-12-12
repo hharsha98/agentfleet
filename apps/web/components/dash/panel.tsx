@@ -55,7 +55,7 @@ export function Panel({
     // something behind it to blur. Screenshot + pixel diff against this
     // bg-surface-1 version showed only a faint, uniform tint (max channel
     // delta ~17/255) and no visible glass texture: Panel sits well below
-    // where .af-app-ground's radial glow has already faded to ~0, so
+    // where UI-7's radial glow (since replaced by .af-ground) had faded to ~0, so
     // there's still nothing with enough contrast back there to blur into
     // something that reads as glass. Kept the flat fill.
     <Reveal
