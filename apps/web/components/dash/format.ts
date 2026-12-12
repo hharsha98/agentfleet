@@ -66,10 +66,51 @@ export function detailText(detail: unknown, fallback: string): string {
 
 export const BUSY_TEXT = "The service is busy. Try again in a minute.";
 
-/** One friendly sentence for a failed response. 429 always reads as "busy". */
+/** "about 12 minutes", from a Retry-After value in seconds ("" when unknown). */
+export function waitText(retryAfter: string | null | undefined): string {
+  const seconds = Number(retryAfter);
+  if (!retryAfter || !Number.isFinite(seconds) || seconds <= 0) return "";
+  if (seconds < 60) return "less than a minute";
+  const minutes = Math.ceil(seconds / 60);
+  if (minutes < 60) return `about ${plural(minutes, "minute")}`;
+  return `about ${plural(Math.ceil(minutes / 60), "hour")}`;
+}
+
+/** The per-visitor limit on actions that start AI work (API 429 with a "Rate limit exceeded" detail). */
+export function rateLimitText(retryAfter: string | null | undefined): string {
+  const wait = waitText(retryAfter);
+  return (
+    "You've reached the limit this public demo allows each visitor for starting AI work." +
+    (wait ? ` You can start more in ${wait}.` : " Try again a little later.")
+  );
+}
+
+/**
+ * The friendly per-visitor limit sentence when a response is the API's
+ * "Rate limit exceeded" 429, else null (so callers keep their own text for
+ * every other failure). Pure: pass the status, body `detail` and Retry-After.
+ */
+export function limitMessage(
+  status: number | null,
+  detail: unknown,
+  retryAfter: string | null | undefined,
+): string | null {
+  if (status !== 429 || typeof detail !== "string") return null;
+  return /rate limit exceeded/i.test(detail) ? rateLimitText(retryAfter) : null;
+}
+
+/**
+ * One friendly sentence for a failed response. A 429 from the per-visitor
+ * limit says how long to wait (Retry-After); any other 429 reads as "busy".
+ * Other statuses (e.g. the demo's 409 "holds 25 schedules" cap) show the
+ * API's own plain message.
+ */
 export async function failureText(res: Response, fallback: string): Promise<string> {
-  if (res.status === 429) return BUSY_TEXT;
   const body = await res.json().catch(() => null);
+  if (res.status === 429) {
+    const detail = typeof body?.detail === "string" ? body.detail : "";
+    return /rate limit exceeded/i.test(detail) ? rateLimitText(res.headers.get("Retry-After")) : BUSY_TEXT;
+  }
   return detailText(body?.detail, `${fallback} (error ${res.status})`);
 }
 

@@ -14,6 +14,7 @@ from types import SimpleNamespace
 import httpx
 import openai
 import pytest
+from starlette.requests import Request
 
 from app.config import get_settings
 from app.llm_resilience import (
@@ -593,6 +594,12 @@ async def test_playground_models_offers_the_chain_and_never_the_alias(chain, mon
     assert "auto/best-chat" not in body["models"]
 
 
+def _request() -> Request:
+    """A bare request for calling a rate-limited route function directly (the
+    limiter is disabled in tests; slowapi still wants a real Request object)."""
+    return Request({"type": "http", "method": "POST", "path": "/", "headers": [], "query_string": b""})
+
+
 async def test_playground_run_is_served_by_the_chain(chain, monkeypatch) -> None:
     from app.routes import playground
     from app.schemas import PlaygroundRunRequest
@@ -600,7 +607,7 @@ async def test_playground_run_is_served_by_the_chain(chain, monkeypatch) -> None
     inner = FakeClient({LLAMA70: [status_error(503)], MISTRAL: [reply("A/B answer")]})
     monkeypatch.setattr(playground, "get_llm_client", lambda: ResilientAsyncOpenAI(inner))
     payload = PlaygroundRunRequest(model="auto/best-chat", user_message="hi")
-    out = await playground.run_playground(payload, user=None)
+    out = await playground.run_playground(_request(), payload, user=None)
     assert out["output"] == "A/B answer"
     assert inner.called_models == [LLAMA70, MISTRAL]
 
@@ -615,7 +622,7 @@ async def test_playground_run_all_busy_is_a_plain_503(chain, monkeypatch) -> Non
     monkeypatch.setattr(playground, "get_llm_client", lambda: ResilientAsyncOpenAI(inner))
     payload = PlaygroundRunRequest(model="auto/best-chat", user_message="hi")
     with pytest.raises(HTTPException) as info:
-        await playground.run_playground(payload, user=None)
+        await playground.run_playground(_request(), payload, user=None)
     assert info.value.status_code == 503
     assert "busy or out of quota" in info.value.detail
 

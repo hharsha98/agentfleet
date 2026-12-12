@@ -1,6 +1,7 @@
 // Small helpers shared by the Workflows list and the builder, so "create a
 // workflow" and "run it" behave the same everywhere. `runFailureMessage` is
 // pure and unit tested (workflow-api.test.ts).
+import { limitMessage } from "@/components/dash/format";
 import { apiFetch } from "@/lib/api";
 
 /** One plain sentence for a failed Run. `detail` is the API's own message, if any. */
@@ -34,7 +35,13 @@ export async function runWorkflow(workflowId: string): Promise<RunResult> {
       };
     }
     const body = await res.json().catch(() => ({}));
-    return { ok: false, message: runFailureMessage(res.status, body?.detail) };
+    return {
+      ok: false,
+      // The per-visitor limit says how long to wait; anything else as before.
+      message:
+        limitMessage(res.status, body?.detail, res.headers.get("Retry-After")) ??
+        runFailureMessage(res.status, body?.detail),
+    };
   } catch {
     return { ok: false, message: runFailureMessage(null) };
   }

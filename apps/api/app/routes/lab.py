@@ -8,13 +8,14 @@ import json
 import uuid
 from pathlib import Path
 
-from fastapi import APIRouter, Depends, HTTPException, Query
+from fastapi import APIRouter, Depends, HTTPException, Query, Request
 from fastapi.responses import JSONResponse
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.auth import current_user
 from app.db import get_session
 from app.models import User
+from app.ratelimit import expensive_limit, limiter
 from app.services import lab as lab_service
 
 router = APIRouter()
@@ -34,7 +35,8 @@ async def lab_state(
 
 
 @router.post("/cycles", status_code=201)
-async def start_cycle(user: User = Depends(current_user)):
+@limiter.limit(expensive_limit)
+async def start_cycle(request: Request, user: User = Depends(current_user)):
     try:
         cycle_id = await lab_service.start_cycle()
     except lab_service.LabError as exc:

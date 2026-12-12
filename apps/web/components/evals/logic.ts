@@ -1,5 +1,7 @@
-// Pure helpers for the Eval Center page. No React and no imports, so they can
-// be unit-tested in plain node (see logic.test.ts).
+// Pure helpers for the Eval Center page. No React (one pure import, ../dash/format),
+// so they can be unit-tested in plain node (see logic.test.ts).
+
+import { limitMessage } from "../dash/format";
 
 // ---------- Data shapes (everything the server may omit is handled) ----------
 
@@ -392,7 +394,13 @@ export function formatDuration(ms: number): string {
 }
 
 /** Plain message for a failed request. `status` is null for a network error. */
-export function evalErrorMessage(status: number | null, detail?: unknown): string {
+export function evalErrorMessage(
+  status: number | null,
+  detail?: unknown,
+  retryAfter?: string | null,
+): string {
+  const limit = limitMessage(status, detail, retryAfter);
+  if (limit) return limit;
   if (status === 429 || status === 503) return "The AI models are busy. Try again in a minute.";
   if (status === null) return "We could not reach the server. Check your connection and try again.";
   if (status === 401 || status === 403) return "Your sign-in has expired. Reload the page and sign in again.";

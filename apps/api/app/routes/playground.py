@@ -18,7 +18,7 @@ import time
 import uuid
 
 import openai
-from fastapi import APIRouter, Depends, HTTPException, Query, Response
+from fastapi import APIRouter, Depends, HTTPException, Query, Request, Response
 from sqlalchemy import func, select
 from sqlalchemy.ext.asyncio import AsyncSession
 
@@ -29,6 +29,7 @@ from app.db import get_session
 from app.llm_resilience import AllModelsBusyError, chain_models
 from app.models import PlaygroundExperiment, User
 from app.providers import get_llm_client
+from app.ratelimit import expensive_limit, limiter
 from app.schemas import (
     PlaygroundExperimentCreate,
     PlaygroundExperimentOut,
@@ -45,8 +46,9 @@ MAX_EXPERIMENTS_LISTED = 50
 
 
 @router.post("/run", response_model=PlaygroundRunResponse)
+@limiter.limit(expensive_limit)
 async def run_playground(
-    payload: PlaygroundRunRequest, user: User = Depends(current_user)
+    request: Request, payload: PlaygroundRunRequest, user: User = Depends(current_user)
 ) -> dict:
     client = get_llm_client()
     messages: list[dict] = []

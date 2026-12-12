@@ -50,7 +50,7 @@ from fastapi import Request
 from slowapi import Limiter
 
 from app.auth import AuthError, decode_token
-from app.config import get_settings
+from app.config import DEMO_ACCOUNT_EMAIL, get_settings
 
 logger = logging.getLogger("app.ratelimit")
 
@@ -66,19 +66,29 @@ def rate_limit_key(request: Request) -> str:
         if token:
             try:
                 payload = decode_token(token)
-                return f"user:{payload['email'].strip().lower()}"
+                email = payload["email"].strip().lower()
+                # Public demo: every visitor signs in as the same account, so
+                # keying by email would give them ONE shared bucket. Key the
+                # shared account by visitor IP instead.
+                if get_settings().demo_login_enabled and email == DEMO_ACCOUNT_EMAIL:
+                    return f"demo-ip:{_client_ip(request)}"
+                return f"user:{email}"
             except AuthError:
                 pass  # not a JWT we can verify -> fall through to IP below
 
+    return f"ip:{_client_ip(request)}"
+
+
+def _client_ip(request: Request) -> str:
     # X-Forwarded-For is trivially spoofable on a directly-exposed API.
     # Hugging Face Spaces (and any reverse proxy that OVERWRITES the
     # header) should set TRUST_PROXY_HEADERS=1.
     if get_settings().trust_proxy_headers:
         forwarded = request.headers.get("X-Forwarded-For")
         if forwarded:
-            return f"ip:{forwarded.split(',')[0].strip()}"
+            return forwarded.split(",")[0].strip()
     client = request.client
-    return f"ip:{client.host if client else 'unknown'}"
+    return client.host if client else "unknown"
 
 
 def _select_storage_uri() -> str:
@@ -108,6 +118,11 @@ def upload_limit() -> str:
 
 def public_limit() -> str:
     return get_settings().rate_limit_public
+
+
+def expensive_limit() -> str:
+    """Routes that start LLM work (missions, workflows, evals, ...)."""
+    return get_settings().rate_limit_expensive
 
 
 limiter = Limiter(

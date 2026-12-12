@@ -1,6 +1,6 @@
 import uuid
 
-from fastapi import APIRouter, Depends, HTTPException, Query, Response
+from fastapi import APIRouter, Depends, HTTPException, Query, Request, Response
 from pydantic import BaseModel, Field
 from sqlalchemy import func, select
 from sqlalchemy.ext.asyncio import AsyncSession
@@ -9,6 +9,7 @@ from sqlalchemy.orm import selectinload
 from app.auth import current_user
 from app.db import get_session
 from app.models import Agent, Run, RunTask, User
+from app.ratelimit import expensive_limit, limiter
 from app.ownership import is_mutable, is_visible, visibility_clause
 from app.services.sample_data import is_sample_text
 from app.schemas import RunTaskStatusUpdate
@@ -87,7 +88,9 @@ def _run_dict(r: Run, with_tasks: bool = False, agent_names: dict[str, str] | No
 
 
 @router.post("", status_code=201)
+@limiter.limit(expensive_limit)
 async def create_run(
+    request: Request,
     payload: RunCreate,
     session: AsyncSession = Depends(get_session),
     user: User = Depends(current_user),
@@ -153,7 +156,9 @@ async def get_run(
 
 
 @router.post("/{run_id}/tasks/{task_id}/approve")
+@limiter.limit(expensive_limit)
 async def approve_task(
+    request: Request,
     run_id: uuid.UUID,
     task_id: uuid.UUID,
     session: AsyncSession = Depends(get_session),
@@ -178,7 +183,9 @@ async def approve_task(
 
 
 @router.patch("/{run_id}/tasks/{task_id}")
+@limiter.limit(expensive_limit)
 async def update_task_status(
+    request: Request,
     run_id: uuid.UUID,
     task_id: uuid.UUID,
     payload: RunTaskStatusUpdate,

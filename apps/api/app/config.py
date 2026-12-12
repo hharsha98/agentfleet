@@ -3,6 +3,12 @@ from functools import lru_cache
 from pydantic_settings import BaseSettings, SettingsConfigDict
 
 
+# The one shared identity every public-demo visitor signs in as (apps/web/auth.ts,
+# scripts/seed_demo_user.py). Defined once here so the rate limiter can tell it
+# apart from a real user.
+DEMO_ACCOUNT_EMAIL = "demo@agentfleet.local"
+
+
 class Settings(BaseSettings):
     model_config = SettingsConfigDict(env_file=".env", extra="ignore")
 
@@ -234,6 +240,13 @@ class Settings(BaseSettings):
     rate_limit_chat: str = "30/minute"
     rate_limit_upload: str = "10/minute"
     rate_limit_public: str = "60/minute"
+    # Actions that start LLM work (launch a mission, run a workflow, run a
+    # schedule now, webhook test/trigger, playground, evals, lab cycle). Two
+    # windows at once, `limits` ";"-separated. In the public demo the key is
+    # per visitor IP (see app/ratelimit.py). Env: RATE_LIMIT_EXPENSIVE
+    # 30 an hour leaves room for a full live walkthrough of every feature
+    # (a mission plus its approvals, workflows, evals, lab) from one address.
+    rate_limit_expensive: str = "30/hour;100/day"
     # Set to true (env RATE_LIMIT_DISABLED=1) to turn all rate limiting off —
     # used by the test suite (tests/conftest.py) and available for local dev.
     rate_limit_disabled: bool = False
@@ -247,6 +260,10 @@ class Settings(BaseSettings):
     # for /health reporting and the Space boot seed gate; it is not itself
     # an auth bypass. Env: DEMO_LOGIN_ENABLED=1
     demo_login_enabled: bool = False
+    # Shared demo only: schedules and webhooks are visible to every visitor,
+    # so creating a new one is refused (409) once this many exist.
+    demo_max_schedules: int = 25
+    demo_max_webhooks: int = 25
 
     # Deploy safety (Phase 12 F2): load the fastembed model in a background
     # thread at API startup so the first document upload doesn't eat the

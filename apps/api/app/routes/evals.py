@@ -6,7 +6,7 @@ Mounted at /api/v1/agents/{agent_id}/evals — see app/main.py.
 import json
 import uuid
 
-from fastapi import APIRouter, Depends, HTTPException, Query, Response
+from fastapi import APIRouter, Depends, HTTPException, Query, Request, Response
 from fastapi.responses import StreamingResponse
 from sqlalchemy import func, select
 from sqlalchemy.ext.asyncio import AsyncSession
@@ -15,6 +15,7 @@ from app.auth import current_user
 from app.db import get_session
 from app.models import Agent, EvalCase, EvalRun, User
 from app.ownership import is_visible
+from app.ratelimit import expensive_limit, limiter
 from app.schemas import EvalCaseCreate, EvalCaseOut, EvalRunOut, EvalRunSummaryOut
 from app.services.evals import run_eval, run_red_team, stream_eval_events
 
@@ -91,7 +92,9 @@ async def delete_case(
 
 
 @router.post("/run", response_model=EvalRunOut)
+@limiter.limit(expensive_limit)
 async def run(
+    request: Request,
     agent_id: uuid.UUID,
     session: AsyncSession = Depends(get_session),
     user: User = Depends(current_user),
@@ -105,7 +108,9 @@ async def run(
 
 
 @router.post("/run/stream")
+@limiter.limit(expensive_limit)
 async def run_stream(
+    request: Request,
     agent_id: uuid.UUID,
     user: User = Depends(current_user),
 ) -> StreamingResponse:
@@ -125,7 +130,9 @@ async def run_stream(
 
 
 @router.post("/red-team")
+@limiter.limit(expensive_limit)
 async def red_team(
+    request: Request,
     agent_id: uuid.UUID,
     session: AsyncSession = Depends(get_session),
     user: User = Depends(current_user),

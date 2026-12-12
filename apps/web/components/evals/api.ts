@@ -24,7 +24,7 @@ async function failure(res: Response): Promise<{ ok: false; status: number; mess
   } catch {
     detail = undefined;
   }
-  return { ok: false, status: res.status, message: evalErrorMessage(res.status, detail) };
+  return { ok: false, status: res.status, message: evalErrorMessage(res.status, detail, res.headers.get("Retry-After")) };
 }
 
 function networkFailure(): { ok: false; status: null; message: string } {

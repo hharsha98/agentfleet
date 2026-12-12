@@ -3,6 +3,7 @@
 import dynamic from "next/dynamic";
 import { useCallback, useEffect, useRef, useState, type DragEvent } from "react";
 
+import { limitMessage } from "@/components/dash/format";
 import { Panel } from "@/components/dash/panel";
 import { HowItWorks, type ExplainerStep } from "@/components/explainer";
 import { Button, Segmented, Skeleton } from "@/components/kit";
@@ -228,7 +229,11 @@ export default function MissionsPage() {
         setLauncherOpen(false);
         void refreshRuns();
       } else {
-        setLaunchError(launchErrorMessage(res.status));
+        const body = await res.json().catch(() => null);
+        setLaunchError(
+          limitMessage(res.status, body?.detail, res.headers.get("Retry-After")) ??
+            launchErrorMessage(res.status),
+        );
       }
     } catch {
       setLaunchError(launchErrorMessage(null));
@@ -283,7 +288,9 @@ export default function MissionsPage() {
       if (!res.ok) {
         try {
           const body = await res.json();
-          if (typeof body?.detail === "string") message = body.detail;
+          const limit = limitMessage(res.status, body?.detail, res.headers.get("Retry-After"));
+          if (limit) message = limit;
+          else if (typeof body?.detail === "string") message = body.detail;
         } catch {
           /* non-JSON error body: keep the generic message */
         }

@@ -4,7 +4,7 @@ import { useCallback, useEffect, useState } from "react";
 
 import { Panel } from "@/components/dash/panel";
 import { useNow } from "@/components/dash/use-now";
-import { BUSY_TEXT, detailText } from "@/components/dash/format";
+import { BUSY_TEXT, detailText, limitMessage } from "@/components/dash/format";
 import { Icon } from "@/components/landing/icons";
 import { Button, ChoiceGrid, Field, Segmented, TextArea, TextInput, useToast } from "@/components/kit";
 import { MicButton } from "@/components/mic-button";
@@ -38,7 +38,9 @@ function cleanAgents(data: unknown): AgentOption[] {
 }
 
 /** Plain words for a failed run call. */
-function runErrorText(status: number, body: unknown): string {
+function runErrorText(status: number, body: unknown, retryAfter?: string | null): string {
+  const limit = limitMessage(status, (body as { detail?: unknown } | null)?.detail, retryAfter);
+  if (limit) return limit;
   if (status === 429) return BUSY_TEXT;
   const detail = detailText((body as { detail?: unknown } | null)?.detail, "");
   if (status === 502) return `The model could not answer.${detail ? ` ${detail.slice(0, 240)}` : ""}`;
@@ -126,7 +128,7 @@ export default function PlaygroundPage() {
       });
       const body = await res.json().catch(() => null);
       if (!res.ok) {
-        set({ output: "", usage: null, error: runErrorText(res.status, body), loading: false, startedAt: null });
+        set({ output: "", usage: null, error: runErrorText(res.status, body, res.headers.get("Retry-After")), loading: false, startedAt: null });
         return;
       }
       set({

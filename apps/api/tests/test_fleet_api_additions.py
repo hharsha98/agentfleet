@@ -166,7 +166,9 @@ async def test_demo_blocks_schedules_faster_than_hourly(monkeypatch) -> None:
     await engine.dispose()
     from app.routes import schedules as schedules_route
 
-    demo = types.SimpleNamespace(demo_login_enabled=True)
+    demo = types.SimpleNamespace(
+        demo_login_enabled=True, demo_max_schedules=25, demo_max_webhooks=25
+    )
     monkeypatch.setattr(schedules_route, "get_settings", lambda: demo)
     async with _client() as client:
         too_fast = await client.post(

@@ -6,6 +6,7 @@
 
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 
+import { limitMessage } from "@/components/dash/format";
 import { apiFetch } from "@/lib/api";
 
 import { mergeCycle, visibleGenerations } from "./lab-logic";
@@ -208,6 +209,7 @@ export function useLab() {
         setStartNote({
           kind: "limit",
           text:
+            limitMessage(res.status, body?.detail, res.headers.get("Retry-After")) ??
             detailOf(body) ??
             "The lab has reached today's limit of improvement cycles. You can still watch the recorded run, or try again tomorrow.",
         });

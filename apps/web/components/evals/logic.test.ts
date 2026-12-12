@@ -248,4 +248,7 @@ test("formatDuration, clip, filterAgents and evalErrorMessage", () => {
   assert.equal(filterAgents(agents, "  ").length, 2);
   assert.match(evalErrorMessage(429), /busy/);
   assert.match(evalErrorMessage(null), /could not reach/);
+  // The per-visitor limit gets its own message, with the wait when known.
+  assert.match(evalErrorMessage(429, "Rate limit exceeded: 10 per 1 hour", "720"), /about 12 minutes/);
+  assert.match(evalErrorMessage(429, "Rate limit exceeded: 10 per 1 hour"), /Try again a little later/);
 });

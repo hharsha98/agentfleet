@@ -69,6 +69,7 @@ export default function AutomationsPage() {
   const [schedError, setSchedError] = useState<string | null>(null);
   const [hookError, setHookError] = useState<string | null>(null);
   const [origin, setOrigin] = useState("");
+  const [demo, setDemo] = useState(false);
   // null = unknown (older server returns 404, or the request failed): shows a neutral line.
   const [info, setInfo] = useState<ScheduleInfo | null>(null);
 
@@ -108,7 +109,10 @@ export default function AutomationsPage() {
     apiFetch("/api/v1/schedules/info")
       .then(async (res) => setInfo(res.ok ? ((await res.json().catch(() => null)) as ScheduleInfo | null) : null))
       .catch(() => setInfo(null));
-    loadPublicConfig().then((cfg) => setOrigin(absoluteApiUrl(cfg.apiUrl)));
+    loadPublicConfig().then((cfg) => {
+      setOrigin(absoluteApiUrl(cfg.apiUrl));
+      setDemo(cfg.demoLogin);
+    });
   }, [refreshSchedules, refreshWebhooks]);
 
   return (
@@ -119,6 +123,12 @@ export default function AutomationsPage() {
         title="Automations"
         description="Agents that run without you. A schedule starts a mission at a set time, a webhook starts one when another tool calls it."
       />
+
+      {demo ? (
+        <p className="mt-4 text-[13px] text-muted">
+          Shared demo: automations here are visible to every visitor and may be cleared.
+        </p>
+      ) : null}
 
       <div className="mt-6">
         <NextUp schedules={schedules ?? []} now={now} onChanged={refreshSchedules} />

@@ -19,7 +19,7 @@ only covers chat/upload/public.
 
 import uuid
 
-from fastapi import APIRouter, Depends, HTTPException, Query, Response
+from fastapi import APIRouter, Depends, HTTPException, Query, Request, Response
 from sqlalchemy import func, select
 from sqlalchemy.ext.asyncio import AsyncSession
 
@@ -27,6 +27,7 @@ from app.auth import current_user
 from app.db import get_session
 from app.models import Agent, Run, RunTask, User, Workflow
 from app.ownership import is_mutable, is_visible, visibility_clause
+from app.ratelimit import expensive_limit, limiter
 from app.schemas import (
     WorkflowCreate,
     WorkflowGraphIn,
@@ -228,7 +229,9 @@ async def validate_workflow(
 
 
 @router.post("/{workflow_id}/run", status_code=201)
+@limiter.limit(expensive_limit)
 async def run_workflow(
+    request: Request,
     workflow_id: uuid.UUID,
     session: AsyncSession = Depends(get_session),
     user: User = Depends(current_user),

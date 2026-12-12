@@ -2,7 +2,7 @@ import uuid
 from datetime import datetime, timezone
 
 from croniter import CroniterBadCronError, croniter
-from fastapi import APIRouter, Depends, HTTPException, Query, Response
+from fastapi import APIRouter, Depends, HTTPException, Query, Request, Response
 from pydantic import BaseModel, Field
 from sqlalchemy import func, select
 from sqlalchemy.ext.asyncio import AsyncSession
@@ -11,6 +11,7 @@ from app.auth import current_user
 from app.config import get_settings
 from app.db import get_session
 from app.models import ScheduledRun, User
+from app.ratelimit import expensive_limit, limiter
 from app.schemas import ScheduledRunOut
 from app.services.cron_utils import min_gap_seconds
 from app.services import scheduler as scheduler_module
@@ -82,6 +83,19 @@ async def create_schedule(
 ) -> ScheduledRun:
     _validate_cron(payload.cron)
     _enforce_demo_rate(payload.cron)
+    settings = get_settings()
+    if settings.demo_login_enabled:
+        existing = (
+            await session.execute(select(func.count()).select_from(ScheduledRun))
+        ).scalar_one()
+        if existing >= settings.demo_max_schedules:
+            raise HTTPException(
+                status_code=409,
+                detail=(
+                    f"This public demo already holds {settings.demo_max_schedules} schedules, "
+                    "the most it keeps. Delete one first."
+                ),
+            )
     schedule = ScheduledRun(name=payload.name, goal=payload.goal, cron=payload.cron)
     session.add(schedule)
     await session.commit()
@@ -130,7 +144,9 @@ async def update_schedule(
 
 
 @router.post("/{schedule_id}/run", status_code=202)
+@limiter.limit(expensive_limit)
 async def run_schedule_now(
+    request: Request,
     schedule_id: uuid.UUID,
     session: AsyncSession = Depends(get_session),
     user: User = Depends(current_user),

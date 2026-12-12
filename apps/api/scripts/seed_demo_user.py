@@ -83,14 +83,14 @@ import uuid
 from sqlalchemy import func, select
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from app.config import get_settings
+from app.config import DEMO_ACCOUNT_EMAIL, get_settings
 from app.db import SessionLocal
 from app.models import Agent, AgentVersion, Budget, User
 from app.services.versioning import publish_version
 
 # --- Identity ---------------------------------------------------------
 
-DEMO_EMAIL = "demo@agentfleet.local"
+DEMO_EMAIL = DEMO_ACCOUNT_EMAIL
 DEMO_NAME = "Demo Visitor"
 
 #: Deterministic id so a fresh seed of an EMPTY database is reproducible

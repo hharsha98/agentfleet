@@ -1,3 +1,4 @@
+import { clientIpFrom } from "@/lib/client-ip";
 import { serverApiUrlFromEnv } from "@/lib/public-config";
 
 export const dynamic = "force-dynamic";
@@ -44,14 +45,13 @@ async function proxy(request: Request, context: RouteContext): Promise<Response>
       headers.set(key, value);
     }
   });
-  // Overwrite, never copy, client XFF. TRUST_PROXY_HEADERS=1 on the API
-  // keys unauthenticated limits off this header.
-  const connecting =
-    request.headers.get("cf-connecting-ip") ||
-    request.headers.get("true-client-ip") ||
-    "web-proxy";
-  headers.set("X-Forwarded-For", connecting);
-  headers.set("X-Real-IP", connecting);
+  // The visitor's address must reach the API: with TRUST_PROXY_HEADERS=1 it
+  // keys the rate limits off this header (the public demo limits each
+  // visitor separately, not the shared proxy). Overwrite, never copy, the
+  // client's own headers: clientIpFrom keeps only what our proxy wrote.
+  const clientIp = clientIpFrom(request.headers);
+  headers.set("X-Forwarded-For", clientIp);
+  headers.set("X-Real-IP", clientIp);
 
   const init: RequestInit = {
     method: request.method,

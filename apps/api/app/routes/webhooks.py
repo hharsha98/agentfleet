@@ -12,14 +12,16 @@ import hashlib
 import secrets
 import uuid
 
-from fastapi import APIRouter, Depends, HTTPException, Query, Response
+from fastapi import APIRouter, Depends, HTTPException, Query, Request, Response
 from pydantic import BaseModel, Field
 from sqlalchemy import func, select
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.auth import current_user
+from app.config import get_settings
 from app.db import get_session
 from app.models import User, Webhook
+from app.ratelimit import expensive_limit, limiter
 from app.routes.hooks import start_webhook_run
 
 router = APIRouter()
@@ -52,6 +54,17 @@ async def create_webhook(
     session: AsyncSession = Depends(get_session),
     user: User = Depends(current_user),
 ) -> dict:
+    settings = get_settings()
+    if settings.demo_login_enabled:
+        existing = (await session.execute(select(func.count()).select_from(Webhook))).scalar_one()
+        if existing >= settings.demo_max_webhooks:
+            raise HTTPException(
+                status_code=409,
+                detail=(
+                    f"This public demo already holds {settings.demo_max_webhooks} webhooks, "
+                    "the most it keeps. Delete one first."
+                ),
+            )
     secret = SECRET_PREFIX + secrets.token_hex(24)
     webhook = Webhook(
         name=payload.name,
@@ -112,7 +125,9 @@ async def list_webhooks(
 
 
 @router.post("/{webhook_id}/test", status_code=202)
+@limiter.limit(expensive_limit)
 async def test_webhook(
+    request: Request,
     webhook_id: uuid.UUID,
     payload: WebhookTest | None = None,
     session: AsyncSession = Depends(get_session),
