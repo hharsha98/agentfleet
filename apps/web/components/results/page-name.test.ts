@@ -19,7 +19,7 @@ test("numbers and empty words are skipped, the website is the last resort", () =
 });
 
 test("a link word is not the name of a page", () => {
-  for (const word of ["Link", "Watch", "here", "Click here", "Read more", "Source", "[1]", "2", "Watch on YouTube", "View article", "YouTube", ""]) {
+  for (const word of ["Link", "Watch", "here", "Click here", "Read more", "Source", "[1]", "2", "Watch on YouTube", "View article", "YouTube", "https://example.org/a", ""]) {
     assert.equal(namesNothing(word), true, word);
   }
   for (const name of ["Eiffel Tower", "Watch your blood pressure", "LangGraph 101", "Reading more in 2026", "Here Comes the Sun", "PMC1116441"]) {

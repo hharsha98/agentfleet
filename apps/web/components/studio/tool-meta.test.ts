@@ -68,6 +68,10 @@ test("an address inside a code block is not a source", () => {
 test("a link called Link gives the source no title, a named one does", () => {
   const answer = "A review ([Link](https://example.org/articles/77)) and [Cohort studies explained](https://example.org/cohort).";
   assert.deepEqual(extractSources([], answer).map((s) => s.title), [undefined, "Cohort studies explained"]);
+  // Neither is a second address a title, and a stray dash is not part of a name.
+  const messy = "At [https://other.example/ct2/list](https://example.org/registration_guide), see [- Overview \u2013 Trials](https://example.org/o)";
+  assert.deepEqual(extractSources([], messy).map((s) => s.title), [undefined, "Overview \u2013 Trials"]);
+  assert.deepEqual(extractSources(["https://a.example/one https://b.example/two"], "").map((s) => s.title), [undefined, undefined]);
   // The name can come later, from a second mention.
   const twice = "See [here](https://example.org/r). Again: [The yearly report](https://example.org/r)";
   assert.deepEqual(extractSources([], twice).map((s) => s.title), ["The yearly report"]);

@@ -228,7 +228,13 @@ function titleFromLine(line: string, url: string): string {
     .replace(/[\s\-–—:|([]+$/, "")
     .replace(/\*\*/g, "")
     .trim();
-  return rest.length >= 4 && rest.length <= 120 ? rest : "";
+  return rest.length >= 4 && rest.length <= 120 && !/https?:\/\//.test(rest) ? rest : "";
+}
+
+/** A link's words as the title of its page, when they are one. */
+function titleFromLink(words: string): string | undefined {
+  const title = words.replace(/^[\s\-–—•*#>]+/, "").trim();
+  return namesNothing(title) ? undefined : title;
 }
 
 /** Sources from complete tool results: real titles and snippets, nothing cut off. */
@@ -283,8 +289,9 @@ export function extractSources(previews: string[], answer: string, known: Source
   }
   // An address inside a code block (a chart's schema, a line of code) is not a source.
   const prose = answer.replace(/^[ \t]*(```|~~~)[\s\S]*?(?:^[ \t]*\1[ \t]*$|$(?![\s\S]))/gm, "");
-  for (const m of prose.matchAll(MD_LINK_RE)) add(m[2], namesNothing(m[1]) ? undefined : m[1].trim());
-  for (const m of prose.matchAll(URL_RE)) add(m[0]);
+  for (const m of prose.matchAll(MD_LINK_RE)) add(m[2], titleFromLink(m[1]));
+  // An address that is only the wording of a link is no second source.
+  for (const m of prose.replace(MD_LINK_RE, " $2 ").matchAll(URL_RE)) add(m[0]);
   return [...map.values()];
 }
 

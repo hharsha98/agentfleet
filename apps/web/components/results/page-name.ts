@@ -4,9 +4,9 @@
 const LINK_WORDS =
   /^(?:(?:click|watch|open|view|play|read|see|visit)?\s*(?:here|it|this|now|more|link|url|source|video|article|page|website|site|paper|study|full text|reference)?(?:\s+(?:on|at)\s+youtube)?|youtube|\W*\d*\W*)$/i;
 
-/** "Link", "Watch", "read more" and "[1]" name the link, not the page behind it. */
+/** "Link", "Watch", "read more", "[1]" or an address name the link, not the page behind it. */
 export function namesNothing(text: string): boolean {
-  return LINK_WORDS.test(text.trim());
+  return LINK_WORDS.test(text.trim()) || /^(?:https?:\/\/|www\.)\S+$/i.test(text.trim());
 }
 
 const EMPTY_WORDS = /^(index|home|blogs?|news|articles?|posts?|docs?|wiki|pages?|en|de|fr|es|en-us|default|main)$/i;
