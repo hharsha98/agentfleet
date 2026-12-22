@@ -111,11 +111,10 @@ export function BriefPane({
     );
   }
 
-  const options = [
-    { value: "quick", label: "Quick start" },
-    { value: "bench", label: lens.benchLabel ?? "Make it yours" },
-    { value: "own", label: "Write your own" },
-  ];
+  // The desk made for this agent comes first; without one, the one-click starters do.
+  const quick = { value: "quick", label: "Quick start" };
+  const bench = { value: "bench", label: lens.benchLabel ?? "Make it yours" };
+  const options = [...(lens.Bench ? [bench, quick] : [quick, bench]), { value: "own", label: "Write your own" }];
 
   // A bench with its own picture: heading and controls on the left, the picture
   // beside them from the very top. The bench places its two halves in this grid.
@@ -224,7 +223,7 @@ export function BriefPane({
               </p>
             ) : null}
             {lens.Bench ? (
-              <lens.Bench busy={running} onRun={onStart} />
+              <lens.Bench busy={running} onRun={onStart} time={time} />
             ) : (
               <MakeItYours key={agent.slug} spec={spec} disabled={running} onStart={onStart} />
             )}

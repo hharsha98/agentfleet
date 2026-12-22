@@ -56,7 +56,7 @@ function VideoCard({ video, link }: { video: YoutubeVideo; link: LinkedHighlight
         ) : null}
       </span>
       <span className="block p-3">
-        <span className="line-clamp-2 block break-words text-sm font-medium leading-snug text-foreground">
+        <span className="line-clamp-2 break-words text-sm font-medium leading-snug text-foreground">
           {video.title}
         </span>
         {meta.length > 0 ? (

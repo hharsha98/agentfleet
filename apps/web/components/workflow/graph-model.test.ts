@@ -22,6 +22,7 @@ import {
   readGraph,
   removeSteps,
   setInput,
+  openBlanks,
   structureKey,
   swapStepContent,
   tidy,
@@ -207,6 +208,16 @@ test("the structure key ignores places but sees instructions and links", () => {
   assert.equal(structureKey(g), structureKey(moveSteps(g, { a: { x: 50, y: 50 } })));
   assert.notEqual(structureKey(g), structureKey(patchStep(g, "a", { instruction: "x" })));
   assert.notEqual(structureKey(g), structureKey(connect(g, "a", "c", "ac")));
+});
+
+test("blanks that still need words are found once, links and sources are left alone", () => {
+  let g = patchStep(chain(), "a", { instruction: "Find news about [competitor]. See [the site](https://example.com) and [1]." });
+  g = patchStep(g, "b", { instruction: "Compare [competitor] with [your product]." });
+  assert.deepEqual(openBlanks(g), [
+    { text: "[competitor]", stepId: "a" },
+    { text: "[your product]", stepId: "b" },
+  ]);
+  assert.deepEqual(openBlanks({ nodes: [] }), []);
 });
 
 test("first line skips blank lines and trims", () => {

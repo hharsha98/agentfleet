@@ -64,7 +64,7 @@ function Card({ s }: { s: EvidenceSource }) {
           <Icon name="globe" className="h-3.5 w-3.5" />
           {s.domain}
         </span>
-        {s.snippet ? <span className="mt-2 line-clamp-4 block text-[13.5px] leading-relaxed text-foreground/85">{s.snippet}</span> : null}
+        {s.snippet ? <span className="mt-2 line-clamp-4 text-[13.5px] leading-relaxed text-foreground/85">{s.snippet}</span> : null}
       </a>
     </li>
   );

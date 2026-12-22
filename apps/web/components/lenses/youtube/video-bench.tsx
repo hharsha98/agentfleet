@@ -8,7 +8,7 @@ import { BenchSection, RequestFold, RunBar } from "../shared/bench-parts";
 import type { BenchProps } from "../types";
 import { DEFAULT_VIDEO_BRIEF, LENGTHS, LEVELS, TOPIC_IDEAS, composeVideoRequest, type LengthId, type LevelId } from "./video-logic";
 
-export function VideoBench({ busy, onRun }: BenchProps) {
+export function VideoBench({ busy, onRun, time }: BenchProps) {
   const [topic, setTopic] = useState(DEFAULT_VIDEO_BRIEF.topic);
   const [level, setLevel] = useState<LevelId>(DEFAULT_VIDEO_BRIEF.level);
   const [length, setLength] = useState<LengthId>(DEFAULT_VIDEO_BRIEF.length);
@@ -57,10 +57,8 @@ export function VideoBench({ busy, onRun }: BenchProps) {
         </div>
       </BenchSection>
 
-      <div className="space-y-3">
-        <RunBar label="Find videos" icon="video" busy={busy} onClick={() => onRun(request)} />
-        <RequestFold text={request} />
-      </div>
+      <RunBar label="Find videos" icon="video" busy={busy} onClick={() => onRun(request)} note={time} />
+      <RequestFold text={request} />
     </div>
   );
 }

@@ -116,8 +116,80 @@ export function timeHint(toolNames: string[]): string {
   return "about 20 seconds";
 }
 
-/** One line about what a starter gives you. Falls back to a line about the agent. */
+/** One line about what each starter gives you. Every card says something of its own. */
 const PRESET_LINES: Record<string, Record<string, string>> = {
+  orchestrator: {
+    "Launch plan for a dev tool": "Four weeks, step by step, with who does what",
+    "Research an EV market": "How to get to a one-page briefing",
+    "Prepare a customer demo": "The order, the steps and the risks",
+    "Compare three frameworks": "What to check and which evidence you need",
+  },
+  "sql-analytics": {
+    "Sales by region": "Every region, from highest to lowest",
+    "Top 5 products": "Which products bring in the most",
+    "Customers by plan": "How many are on Free, Pro and Enterprise",
+    "Best month": "The strongest month against the average",
+  },
+  "competitor-monitor": {
+    "Charging network news": "What Ionity changed: prices, sites, partners",
+    "AI framework watch": "What the LangChain team shipped lately",
+    "Developer tool launches": "What is new at Vercel",
+    "A rival in e-mobility": "Tesla's latest moves in public charging",
+  },
+  "meeting-notes": {
+    "Product sync": "Who does what before the launch",
+    "Customer call": "What was agreed with the customer",
+    "Planning meeting": "Topics, owners and deadlines in one list",
+    Retro: "Three improvements the team can make",
+  },
+  outreach: {
+    "Intro to an EV startup": "A first email to Wallbox about faster support",
+    "Intro to a dev-tool team": "A short note to Vercel about a demo",
+    "Partnership note": "A respectful proposal for a small pilot",
+    "Event follow-up": "A friendly follow-up in under 90 words",
+  },
+  "fact-checker": {
+    "A common AI claim": "Does an AI always give the same answer?",
+    "EV range myth": "Do electric cars lose most range in winter?",
+    "A tech statistic": "Does WordPress run half of all websites?",
+    "A history check": "Did the first website go online in 1991?",
+  },
+  "market-intelligence": {
+    "EV charging in Germany": "The five biggest networks, side by side",
+    "AI coding assistants": "The leaders, their prices and approach",
+    "European battery makers": "Who makes the cells and what for",
+    "Agent platforms landscape": "Who builds them and how they differ",
+  },
+  "patent-scout": {
+    "Wireless EV charging": "Charging without a cable: who owns what",
+    "Battery thermal management": "Recent patents on keeping batteries cool",
+    "Agent orchestration": "Patents on AI agents that work as a team",
+    "Over-the-air updates": "Patents on updating cars over the air",
+  },
+  "code-reviewer": {
+    "Review a small public PR": "Strengths, issues and tests for a real change",
+    "Explain a PR in plain words": "What changed, for someone who does not code",
+    "Look for risks": "Anything risky or unclear in the change",
+    "Suggest tests": "Three tests that would protect the change",
+  },
+  "resume-builder": {
+    "Tailor for an AI engineer role": "Your resume, turned towards that job",
+    "Find my strongest points": "The three points to lead with",
+    "Spot the gaps": "Honest gaps, nothing invented",
+    "Rewrite my summary": "Three sentences, facts only",
+  },
+  "clinical-research": {
+    "AI in medical imaging": "What studies say about AI reading scans",
+    "How trials are registered": "What you can learn from a public listing",
+    "Study design basics": "Two kinds of study, with an example of each",
+    "Digital health tools": "How good the evidence on health trackers is",
+  },
+  "web-navigator": {
+    "Compare two docs pages": "How LangGraph and CrewAI describe themselves",
+    "Summarize a page": "A Wikipedia page in five bullet points",
+    "Find the key facts": "Five facts about language models for a beginner",
+    "Two pages, one answer": "Reads both and says when to use which",
+  },
   "system-architect": {
     "Chat support for an EV app": "A blueprint and diagram for 200,000 users",
     "Multi-agent research pipeline": "How a search, read and write team fits together",
@@ -150,10 +222,16 @@ const PRESET_LINES: Record<string, Record<string, string>> = {
   },
 };
 
+/** The four starters of an agent somebody built. */
+const OWN_AGENT_LINES: Record<string, string> = {
+  "What can you do?": "Three examples of what it is good at",
+  "Show me your best trick": "The most useful thing in under a minute",
+  "Explain it simply": "How agents use tools, in plain words",
+  "Help me start": "Two quick questions, then a suggestion",
+};
+
 export function presetLine(slug: string, title: string): string {
-  const own = PRESET_LINES[slug]?.[title];
-  if (own) return own;
-  return getsFor(slug)[0];
+  return PRESET_LINES[slug]?.[title] ?? OWN_AGENT_LINES[title] ?? getsFor(slug)[0];
 }
 
 /** A small icon that matches what a starter is about. */

@@ -212,30 +212,42 @@ export function LabClient() {
 
   const phaseLabel = cycle?.phase ? LOOP_STEPS.find((s) => s.id === stepOfEvent({ phase: cycle.phase, kind: "output" }))?.label : null;
 
+  // Nothing to see before a cycle has ended: play it, or jump straight to how it ended.
+  const seeIt = recorded ? (
+    <div className="flex flex-wrap justify-center gap-3">
+      <Button
+        icon="play"
+        onClick={() => {
+          playRecorded();
+          setTab("emails");
+        }}
+      >
+        Play the recorded cycle
+      </Button>
+      <Button
+        variant="secondary"
+        onClick={() => {
+          lab.showSource("recorded");
+          lab.seekReplay(beats.length);
+        }}
+      >
+        Show me how it ended
+      </Button>
+    </div>
+  ) : (
+    runButton("primary")
+  );
+
   const emptyVerdict = (
     <EmptyRoom
       picture="lab"
       title="No verdict yet"
       body={
         recorded
-          ? "A verdict shows up when a cycle ends. Play the recording to see one, it costs nothing."
+          ? "A verdict shows up when a cycle ends. The recording costs nothing: play it, or jump to the end."
           : "A verdict shows up when a cycle ends. Run one to see whether the new playbook is better."
       }
-      action={
-        recorded ? (
-          <Button
-            icon="play"
-            onClick={() => {
-              playRecorded();
-              setTab("emails");
-            }}
-          >
-            Play the recorded cycle
-          </Button>
-        ) : (
-          runButton("primary")
-        )
-      }
+      action={seeIt}
     />
   );
 
@@ -317,7 +329,7 @@ export function LabClient() {
             role="status"
             className="mb-6 flex flex-wrap items-center justify-between gap-3 rounded-2xl border border-hue-amber/30 bg-hue-amber/[0.07] p-4 text-sm text-foreground"
           >
-            <span>A new playbook from a real cycle is waiting for your decision.</span>
+            <span>Not part of this recording: a real cycle left a new playbook that waits for your decision.</span>
             <Button size="sm" variant="secondary" onClick={() => lab.showSource("real")}>
               Show it
             </Button>
@@ -331,7 +343,7 @@ export function LabClient() {
           >
             <span className="flex items-center gap-2">
               <Icon name="check" className="h-4 w-4 room-ink" />
-              {cycle?.status === "failed" ? "The cycle did not finish." : `The cycle is finished: ${verdictHeadline(cycle?.verdict).toLowerCase()}.`}
+              {cycle?.status === "failed" ? "The cycle did not finish." : `The ${replaying ? "recorded " : ""}cycle is finished: ${verdictHeadline(cycle?.verdict).toLowerCase()}.`}
             </span>
             <Button size="sm" onClick={() => setTab("verdict")}>
               See the verdict
@@ -387,6 +399,7 @@ export function LabClient() {
               championKey={champion?.id ?? null}
               onSelect={selectGeneration}
               onOpenPlaybook={() => setTab("playbook")}
+              empty={live ? undefined : seeIt}
             />
           </RoomTabPanel>
         </div>

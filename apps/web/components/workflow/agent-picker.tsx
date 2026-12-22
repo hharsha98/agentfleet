@@ -154,7 +154,7 @@ export function AgentPicker({
                         {current ? <span className="text-[12px] font-normal text-muted">current</span> : null}
                         {a.slug === suggested ? <span className="rounded-full border border-hairline px-2 py-0.5 text-[11px] font-normal text-muted">Usually next</span> : null}
                       </span>
-                      <span className="mt-1 line-clamp-2 block text-[13px] leading-snug text-muted">{agentPromise(a)}</span>
+                      <span className="mt-1 line-clamp-2 text-[13px] leading-snug text-muted">{agentPromise(a)}</span>
                     </span>
                   </LitButton>
                 </li>

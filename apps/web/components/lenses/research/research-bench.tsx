@@ -23,7 +23,7 @@ import {
   type RecencyId,
 } from "./evidence";
 
-export function ResearchBench({ slug, busy, onRun }: BenchProps & { slug: string }) {
+export function ResearchBench({ slug, busy, onRun, time }: BenchProps & { slug: string }) {
   const kind = kindFor(slug);
   const [question, setQuestion] = useState(DEFAULT_QUESTIONS[slug] ?? DEFAULT_QUESTIONS["deep-research"]);
   const [output, setOutput] = useState<OutputId>("report");
@@ -130,10 +130,8 @@ export function ResearchBench({ slug, busy, onRun }: BenchProps & { slug: string
         </div>
       </BenchSection>
 
-      <div className="space-y-3">
-        <RunBar label="Start the research" icon="search" busy={busy} disabled={question.trim().length < 5} onClick={() => onRun(request)} />
-        <RequestFold text={request} />
-      </div>
+      <RunBar label="Start the research" icon="search" busy={busy} disabled={question.trim().length < 5} onClick={() => onRun(request)} note={time} />
+      <RequestFold text={request} />
     </div>
   );
 }

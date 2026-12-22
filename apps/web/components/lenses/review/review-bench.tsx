@@ -10,7 +10,7 @@ import type { BenchProps } from "../types";
 import { CodeBox } from "./code-box";
 import { FOCUS, MAX_CODE, SAMPLES, composeReviewRequest, type Focus } from "./findings";
 
-export function ReviewBench({ busy, onRun }: BenchProps) {
+export function ReviewBench({ busy, onRun, time }: BenchProps) {
   const [code, setCode] = useState(SAMPLES[0].code);
   const [sample, setSample] = useState<string | null>(SAMPLES[0].id);
   const [focus, setFocus] = useState<Focus[]>(["Bugs", "Security"]);
@@ -59,17 +59,15 @@ export function ReviewBench({ busy, onRun }: BenchProps) {
         </div>
       </BenchSection>
 
-      <div className="space-y-3">
-        <RunBar
-          label="Review my code"
-          icon="code"
-          busy={busy}
-          disabled={empty}
-          onClick={() => onRun(request)}
-          note={empty ? "Paste some code first." : undefined}
-        />
-        <RequestFold text={request} />
-      </div>
+      <RunBar
+        label="Review my code"
+        icon="code"
+        busy={busy}
+        disabled={empty}
+        onClick={() => onRun(request)}
+        note={empty ? "Paste some code first." : time}
+      />
+      <RequestFold text={request} />
     </div>
   );
 }

@@ -14,7 +14,7 @@ test("in-process runner says schedules start on their own", () => {
 });
 
 test("runner off points to Run now", () => {
-  assert.match(scheduleInfoLines({ runner: "off" })[0], /Use Run now/);
+  assert.match(scheduleInfoLines({ runner: "off" })[0], /Press Run now/);
 });
 
 test("runner off never mentions the daily cap, even on the demo", () => {

@@ -140,6 +140,8 @@ export function firstWords(text: string, n = 12): string {
 /** Document name as people say it: no extension, separators as spaces, versions kept ("2-4" is "2.4"), capital first letter. */
 export function displayName(filename: string): string {
   const base = filename.replace(/\.(md|txt|pdf|markdown)$/i, "");
+  // A name with spaces was typed by a person: "Fresh-eyes notes" stays as it is.
+  if (/\S\s\S/.test(base)) return base.replace(/\s+/g, " ").trim();
   const spaced = base
     .replace(/(?<!\d[-_]?)(\d{1,2})[-_](\d{1,2})(?![-_]?\d)/g, "$1.$2")
     .replace(/[_-]+/g, " ")
@@ -401,10 +403,11 @@ export function buildAnswerPrompt(
   passages: { filename: string; text: string }[],
 ): string {
   const lines = passages.map((p, i) => `[${i + 1}] From "${p.filename}": ${p.text.replace(/\s+/g, " ").trim()}`);
+  // The question comes first: it is what the chat list shows as the name of this chat.
   return [
-    "Answer the question using ONLY the numbered passages below. Put the number of the passage in square brackets after every fact, like [1] or [2]. If the passages do not contain the answer, say so plainly and do not guess. Do not search the web and do not use any other tool. Keep it short and friendly.",
+    question.trim(),
     "",
-    `Question: ${question.trim()}`,
+    "Answer this question using ONLY the numbered passages below. Put the number of the passage in square brackets after every fact, like [1] or [2]. If the passages do not contain the answer, say so plainly and do not guess. Do not search the web and do not use any other tool. Keep it short and friendly.",
     "",
     "Passages:",
     ...lines,

@@ -78,7 +78,11 @@ export default function DocumentsPage() {
   // A deleted document must not keep limiting the search.
   const activeScope = scopeDoc?.id ?? null;
   const passageCount = docs.reduce((n, d) => n + d.chunk_count, 0);
-  const examples = useMemo(() => exampleQuestions(docs), [docs]);
+  // With one document chosen, the ideas are about that one.
+  const examples = useMemo(
+    () => (scopeDoc ? [...exampleQuestions([scopeDoc]), "What are the most important points?", "What should I watch out for?"].slice(0, 3) : exampleQuestions(docs)),
+    [docs, scopeDoc],
+  );
 
   const submit = useCallback(
     (text: string, scope: string | null = activeScope) => {
@@ -168,8 +172,8 @@ export default function DocumentsPage() {
     setReader({ docId, ordinal, query: ask.phase === "done" ? ask.query : undefined });
   }
 
-  function askAbout(doc: Doc) {
-    setScopeId(doc.id);
+  function askAbout(doc: Doc | null) {
+    setScopeId(doc?.id ?? null);
     setQuestion("");
     clearAsk();
     resetAnswer();
@@ -314,7 +318,14 @@ export default function DocumentsPage() {
         </RoomTabPanel>
       </div>
 
-      <AddDrawer ref={addRef} existingNames={docs.map((d) => d.filename)} onAdded={onAdded} />
+      <AddDrawer
+        ref={addRef}
+        existingNames={docs.map((d) => d.filename)}
+        onAdded={onAdded}
+        // The drawer first gives the focus back, then the next place takes it.
+        onAsk={(doc) => window.setTimeout(() => askAbout(doc), 60)}
+        onRead={(id) => window.setTimeout(() => openReader(id), 60)}
+      />
 
       {reader ? (
         <Reader

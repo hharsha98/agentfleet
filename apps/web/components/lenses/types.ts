@@ -12,6 +12,8 @@ export type BenchProps = {
   busy: boolean;
   /** Start a run with this complete request. */
   onRun: (prompt: string) => void;
+  /** A rough, honest duration such as "about 20 seconds", shown beside the button. */
+  time?: string;
 };
 
 export type LensProps = {
@@ -40,8 +42,6 @@ export type AgentLens = {
   benchHint?: string;
   /** The bench draws its own large picture: it gets the full width and the agent's idle stage stays away. */
   benchOwnStage?: boolean;
-  /** Open the desk on the bench instead of the one-click starters. */
-  benchFirst?: boolean;
   Lens?: ComponentType<LensProps>;
   /**
    * How much of the answer the lens shows. `true`: everything that matters, so

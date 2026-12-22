@@ -1,4 +1,5 @@
 import type { Metadata } from "next";
+import { redirect } from "next/navigation";
 import { cache } from "react";
 
 import { Lost } from "@/components/lost";
@@ -53,6 +54,9 @@ export default async function AgentStudioPage({ params, searchParams }: Props) {
     )
     .map((a) => ({ slug: a.slug, name: a.name, description: a.description ?? "" }));
   const found = list.find((a) => a.slug === slug && a.id && a.name);
+
+  // Somebody typed the address of a builder: open it.
+  if (!found && slug === "new") redirect("/agents?new=1");
 
   if (!found) {
     const wanted = slug.replace(/[^\p{L}\p{N}]+/gu, " ").trim().slice(0, 40);

@@ -45,7 +45,6 @@ const LENSES: Record<string, AgentLens> = {
     benchLabel: "Blueprint table",
     benchHint: "Tap blocks to build your system. The links draw themselves. Try it, break it, then ask for the full plan.",
     benchOwnStage: true,
-    benchFirst: true,
     Lens: ArchitectLens,
     coversAnswer: () => false,
     shows: () => ({ diagrams: 2 }),

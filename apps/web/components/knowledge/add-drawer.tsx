@@ -69,6 +69,7 @@ type QueueItem = {
   endedAt?: number;
   chunks?: number;
   message?: string;
+  doc?: Doc;
 };
 
 type Work = { id: number; file?: File; sample?: SampleFile };
@@ -116,10 +117,30 @@ const VIEW_TITLE: Record<AddView, string> = {
 type Props = {
   existingNames: string[];
   onAdded: (docs: Doc[]) => void;
+  /** Ask about this document, or about everything when it is null. */
+  onAsk: (doc: Doc | null) => void;
+  onRead: (id: string) => void;
 };
 
+/** What to do with something that was just added. */
+function NextSteps({ doc, onAsk, onRead, again, onAgain }: { doc: Doc; onAsk: (doc: Doc) => void; onRead: (id: string) => void; again: string; onAgain: () => void }) {
+  return (
+    <div className="mt-5 flex flex-wrap gap-2">
+      <Button icon="search" onClick={() => onAsk(doc)}>
+        Ask about it
+      </Button>
+      <Button variant="secondary" onClick={() => onRead(doc.id)}>
+        Read it
+      </Button>
+      <Button variant="ghost" icon="plus" onClick={onAgain}>
+        {again}
+      </Button>
+    </div>
+  );
+}
+
 export const AddDrawer = forwardRef<AddHandle, Props>(function AddDrawer(
-  { existingNames, onAdded },
+  { existingNames, onAdded, onAsk, onRead },
   ref,
 ) {
   const { toast } = useToast();
@@ -174,6 +195,7 @@ export const AddDrawer = forwardRef<AddHandle, Props>(function AddDrawer(
           patch(work.id, {
             state: "ready",
             chunks: res.value.chunk_count,
+            doc: res.value,
             endedAt: Date.now(),
           });
           onAddedRef.current([res.value]);
@@ -273,6 +295,15 @@ export const AddDrawer = forwardRef<AddHandle, Props>(function AddDrawer(
     (i) => i.state === "waiting" || i.state === "reading",
   );
   const title = VIEW_TITLE[view];
+  const readyDocs = items.flatMap((i) => (i.doc ? [i.doc] : []));
+  const ask = (doc: Doc | null) => {
+    setOpen(false);
+    onAsk(doc);
+  };
+  const read = (id: string) => {
+    setOpen(false);
+    onRead(id);
+  };
 
   return (
     <>
@@ -377,10 +408,10 @@ export const AddDrawer = forwardRef<AddHandle, Props>(function AddDrawer(
           ) : null}
 
           {view === "text" ? (
-            <TextForm onSaved={(d) => onAddedRef.current([d])} />
+            <TextForm onSaved={(d) => onAddedRef.current([d])} onAsk={ask} onRead={read} />
           ) : null}
           {view === "web" ? (
-            <WebForm onSaved={(d) => onAddedRef.current([d])} />
+            <WebForm onSaved={(d) => onAddedRef.current([d])} onAsk={ask} onRead={read} />
           ) : null}
 
           {view === "samples" ? (
@@ -472,6 +503,18 @@ export const AddDrawer = forwardRef<AddHandle, Props>(function AddDrawer(
                   <QueueRow key={item.id} item={item} />
                 ))}
               </ul>
+              {!busy && readyDocs.length > 0 ? (
+                <div className="mt-4 flex flex-wrap gap-2">
+                  <Button icon="search" onClick={() => ask(readyDocs.length === 1 ? readyDocs[0] : null)}>
+                    {readyDocs.length === 1 ? "Ask about it" : "Ask about them"}
+                  </Button>
+                  {readyDocs.length === 1 ? (
+                    <Button variant="secondary" onClick={() => read(readyDocs[0].id)}>
+                      Read it
+                    </Button>
+                  ) : null}
+                </div>
+              ) : null}
             </div>
           ) : null}
         </div>
@@ -530,7 +573,9 @@ function QueueRow({ item }: { item: QueueItem }) {
   );
 }
 
-function TextForm({ onSaved }: { onSaved: (doc: Doc) => void }) {
+type FormProps = { onSaved: (doc: Doc) => void; onAsk: (doc: Doc) => void; onRead: (id: string) => void };
+
+function TextForm({ onSaved, onAsk, onRead }: FormProps) {
   const [title, setTitle] = useState("");
   const [text, setText] = useState("");
   const [busy, setBusy] = useState(false);
@@ -555,10 +600,10 @@ function TextForm({ onSaved }: { onSaved: (doc: Doc) => void }) {
 
   if (saved) {
     return (
-      <div role="status" className="text-center">
+      <div role="status">
         <span
           aria-hidden
-          className="stage-tile mx-auto flex h-12 w-12 items-center justify-center"
+          className="stage-tile flex h-12 w-12 items-center justify-center"
         >
           <Icon name="check" className="h-6 w-6 text-ok-soft" />
         </span>
@@ -566,20 +611,20 @@ function TextForm({ onSaved }: { onSaved: (doc: Doc) => void }) {
           Saved.
         </p>
         <p className="mt-1 text-sm text-muted">
-          “{shorten(saved.filename, 50)}” is now{" "}
+          “{shorten(displayName(saved.filename), 50)}” is now{" "}
           {plural(saved.chunk_count, "passage")} on your map.
         </p>
-        <Button
-          className="mt-5"
-          variant="secondary"
-          onClick={() => {
+        <NextSteps
+          doc={saved}
+          onAsk={onAsk}
+          onRead={onRead}
+          again="Add another note"
+          onAgain={() => {
             setSaved(null);
             setTitle("");
             setText("");
           }}
-        >
-          Add another note
-        </Button>
+        />
       </div>
     );
   }
@@ -622,7 +667,7 @@ function TextForm({ onSaved }: { onSaved: (doc: Doc) => void }) {
   );
 }
 
-function WebForm({ onSaved }: { onSaved: (doc: Doc) => void }) {
+function WebForm({ onSaved, onAsk, onRead }: FormProps) {
   const [url, setUrl] = useState("");
   const [busy, setBusy] = useState(false);
   const [startedAt, setStartedAt] = useState<number | null>(null);
@@ -667,16 +712,16 @@ function WebForm({ onSaved }: { onSaved: (doc: Doc) => void }) {
             {saved.first}
           </p>
         ) : null}
-        <Button
-          className="mt-5"
-          variant="secondary"
-          onClick={() => {
+        <NextSteps
+          doc={saved.doc}
+          onAsk={onAsk}
+          onRead={onRead}
+          again="Add another page"
+          onAgain={() => {
             setSaved(null);
             setUrl("");
           }}
-        >
-          Add another page
-        </Button>
+        />
       </div>
     );
   }

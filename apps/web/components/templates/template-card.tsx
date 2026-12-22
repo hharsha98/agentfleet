@@ -105,10 +105,10 @@ export function TemplateCard({
             {categoryLabel(template.category)}
           </span>
           <span className="font-display mt-2 block text-[28px] font-normal leading-tight text-foreground">{template.name}</span>
-          <span className="mt-2 line-clamp-3 block text-sm leading-relaxed text-muted">{template.description}</span>
+          <span className="mt-2 line-clamp-3 text-sm leading-relaxed text-muted">{template.description}</span>
           <span className="mt-4 flex flex-wrap gap-1.5">
             {template.tools.length === 0 ? (
-              <span className="rounded-full border border-white/12 px-2.5 py-1 text-xs text-muted">Writes from what you give it</span>
+              <span className="rounded-full border border-white/12 bg-white/[0.04] px-2.5 py-1 text-xs text-foreground">Writes from what you give it</span>
             ) : (
               template.tools.map((tool) => (
                 <span key={tool} className="rounded-full border border-white/12 bg-white/[0.04] px-2.5 py-1 text-xs text-foreground">

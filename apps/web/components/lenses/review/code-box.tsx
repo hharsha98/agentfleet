@@ -24,7 +24,7 @@ export function CodeBox({
         {label}
       </label>
       <div className="flex w-0 min-w-full overflow-x-auto py-3 font-mono text-[13px] leading-[20px]">
-        <pre aria-hidden className="shrink-0 select-none border-r border-hairline px-3 text-right text-white/35">
+        <pre aria-hidden className="shrink-0 select-none border-r border-hairline px-3 text-right text-white/55">
           {Array.from({ length: lines }, (_, i) => i + 1).join("\n")}
         </pre>
         <textarea

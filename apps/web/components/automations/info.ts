@@ -31,7 +31,7 @@ export function scheduleInfoLines(info: ScheduleInfo | null | undefined): string
   if (running) {
     lines.push(`Schedules start on their own. The server checks for due schedules ${everyText(info.checks_every_seconds)}.`);
   } else if (info.runner === "off") {
-    lines.push("On this server, schedules don't start on their own yet. Use Run now to start one.");
+    lines.push("This copy does not start jobs by itself. Press Run now to see one work.");
   } else {
     return [NEUTRAL_LINE];
   }

@@ -74,7 +74,8 @@ export function useWorkflowSession(draft: WorkflowDraft, workflowId: string | nu
   const [checking, setChecking] = useState(false);
   const [checkError, setCheckError] = useState<string | null>(null);
   const [running, setRunning] = useState(false);
-  const [runError, setRunError] = useState<string | null>(null);
+  // It belongs to the steps it was about: change them and the note is gone.
+  const [runNote, setRunNote] = useState<{ text: string; steps: string } | null>(null);
 
   const { graph, replace } = draft;
   const nameOf = useCallback((slug: string) => agentName(slug, agents), [agents]);
@@ -286,6 +287,7 @@ export function useWorkflowSession(draft: WorkflowDraft, workflowId: string | nu
 
   const run = useCallback(async () => {
     if (running) return;
+    const setRunError = (text: string | null) => setRunNote(text === null ? null : { text, steps: structureKey(graph) });
     setRunError(null);
     if (graph.nodes.length === 0) {
       setRunError("Add at least one step first, then run it.");
@@ -328,6 +330,7 @@ export function useWorkflowSession(draft: WorkflowDraft, workflowId: string | nu
 
   const freshCheck = check && check.key === structureKey(graph) ? check.result : null;
   const clearCheck = useCallback(() => setCheck(null), []);
+  const runError = runNote && runNote.steps === structureKey(graph) ? runNote.text : null;
 
   return {
     status,

@@ -98,7 +98,7 @@ export function ReviewLens({ run }: LensProps) {
                   className="flex min-w-max"
                   style={{ background: strong && activeFinding ? BAR[activeFinding.severity] : undefined, boxShadow: strong ? "inset 3px 0 0 var(--room)" : undefined }}
                 >
-                  <span className="relative w-14 shrink-0 select-none pr-3 text-right text-white/35">
+                  <span className="relative w-14 shrink-0 select-none pr-3 text-right text-white/55">
                     {sev && owner >= 0 ? (
                       <button
                         type="button"

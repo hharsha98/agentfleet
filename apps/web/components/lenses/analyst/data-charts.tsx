@@ -4,9 +4,9 @@
 // a donut. Each mark can be reached with the keyboard, and hovering or focusing
 // one shows its exact value in the readout line under the chart.
 
-import { useState } from "react";
+import { useEffect, useRef, useState } from "react";
 
-import { barSpans, formatNumber, formatTick, type Series } from "./chart-data";
+import { barSpans, formatNumber, formatTick, labelSpots, niceTicks, type Series } from "./chart-data";
 
 const DONUT_COLOURS = ["var(--hue-blue)", "var(--hue-violet)", "var(--hue-cyan)", "var(--hue-amber)", "var(--hue-green)", "var(--hue-red)"];
 
@@ -70,38 +70,48 @@ export function BarChart({ series }: { series: Series }) {
 
 export function LineChart({ series }: { series: Series }) {
   const [active, setActive] = useState<number | null>(null);
-  const W = 640;
-  const H = 260;
-  const L = 52;
-  const R = 16;
-  const T = 16;
-  const B = 36;
+  // Drawn at its real width, so the words stay readable on a phone.
+  const boxRef = useRef<HTMLDivElement>(null);
+  const [W, setW] = useState(640);
+  useEffect(() => {
+    const el = boxRef.current;
+    if (!el) return;
+    const ro = new ResizeObserver(() => setW(Math.max(240, Math.round(el.clientWidth))));
+    ro.observe(el);
+    return () => ro.disconnect();
+  }, []);
+  const ticks = niceTicks(series.values);
+  const lo = ticks[0];
+  const hi = ticks[ticks.length - 1];
+  const tickText = ticks.map((t) => formatTick(t, hi - lo));
+  const H = W < 480 ? 220 : 280;
+  const L = 14 + 7 * Math.max(...tickText.map((t) => t.length));
+  const R = 30;
+  const T = 12;
+  const B = 34;
   const n = series.values.length;
-  const lo = Math.min(0, ...series.values);
-  const top = Math.max(0, ...series.values);
-  const hi = top === lo ? lo + 1 : top;
   const x = (i: number) => L + (n === 1 ? (W - L - R) / 2 : ((W - L - R) * i) / (n - 1));
   const y = (v: number) => T + (1 - (v - lo) / (hi - lo || 1)) * (H - T - B);
   const path = series.values.map((v, i) => `${i === 0 ? "M" : "L"} ${x(i).toFixed(1)} ${y(v).toFixed(1)}`).join(" ");
   const area = `${path} L ${x(n - 1).toFixed(1)} ${y(0)} L ${x(0).toFixed(1)} ${y(0)} Z`;
-  const ticks = [lo, lo + (hi - lo) / 2, hi];
-  const every = Math.ceil(n / 8);
+  const longest = Math.max(...series.labels.map((l) => l.length));
+  const spots = new Set(labelSpots(n, Math.floor((W - L - R) / (longest * 7 + 14)) + 1));
   const text = active === null ? "" : `${series.labels[active]}: ${formatNumber(series.values[active])}`;
   return (
-    <div className="space-y-3">
-      <svg viewBox={`0 0 ${W} ${H}`} role="img" aria-label={`${series.valueColumn} over time`} className="h-auto w-full">
-        {ticks.map((t) => (
+    <div ref={boxRef} className="min-w-0 space-y-3">
+      <svg viewBox={`0 0 ${W} ${H}`} role="img" aria-label={`${series.valueColumn} over time`} className="block h-auto w-full">
+        {ticks.map((t, i) => (
           <g key={t}>
             <line x1={L} x2={W - R} y1={y(t)} y2={y(t)} stroke="rgb(255 255 255 / 0.08)" />
             <text x={L - 8} y={y(t) + 4} textAnchor="end" fontSize={12} fill="#a1a1aa">
-              {formatTick(t, hi - lo)}
+              {tickText[i]}
             </text>
           </g>
         ))}
         <path d={area} fill="color-mix(in oklab, var(--room) 16%, transparent)" />
         <path d={path} fill="none" stroke="color-mix(in oklab, var(--room) 80%, white)" strokeWidth={2.5} strokeLinejoin="round" strokeLinecap="round" />
         {series.labels.map((label, i) =>
-          i % every === 0 || i === n - 1 ? (
+          spots.has(i) ? (
             <text key={`t-${label}-${i}`} x={x(i)} y={H - 12} textAnchor="middle" fontSize={12} fill="#a1a1aa">
               {label}
             </text>

@@ -313,7 +313,10 @@ function Board({
   );
   // The frame grows with the drawing: wide enough to show it at a readable size.
   const showScale = Math.min(1.2, Math.max(MIN_READABLE, (boxWidth - 24) / Math.max(layout.width, 1)));
-  const boxHeight = Math.round(Math.min(maxHeight, Math.max(320, layout.height * showScale + 24)));
+  // A drawing only a little too tall for that gets a taller frame instead of losing its last row.
+  const readable = layout.height * MIN_READABLE + 24;
+  const stretch = !fullscreen && readable > maxHeight && readable <= maxHeight * (coarse ? 1.12 : 1.3);
+  const boxHeight = Math.round(stretch ? readable : Math.min(maxHeight, Math.max(320, layout.height * showScale + 24)));
 
   // First view: as big as fits, but never so small that text drops below 12 px.
   // A drawing larger than the frame opens where its flow starts, not in an empty corner.

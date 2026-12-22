@@ -91,6 +91,7 @@ test("displayName drops extensions and separators", () => {
   assert.equal(displayName("product-faq.md"), "Product FAQ");
   assert.equal(displayName("it-policy.md"), "IT policy");
   assert.equal(displayName("how-we-do-it.md"), "How we do it");
+  assert.equal(displayName("Fresh-eyes pet policy.md"), "Fresh-eyes pet policy");
   assert.equal(displayName("plan-2026-12-01.txt"), "Plan 2026 12 01");
 });
 
@@ -194,7 +195,7 @@ test("buildAnswerPrompt numbers the passages and forbids guessing", () => {
     { filename: "b.md", text: "Second" },
   ]);
   assert.match(prompt, /ONLY the numbered passages/);
-  assert.match(prompt, /Question: Why\?/);
+  assert.ok(prompt.startsWith("Why?\n"));
   assert.match(prompt, /\[1\] From "a\.md": First line/);
   assert.match(prompt, /\[2\] From "b\.md": Second/);
 });

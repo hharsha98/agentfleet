@@ -72,3 +72,12 @@ test("each agent offers three ways to start writing", () => {
   assert.equal(ownStartsFor("data-analyst").length, 3);
   assert.equal(ownStartsFor("anything").length, 3);
 });
+
+test("the four starters of every built-in agent each promise something of their own", () => {
+  for (const slug of BUILTIN) {
+    const presets = getStudioConfig(slug).presets;
+    const lines = presets.map((p) => presetLine(slug, p.title));
+    assert.equal(new Set(lines).size, lines.length, `${slug}: two starters say the same: ${lines.join(" | ")}`);
+    for (const line of lines) assert.ok(!BAD.test(line), `${slug}: bad character in ${line}`);
+  }
+});

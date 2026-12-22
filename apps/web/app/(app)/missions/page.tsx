@@ -3,6 +3,7 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 
 import { Button } from "@/components/kit";
+import { plainDuration } from "@/components/mission/board-logic";
 import { BoardPlaceholder, BoardTab } from "@/components/mission/board-tab";
 import type { ComposerState } from "@/components/mission/composer";
 import { HistoryTab } from "@/components/mission/history-tab";
@@ -119,7 +120,19 @@ export default function MissionsPage() {
         <RoomHeader
           lead="Describe what you want done. A team of agents splits it into steps, works through them on a live board, and asks you where it matters."
           actions={
-            tab === "start" ? undefined : (
+            tab === "start" ? (
+              firstRec ? (
+                <Button
+                  size="lg"
+                  icon="play"
+                  variant={composer.recipeId || composer.text.trim() ? "secondary" : "primary"}
+                  loading={replay.loading}
+                  onClick={() => playRecording(firstRec.key, 3)}
+                >
+                  {firstRec.real_duration_ms != null ? `Watch one first, ${plainDuration(firstRec.real_duration_ms / 3)}` : "Watch one first"}
+                </Button>
+              ) : undefined
+            ) : (
               <Button size="lg" icon="rocket" onClick={() => setTab("start")}>
                 Start a mission
               </Button>

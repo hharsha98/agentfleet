@@ -8,7 +8,7 @@ import { BenchSection, RequestFold, RunBar } from "../shared/bench-parts";
 import type { BenchProps } from "../types";
 import { DEFAULT_GOAL, GOAL_IDEAS, SIZES, composePlanRequest, type SizeId } from "./plan";
 
-export function PlanBench({ busy, onRun }: BenchProps) {
+export function PlanBench({ busy, onRun, time }: BenchProps) {
   const [goal, setGoal] = useState(DEFAULT_GOAL);
   const [size, setSize] = useState<SizeId>(5);
   const request = composePlanRequest(goal, size);
@@ -29,10 +29,8 @@ export function PlanBench({ busy, onRun }: BenchProps) {
       <BenchSection title="How big a team?" hint="A bigger team means more, smaller steps.">
         <Segmented ariaLabel="Team size" value={String(size)} onChange={(v) => setSize(Number(v) as SizeId)} options={SIZES.map((s) => ({ value: String(s.id), label: s.text }))} />
       </BenchSection>
-      <div className="space-y-3">
-        <RunBar label="Plan it" icon="network" busy={busy} disabled={goal.trim().length < 5} onClick={() => onRun(request)} />
-        <RequestFold text={request} />
-      </div>
+      <RunBar label="Plan it" icon="network" busy={busy} disabled={goal.trim().length < 5} onClick={() => onRun(request)} note={time} />
+      <RequestFold text={request} />
     </div>
   );
 }

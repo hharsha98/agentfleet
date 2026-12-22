@@ -18,7 +18,7 @@ import {
   type CleanupResult,
 } from "@/components/workflow/chain-logic";
 import { ConfirmDialog } from "@/components/workflow/confirm-dialog";
-import type { WorkflowGraph } from "@/components/workflow/graph-model";
+import { openBlanks, type WorkflowGraph } from "@/components/workflow/graph-model";
 import { HeroMachine } from "@/components/workflow/hero-machine";
 import { WorkflowCard } from "@/components/workflow/workflow-cards";
 import { createWorkflow, findExampleCopy, runWorkflow } from "@/components/workflow/workflow-api";
@@ -45,7 +45,7 @@ const TOUR: TourStep[] = [
   { target: "wf-build", title: "Build your own", body: "Start from a blank canvas or a short starter idea, link the steps, and press Run." },
 ];
 
-type PendingRun = { name: string; start: () => Promise<void> } | null;
+type PendingRun = { name: string; blanks?: string; start: () => Promise<void> } | null;
 
 export default function WorkflowsPage() {
   const router = useRouter();
@@ -348,7 +348,13 @@ export default function WorkflowsPage() {
                         busy={busy === `run:${w.id}` ? "run" : null}
                         anyBusy={anyBusy}
                         canRun={w.node_count > 0}
-                        onRun={() => setPendingRun({ name: w.name, start: () => runSaved(w) })}
+                        onRun={() =>
+                          setPendingRun({
+                            name: w.name,
+                            blanks: graphs[w.id] ? openBlanks(graphs[w.id]).map((b) => b.text).join(", ") : "",
+                            start: () => runSaved(w),
+                          })
+                        }
                         onOpen={() => router.push(`/workflows/${w.id}`)}
                         onDelete={() => setToDelete(w)}
                       />
@@ -420,6 +426,11 @@ export default function WorkflowsPage() {
         ]}
         onCancel={() => setPendingRun(null)}
       >
+        {pendingRun?.blanks ? (
+          <span className="mb-3 block text-foreground">
+            Still to fill in: {pendingRun.blanks}. Open it to write your own, or the agents have to guess.
+          </span>
+        ) : null}
         This starts a mission and uses part of the shared daily AI allowance. You can watch it on the mission board.
       </ConfirmDialog>
 

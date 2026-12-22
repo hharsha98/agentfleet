@@ -227,7 +227,7 @@ export function PickUp({ items, own }: { items: PickUpItem[]; own: boolean }) {
                   <Icon name={look.icon} className="h-[18px] w-[18px] text-[color-mix(in_oklab,var(--node)_55%,white)]" />
                 </span>
                 <span className="min-w-0 flex-1">
-                  <span className="line-clamp-2 block text-sm font-medium leading-snug text-foreground">{it.title}</span>
+                  <span className="line-clamp-2 text-sm font-medium leading-snug text-foreground">{it.title}</span>
                   <span className="mt-2 flex flex-wrap items-center gap-x-2 gap-y-0.5 text-[13px] text-muted">
                     <span className="inline-flex items-center gap-1.5">
                       <span aria-hidden className={`h-1.5 w-1.5 rounded-full ${TONE_DOT[it.tone]}`} />

@@ -106,7 +106,7 @@ function PhoneRows() {
                     <RoomPreview room={id} className="h-auto w-full" />
                     <span>
                       <span className="block text-[15px] font-medium text-foreground">{room.label}</span>
-                      <span className="mt-0.5 line-clamp-2 block text-[13px] leading-snug text-muted">{room.blurb}</span>
+                      <span className="mt-0.5 line-clamp-2 text-[13px] leading-snug text-muted">{room.blurb}</span>
                     </span>
                   </Link>
                 </li>

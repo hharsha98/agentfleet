@@ -217,7 +217,7 @@ export function SentenceBuilder({
     if (result.value) {
       setSaved({
         job: result.value,
-        text: `${describeSentence(sentence)}, ask ${agentWords} to ${lowerFirst(cleanTask)}.`,
+        text: `${describeSentence(sentence)}, ask ${agentWords} to ${lowerFirst(cleanTask).replace(/([^.!?])$/, "$1.")}`,
       });
     }
     setTask("");
@@ -287,14 +287,14 @@ export function SentenceBuilder({
             tabIndex={-1}
             className="mt-4 font-display text-[30px] font-normal leading-tight text-foreground outline-none sm:text-[36px]"
           >
-            Your job is on.
+            {planned ? "Your job is saved." : "Your job is on."}
           </h2>
           <p className="mt-3 max-w-[60ch] font-display text-[20px] leading-snug text-foreground/90 sm:text-[22px]">
             {saved.text}
           </p>
           {first ? (
             <p className="mt-3 text-[15px] text-muted">
-              First run: <span className="text-foreground">{first}</span>
+              {planned ? "Planned for" : "First run"}: <span className="text-foreground">{first}</span>
             </p>
           ) : null}
           {run.state === "failed" ? (
@@ -313,7 +313,7 @@ export function SentenceBuilder({
               </Link>
             ) : (
               <Button icon="play" loading={run.state === "busy"} onClick={() => void tryOnce(saved.job)}>
-                Try it once now
+                Run now
               </Button>
             )}
             <Button variant="secondary" onClick={() => onShowDial(saved.job.id)}>

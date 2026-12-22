@@ -9,8 +9,9 @@ import { BenchSection, RequestFold, RunBar } from "../shared/bench-parts";
 import type { BenchProps } from "../types";
 import { EXAMPLE_CLAIMS, composeClaimRequest } from "./verdict";
 
-export function FactBench({ busy, onRun }: BenchProps) {
-  const [claim, setClaim] = useState("");
+export function FactBench({ busy, onRun, time }: BenchProps) {
+  // A famous claim waits in the box, so the first click already works.
+  const [claim, setClaim] = useState<string>(EXAMPLE_CLAIMS[0]);
   const request = composeClaimRequest(claim);
 
   return (
@@ -43,17 +44,15 @@ export function FactBench({ busy, onRun }: BenchProps) {
         </div>
       </BenchSection>
 
-      <div className="space-y-3">
-        <RunBar
-          label="Check this claim"
-          icon="scale"
-          busy={busy}
-          disabled={claim.trim().length < 6}
-          onClick={() => onRun(request)}
-          note={claim.trim().length < 6 ? "Write or pick a claim first." : undefined}
-        />
-        <RequestFold text={request} />
-      </div>
+      <RunBar
+        label="Check this claim"
+        icon="scale"
+        busy={busy}
+        disabled={claim.trim().length < 6}
+        onClick={() => onRun(request)}
+        note={claim.trim().length < 6 ? "Write or pick a claim first." : time}
+      />
+      <RequestFold text={request} />
     </div>
   );
 }

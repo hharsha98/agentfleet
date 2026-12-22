@@ -16,6 +16,8 @@ export type Series = {
   values: number[];
   /** The labels are dates or months, so order matters. */
   timeline: boolean;
+  /** One sortable number per date. Only on a timeline. */
+  keys?: number[];
 };
 
 /** The structured result a step carries (the studio adds `data` to steps). */
@@ -53,10 +55,19 @@ export function isDateLabel(s: string): boolean {
 
 const isNum = (c: Cell): c is number => typeof c === "number" && Number.isFinite(c);
 
-/** Short label for a date: 2025-03-01 becomes 2025-03. */
-export function shortLabel(s: string): string {
-  const m = /^(\d{4}-\d{2})-\d{2}/.exec(s);
-  return m ? m[1] : s;
+const MONTHS = ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"];
+
+/** Dates the way a person writes them: "Mar 2025" for whole months, "14 Mar" for days. */
+export function dateLabels(raw: readonly string[]): string[] {
+  const parts = raw.map((s) => /^(\d{4})-(0[1-9]|1[0-2])(?:-(\d{2}))?/.exec(s));
+  const wholeMonths = parts.every((p) => !p?.[3] || p[3] === "01");
+  const years = new Set(parts.map((p) => p?.[1]));
+  return parts.map((p, i) => {
+    if (!p) return raw[i];
+    const month = MONTHS[Number(p[2]) - 1];
+    if (wholeMonths) return `${month} ${p[1]}`;
+    return `${Number(p[3] ?? 1)} ${month}${years.size > 1 ? ` ${p[1]}` : ""}`;
+  });
 }
 
 export function toSeries(table: TableData): Series | null {
@@ -66,13 +77,15 @@ export function toSeries(table: TableData): Series | null {
     .filter((i) => i > 0 && table.rows.every((r) => isNum(r[i])));
   if (numeric.length === 0) return null;
   const v = numeric[0];
-  const labels = table.rows.map((r) => (r[0] === null ? "(none)" : shortLabel(String(r[0]))));
+  const raw = table.rows.map((r) => (r[0] === null ? "(none)" : String(r[0])));
+  const timeline = raw.every(isDateLabel);
   return {
     labelColumn: table.columns[0],
     valueColumn: table.columns[v],
-    labels,
+    labels: timeline ? dateLabels(raw) : raw,
     values: table.rows.map((r) => r[v] as number),
-    timeline: labels.every(isDateLabel),
+    timeline,
+    ...(timeline ? { keys: raw.map(dateKey) } : {}),
   };
 }
 
@@ -100,7 +113,16 @@ export type SortOrder = "original" | "high" | "low";
 export function sortSeries(series: Series, order: SortOrder): Series {
   if (order === "original") return series;
   const idx = series.values.map((_, i) => i).sort((a, b) => (order === "high" ? series.values[b] - series.values[a] : series.values[a] - series.values[b]));
-  return { ...series, labels: idx.map((i) => series.labels[i]), values: idx.map((i) => series.values[i]) };
+  return inOrder(series, idx);
+}
+
+function inOrder(series: Series, idx: number[]): Series {
+  return {
+    ...series,
+    labels: idx.map((i) => series.labels[i]),
+    values: idx.map((i) => series.values[i]),
+    ...(series.keys ? { keys: idx.map((i) => series.keys![i]) } : {}),
+  };
 }
 
 /** "Mar 2025" or "2025-03(-01)" as a number that sorts by date; NaN when it is neither. */
@@ -109,17 +131,16 @@ function dateKey(label: string): number {
   if (iso) return Number(iso[1]) * 10000 + Number(iso[2]) * 100 + Number(iso[3] ?? 0);
   const named = /^([a-z]{3})[a-z]*\.?\s+(\d{4})$/i.exec(label);
   if (!named) return NaN;
-  const month = ["jan", "feb", "mar", "apr", "may", "jun", "jul", "aug", "sep", "oct", "nov", "dec"].indexOf(named[1].toLowerCase());
+  const month = MONTHS.findIndex((m) => m.toLowerCase() === named[1].toLowerCase());
   return month < 0 ? NaN : Number(named[2]) * 10000 + (month + 1) * 100;
 }
 
 /** A timeline in date order (a line drawn in value order would zigzag). Other series stay as they are. */
 export function timelineOrder(series: Series): Series {
   if (!series.timeline) return series;
-  const keys = series.labels.map(dateKey);
+  const keys = series.keys ?? series.labels.map(dateKey);
   if (keys.some(Number.isNaN)) return series;
-  const idx = series.labels.map((_, i) => i).sort((a, b) => keys[a] - keys[b] || a - b);
-  return { ...series, labels: idx.map((i) => series.labels[i]), values: idx.map((i) => series.values[i]) };
+  return inOrder(series, series.labels.map((_, i) => i).sort((a, b) => keys[a] - keys[b] || a - b));
 }
 
 /** Where each bar sits, in percent of the track, so bars grow from a zero line in both directions. */
@@ -137,6 +158,29 @@ export function barSpans(values: number[]): { zero: number; bars: { left: number
   };
 }
 
+/** Round numbers for the axis: from zero (or below it) to just above the highest value. */
+export function niceTicks(values: readonly number[]): number[] {
+  const lo = Math.min(0, ...values);
+  const hi = Math.max(0, ...values) || (lo < 0 ? 0 : 1);
+  const rough = (hi - lo) / 5;
+  const pow = 10 ** Math.floor(Math.log10(rough));
+  const step = pow * ([1, 2, 2.5, 5, 10].find((m) => m * pow >= rough * 0.999) ?? 10);
+  const out: number[] = [];
+  for (let k = Math.floor(lo / step + 1e-9); out.length === 0 || out[out.length - 1] < hi - step * 1e-9; k++) {
+    out.push(Number((k * step).toPrecision(12)));
+  }
+  return out;
+}
+
+/** Which labels fit under a line: always the same gap between them, with both ends when that works out. */
+export function labelSpots(count: number, room: number): number[] {
+  const last = count - 1;
+  let gap = Math.max(1, Math.ceil(last / (Math.max(2, room) - 1)));
+  // A slightly wider gap that also reaches the last point beats a tighter one that misses it.
+  for (let wider = gap; wider <= Math.min(gap * 1.5, last / 2); wider++) if (last % wider === 0) { gap = wider; break; }
+  return Array.from({ length: Math.floor(last / gap) + 1 }, (_, i) => i * gap);
+}
+
 /** An axis number: whole numbers for big ranges, decimals kept for small ones. */
 export function formatTick(value: number, span: number): string {
   const digits = span >= 100 ? 0 : span >= 10 ? 1 : 2;
@@ -151,7 +195,8 @@ export function formatNumber(n: number): string {
 /** One plain sentence about the rows, computed here. Empty when nothing safe can be said. */
 export function headline(series: Series | null): string {
   if (!series || series.values.length === 0) return "";
-  const { labels, values, timeline } = series;
+  // "The latest" must be the latest date, whatever order the rows came in.
+  const { labels, values, timeline } = timelineOrder(series);
   const total = values.reduce((a, b) => a + b, 0);
   let top = 0;
   values.forEach((v, i) => {

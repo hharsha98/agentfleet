@@ -13,7 +13,7 @@ test("finishing the sentence switches a job on, lists it and can delete it", asy
   await page.getByLabel("Name (optional)").fill(name);
   await expect(page.getByText(/Planned runs|The next three runs/)).toBeVisible();
   await page.getByRole("button", { name: "Switch it on" }).click();
-  await expect(page.getByRole("heading", { name: "Your job is on." })).toBeVisible();
+  await expect(page.getByRole("heading", { name: /^Your job is (on|saved)\.$/ })).toBeVisible();
 
   await page.getByRole("tab", { name: /Your jobs/ }).click();
   const row = page.locator("li", { hasText: name });

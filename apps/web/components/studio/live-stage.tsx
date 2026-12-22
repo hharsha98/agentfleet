@@ -184,7 +184,7 @@ export function LiveStage({
               </div>
             </div>
           ) : null}
-          {!idle && run.steps.length === 0 && !running ? (
+          {run.status === "done" && run.steps.length === 0 ? (
             <p className="mt-6 text-sm text-muted">
               {run.mode === "history" ? "This run did not use any tools." : "It answered directly, without using any tools."}
             </p>

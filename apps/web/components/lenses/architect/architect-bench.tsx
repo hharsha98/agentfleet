@@ -63,7 +63,7 @@ function Copies({ users, hasBackend, hasDb }: { users: number; hasBackend: boole
   );
 }
 
-export function ArchitectBench({ busy, onRun }: BenchProps) {
+export function ArchitectBench({ busy, onRun, time }: BenchProps) {
   const [selection, setSelection] = useState<BlockId[]>(() => normalizeSelection(START_IDEA.blocks));
   const [idea, setIdea] = useState(START_IDEA.text);
   const [ideaId, setIdeaId] = useState<string | null>(START_IDEA.id);
@@ -224,10 +224,9 @@ export function ArchitectBench({ busy, onRun }: BenchProps) {
       <div className="space-y-8">
         {picture}
         {controls}
-        <div className="space-y-3">
-          <RunBar label="Ask the architect" icon="sparkle" busy={busy} onClick={() => onRun(request)} note={promise} />
-          <RequestFold text={request} />
-        </div>
+        <p className="text-[13px] leading-snug text-muted">{promise}</p>
+        <RunBar label="Ask the architect" icon="sparkle" busy={busy} onClick={() => onRun(request)} note={time} />
+        <RequestFold text={request} />
       </div>
     );
   }

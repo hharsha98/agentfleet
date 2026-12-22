@@ -52,14 +52,14 @@ export function SourceCards({ sources, link }: { sources: Source[]; link: Linked
                   <Icon name={s.youtube ? "play" : "globe"} className="h-3.5 w-3.5" />
                 </span>
                 <span className="min-w-0 flex-1">
-                  <span className="line-clamp-2 block break-words text-sm leading-snug text-foreground">
+                  <span className="line-clamp-2 break-words text-sm leading-snug text-foreground">
                     {s.title || s.domain}
                   </span>
                   <span className="mt-0.5 block truncate font-mono text-[11px] text-muted">
                     {s.title ? s.domain : hostOf(s.url)}
                   </span>
                   {s.snippet ? (
-                    <span className="mt-1 line-clamp-2 block break-words text-[13px] leading-snug text-muted">
+                    <span className="mt-1 line-clamp-2 break-words text-[13px] leading-snug text-muted">
                       {s.snippet}
                     </span>
                   ) : null}

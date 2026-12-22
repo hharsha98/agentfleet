@@ -113,7 +113,7 @@ export function ClockDial({
       const shown = displayName(next.job.name);
       const name = `${shown.name}${shown.sample ? " (sample)" : ""}`;
       return planned
-        ? `Planned for ${formatWhen(next.at, ref, zone)}: ${closed(name)} This server does not start jobs by itself, press Run now.`
+        ? `Planned for ${formatWhen(next.at, ref, zone)}: ${closed(name)}`
         : `Next: ${name}, in ${untilText(next.at, ref)} (${formatWhen(next.at, ref, zone)}).`;
     }
     return "None of your jobs has a coming run.";

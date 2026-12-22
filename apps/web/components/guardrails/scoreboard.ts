@@ -33,14 +33,14 @@ export function summary(score: Score): { tried: number; caught: number; through:
   return { tried: score.tries.length, caught, through: score.tries.length - caught };
 }
 
-/** "You tried 7 tricks, 5 were caught, 2 got through." */
+/** "You tried 7 messages: 5 were caught, 2 were let through." A normal question that passes is no failure. */
 export function scoreSentence(score: Score): string {
   const { tried, caught, through } = summary(score);
   if (tried === 0) return "Nothing tried yet. Pick a trick or write your own.";
-  const noun = tried === 1 ? "trick" : "tricks";
-  const caughtText = caught === 1 ? "1 was caught" : caught === tried ? `all ${caught} were caught` : `${caught} were caught`;
-  const throughText = through === 0 ? "none got through" : through === 1 ? "1 got through" : `${through} got through`;
-  return `You tried ${tried} ${noun}, ${caughtText}, ${throughText}.`;
+  if (tried === 1) return `You tried 1 message: it was ${caught === 1 ? "caught" : "let through"}.`;
+  const caughtText = caught === 0 ? "none was caught" : caught === 1 ? "1 was caught" : caught !== tried ? `${caught} were caught` : caught === 2 ? "both were caught" : `all ${caught} were caught`;
+  const throughText = through === 0 ? "none was let through" : through === 1 ? "1 was let through" : `${through} were let through`;
+  return `You tried ${tried} messages: ${caughtText}, ${throughText}.`;
 }
 
 export function loadScore(): Score {

@@ -45,9 +45,11 @@ export function ToolCards({
       </p>
     );
   }
+  // What works right away comes first, what wants something from you after it.
+  const ordered = [...names].sort((a, b) => Number(Boolean(toolWordsFor(a).setup)) - Number(Boolean(toolWordsFor(b).setup)));
   return (
     <div role="group" aria-label="Tools" className={cx("grid grid-cols-1 gap-2.5", columns === 2 && "sm:grid-cols-2")}>
-      {names.map((name) => {
+      {ordered.map((name) => {
         const words = toolWordsFor(name);
         const on = selected.includes(name);
         return (
@@ -71,7 +73,7 @@ export function ToolCards({
               <span className="block text-sm font-medium text-foreground">{words.label}</span>
               <span className="mt-0.5 block text-[13px] leading-snug text-muted">{words.promise}</span>
               {words.setup ? (
-                <span className="mt-1.5 flex items-start gap-1.5 text-[12px] leading-snug text-hue-amber">
+                <span className="mt-1.5 flex items-start gap-1.5 text-[12px] leading-snug text-muted">
                   <Icon name="info" className="mt-px h-3.5 w-3.5 shrink-0" />
                   {words.setup}
                 </span>

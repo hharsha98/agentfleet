@@ -116,7 +116,7 @@ function TablePeek({ tables }: { tables: DemoTable[] }) {
   );
 }
 
-export function DataBench({ busy, onRun }: BenchProps) {
+export function DataBench({ busy, onRun, time }: BenchProps) {
   const [q, setQ] = useState<Question>(DEFAULT_QUESTION);
   const [openSlot, setOpenSlot] = useState<Slot | null>(null);
   const [tables, setTables] = useState<DemoTable[]>(SAMPLE_TABLES);
@@ -158,9 +158,15 @@ export function DataBench({ busy, onRun }: BenchProps) {
       <BenchSection title="Ask your question" hint="Tap a coloured word to change it.">
         <p className="text-[1.6rem] leading-[2.6rem] text-muted sm:leading-[2.8rem]">
           <span className="font-display">Show me</span> {word("measure")} <span className="font-display">by</span>{" "}
-          {word("split")} <span className="font-display">as a</span> {word("show")}
-          <span className="font-display">,</span> {word("order")}
-          <span className="font-display">.</span>
+          {word("split")} <span className="font-display">as a</span>{" "}
+          <span className="whitespace-nowrap">
+            {word("show")}
+            <span className="font-display">,</span>
+          </span>{" "}
+          <span className="whitespace-nowrap">
+            {word("order")}
+            <span className="font-display">.</span>
+          </span>
         </p>
         {openSlot ? (
           <div id={`ask-${openSlot}`} role="group" aria-label="Choices" className="room-rise flex flex-wrap gap-2">
@@ -181,10 +187,8 @@ export function DataBench({ busy, onRun }: BenchProps) {
         ) : null}
       </BenchSection>
 
-      <div className="space-y-3">
-        <RunBar label="Ask the data" icon="chart-column" busy={busy} onClick={() => onRun(request)} />
-        <RequestFold text={request} />
-      </div>
+      <RunBar label="Ask the data" icon="chart-column" busy={busy} onClick={() => onRun(request)} note={time} />
+      <RequestFold text={request} />
 
       <BenchSection
         title="What is in the data"

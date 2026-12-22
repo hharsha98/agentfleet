@@ -32,6 +32,7 @@ import {
   genId,
   moveSteps,
   nodeById,
+  openBlanks,
   orderSteps,
   patchStep,
   removeSteps,
@@ -112,6 +113,8 @@ export default function WorkflowBuilder({
   const pickerBox = useRef<HTMLDivElement>(null);
   const canvasBox = useRef<HTMLDivElement>(null);
   const [showDescription, setShowDescription] = useState(false);
+  const [askRun, setAskRun] = useState(false);
+  const blanks = useMemo(() => openBlanks(graph), [graph]);
   const [leaving, setLeaving] = useState(false);
   const [deleting, setDeleting] = useState<"ask" | "busy" | null>(null);
   const [deleteError, setDeleteError] = useState<string | null>(null);
@@ -413,7 +416,7 @@ export default function WorkflowBuilder({
         tidy={{ enabled: graph.nodes.length > 1 && !order.hasLoop, onClick: tidyUp }}
         check={{ busy: session.checking, onClick: () => void session.runCheck() }}
         save={{ enabled: session.isNew || session.dirty, busy: session.saveState === "saving", onClick: () => void session.save() }}
-        run={{ busy: session.running, onClick: () => void session.run() }}
+        run={{ busy: session.running, onClick: () => (graph.nodes.length === 0 ? void session.run() : setAskRun(true)) }}
         more={moreItems}
       />
 
@@ -596,6 +599,42 @@ export default function WorkflowBuilder({
         </Drawer>
       ) : null}
       </div>
+
+      <ConfirmDialog
+        open={askRun}
+        title={`Run "${session.name.trim() || "this workflow"}" now?`}
+        choices={[
+          ...(blanks.length > 0
+            ? [
+                {
+                  label: "Fill it in",
+                  variant: "primary" as const,
+                  onClick: () => {
+                    setAskRun(false);
+                    select(blanks[0].stepId);
+                  },
+                },
+              ]
+            : []),
+          {
+            label: blanks.length > 0 ? "Run it anyway" : "Run it",
+            variant: blanks.length > 0 ? ("secondary" as const) : ("primary" as const),
+            onClick: () => {
+              setAskRun(false);
+              void session.run();
+            },
+          },
+          { label: "Not now", variant: "ghost", onClick: () => setAskRun(false) },
+        ]}
+        onCancel={() => setAskRun(false)}
+      >
+        {blanks.length > 0 ? (
+          <span className="mb-3 block text-foreground">
+            Still to fill in: {blanks.map((b) => b.text).join(", ")}. Left like this, the agents have to guess.
+          </span>
+        ) : null}
+        This starts a mission and uses part of the shared daily AI allowance. You can watch it on the mission board.
+      </ConfirmDialog>
 
       <ConfirmDialog
         open={leaving}

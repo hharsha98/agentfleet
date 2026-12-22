@@ -94,7 +94,8 @@ export function StudioClient({
     reset,
   } = useStudioRun(agent.id, agent.slug);
 
-  const firstTab: BriefTab = lens.benchFirst ? "bench" : "quick";
+  // An agent with a desk of its own opens on it: that is what makes it this agent.
+  const firstTab: BriefTab = lens.Bench ? "bench" : "quick";
   const [tab, setTab] = useState<BriefTab>(initialPrompt ? "own" : firstTab);
   const [draft, setDraft] = useState(initialPrompt ?? "");
   const [readyNote, setReadyNote] = useState(Boolean(initialPrompt));
@@ -224,7 +225,9 @@ export function StudioClient({
     {
       target: "brief",
       title: "Your brief",
-      body: "Tell the agent what you want: pick a one-click starter, use the bench made for this agent, or write it in your own words.",
+      body: lens.Bench
+        ? "Tell the agent what you want: use the desk made for this agent, pick a one-click starter, or write it in your own words."
+        : "Tell the agent what you want: pick a one-click starter, choose a few options, or write it in your own words.",
     },
     {
       target: "blueprint",

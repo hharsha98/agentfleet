@@ -304,6 +304,19 @@ export function structureKey(g: WorkflowGraph): string {
   ]);
 }
 
+/** Blanks like "[competitor]" that are still in the instructions, each once, with the step to open. */
+export function openBlanks(g: Pick<WorkflowGraph, "nodes">): { text: string; stepId: string }[] {
+  const out: { text: string; stepId: string }[] = [];
+  for (const n of g.nodes) {
+    // "[text](address)" is a link and "[1]" a source, not a blank.
+    for (const m of (n.instruction ?? "").matchAll(/\[([^[\]\n]*[a-zA-Z][^[\]\n]*)\](?!\()/g)) {
+      const text = `[${m[1].trim()}]`;
+      if (!out.some((b) => b.text === text)) out.push({ text, stepId: n.id });
+    }
+  }
+  return out;
+}
+
 /** A graph read from the server, tolerant of missing pieces. */
 export function readGraph(raw: unknown): WorkflowGraph {
   const r = (raw ?? {}) as { nodes?: unknown; edges?: unknown };

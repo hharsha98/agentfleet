@@ -274,7 +274,11 @@ export default function AutomationsPage() {
               onRetry={data.refreshSchedules}
               onAdd={goBuild}
               planned={planned}
-              footnote={data.demo ? "Shared demo: jobs here are visible to every visitor and may be cleared." : null}
+              footnote={
+                [planned ? smallPrint : null, data.demo ? "Shared demo: jobs here are visible to every visitor and may be cleared." : null]
+                  .filter(Boolean)
+                  .join(" ") || null
+              }
             />
           </RoomTabPanel>
         </div>

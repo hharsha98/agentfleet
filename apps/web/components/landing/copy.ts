@@ -29,13 +29,13 @@ export const PICKER_ROOMS: readonly RoomInfo[] = ROOMS.filter(
 
 /**
  * The five numbers under the hero. Change them here and nowhere else.
- * Tests: 597 on the server side (pytest), 42 click-through tests (Playwright). Count them again when tests are added.
+ * Tests: 604 on the server side (pytest), 42 click-through tests (Playwright). Count them again when tests are added.
  */
 export const STATS: readonly { value: string; label: string }[] = [
   { value: String(AGENT_COUNT), label: "agents, each good at one job" },
   { value: String(PICKER_ROOMS.length), label: "rooms, each for one kind of work" },
   { value: "2", label: "agent engines: LangGraph and Pydantic AI" },
-  { value: "597", label: "tests on the server side" },
+  { value: "604", label: "tests on the server side" },
   { value: "42", label: "click-through tests in a real browser" },
 ];
 

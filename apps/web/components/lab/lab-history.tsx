@@ -4,6 +4,8 @@
 // fresh emails and on practice emails. Points are buttons. With a single
 // version the chart would be a lonely dot, so a kind sentence says so.
 
+import type { ReactNode } from "react";
+
 import { Button } from "@/components/kit";
 import { EmptyRoom, RoomPanel } from "@/components/room";
 
@@ -19,12 +21,15 @@ export function LabHistory({
   championKey,
   onSelect,
   onOpenPlaybook,
+  empty,
 }: {
   points: ChartPoint[];
   selectedKey: string | null;
   championKey: string | null;
   onSelect: (key: string) => void;
   onOpenPlaybook: () => void;
+  /** What to press while no version has a score yet. */
+  empty?: ReactNode;
 }) {
   if (points.length === 0) {
     return (
@@ -33,6 +38,20 @@ export function LabHistory({
           picture="lab"
           title="No playbook yet"
           body="The lab has no versions to show. When a cycle runs, every version of the playbook gets a point here."
+        />
+      </RoomPanel>
+    );
+  }
+
+  // No score is not a score of zero, so there is nothing to draw yet.
+  if (points.every((p) => p.heldout === null && p.train === null)) {
+    return (
+      <RoomPanel title="Over time" hint="Every version of the playbook gets a point here. Higher is better.">
+        <EmptyRoom
+          picture="lab"
+          title="No scores yet"
+          body="Points appear when a cycle has marked its emails. Then you see whether the lab really got better."
+          action={empty}
         />
       </RoomPanel>
     );
@@ -48,7 +67,6 @@ export function LabHistory({
       .map((d, k) => `${k === 0 ? "M" : "L"} ${xOf(d.i)} ${yOf(d.v)}`)
       .join(" ");
   const selected = points.find((p) => p.key === selectedKey) ?? points[points.length - 1];
-  const nothingScored = points.every((p) => p.heldout === null && p.train === null);
 
   return (
     <RoomPanel
@@ -118,9 +136,7 @@ export function LabHistory({
 
       {n === 1 ? (
         <p className="mt-6 max-w-[62ch] text-sm leading-relaxed text-foreground/90">
-          {nothingScored
-            ? "This is where the story begins: the first playbook, not scored yet. Run a cycle and a second point appears, so you can see whether the lab really improved it."
-            : "Only the first playbook exists so far. Run a cycle and a second point appears, so you can see whether the lab really improved it."}
+          Only the first playbook exists so far. Run a cycle and a second point appears, so you can see whether the lab really improved it.
         </p>
       ) : null}
 

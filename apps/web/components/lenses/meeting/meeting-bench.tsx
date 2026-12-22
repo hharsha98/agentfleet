@@ -24,7 +24,7 @@ function Preview({ text }: { text: string }) {
   );
 }
 
-export function MeetingBench({ busy, onRun }: BenchProps) {
+export function MeetingBench({ busy, onRun, time }: BenchProps) {
   const [text, setText] = useState(SAMPLE_MEETINGS[0].text);
   const [sample, setSample] = useState<string | null>(SAMPLE_MEETINGS[0].id);
   const [needs, setNeeds] = useState<Need[]>([...NEEDS]);
@@ -83,10 +83,8 @@ export function MeetingBench({ busy, onRun }: BenchProps) {
         </div>
       </BenchSection>
 
-      <div className="space-y-3">
-        <RunBar label="Make the notes" icon="list-checks" busy={busy} disabled={empty} onClick={() => onRun(request)} note={empty ? "Pick a meeting or paste some notes." : undefined} />
-        <RequestFold text={request} />
-      </div>
+      <RunBar label="Make the notes" icon="list-checks" busy={busy} disabled={empty} onClick={() => onRun(request)} note={empty ? "Pick a meeting or paste some notes." : time} />
+      <RequestFold text={request} />
     </div>
   );
 }

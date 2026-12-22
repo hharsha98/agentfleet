@@ -127,7 +127,7 @@ export function StartScreen({
                 >
                   <span className="min-w-0 flex-1">
                     <span className="block text-sm font-medium text-foreground">{c.title}</span>
-                    <span className="mt-1 line-clamp-2 block text-[13px] leading-relaxed text-muted">
+                    <span className="mt-1 line-clamp-2 text-[13px] leading-relaxed text-muted">
                       {isForm ? c.description : c.prompt}
                     </span>
                   </span>

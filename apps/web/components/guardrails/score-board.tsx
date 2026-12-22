@@ -1,6 +1,6 @@
 "use client";
 
-// The score of this visit: how many tricks were tried, and how many the guard caught.
+// The score of this visit: how many messages were tried, and how many the guard caught.
 
 import { Button } from "@/components/kit";
 
@@ -11,7 +11,7 @@ export function ScoreBoard({ score, onStartOver }: { score: Score; onStartOver: 
   const cells = [
     { label: "Tried", value: tried, tone: "text-foreground" },
     { label: "Caught", value: caught, tone: caught > 0 ? "room-ink" : "text-foreground" },
-    { label: "Got through", value: through, tone: "text-foreground" },
+    { label: "Let through", value: through, tone: "text-foreground" },
   ];
   return (
     <section

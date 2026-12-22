@@ -306,7 +306,7 @@ export default function AgentsPage() {
                   agent={spotAgent}
                   lastUsed={lastUsed[spotAgent.id]}
                   sample={sample}
-                  hint={touched ? undefined : "Tap a card to meet that agent."}
+                  hint={touched ? undefined : "Point at a card to meet that agent. Click it to start."}
                   onAction={(a) => act(spotAgent, a)}
                   onCopy={() => setWorkshop({ fromSlug: spotAgent.slug })}
                 />

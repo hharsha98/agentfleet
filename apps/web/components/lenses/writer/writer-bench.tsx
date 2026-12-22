@@ -11,7 +11,7 @@ import type { BenchProps } from "../types";
 import { TonePad } from "./tone-pad";
 import { FORMATS, composeWriterRequest, defaultWriterState, toneWords } from "./writer-logic";
 
-export function WriterBench({ slug, busy, onRun }: BenchProps & { slug: string }) {
+export function WriterBench({ slug, busy, onRun, time }: BenchProps & { slug: string }) {
   const formats = FORMATS[slug] ?? FORMATS["creative-writer"];
   const [state, setState] = useState(() => defaultWriterState(slug));
   const request = composeWriterRequest(slug, state);
@@ -45,10 +45,8 @@ export function WriterBench({ slug, busy, onRun }: BenchProps & { slug: string }
         </Field>
       </BenchSection>
 
-      <div className="space-y-3">
-        <RunBar label="Write it" icon="wand" busy={busy} disabled={state.topic.trim().length < 5} onClick={() => onRun(request)} />
-        <RequestFold text={request} />
-      </div>
+      <RunBar label="Write it" icon="wand" busy={busy} disabled={state.topic.trim().length < 5} onClick={() => onRun(request)} note={time} />
+      <RequestFold text={request} />
     </div>
   );
 }

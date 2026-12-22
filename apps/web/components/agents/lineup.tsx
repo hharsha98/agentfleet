@@ -136,7 +136,7 @@ function Tile({
         ) : null}
       </span>
       <span className="mt-3.5 block text-[15px] font-medium leading-tight text-foreground">{agent.name}</span>
-      <span className="mt-1 line-clamp-2 block text-[13px] leading-snug text-muted">{promiseFor(agent)}</span>
+      <span className="mt-1 line-clamp-2 text-[13px] leading-snug text-muted">{promiseFor(agent)}</span>
       {match?.reason ? <span className="room-ink mt-2 block text-[12px] leading-snug">{match.reason}</span> : null}
       <span className="mt-auto flex items-center gap-1.5 pt-3.5" aria-hidden>
         {tools.map((t) => (

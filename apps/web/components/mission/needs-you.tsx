@@ -60,7 +60,7 @@ export function NeedsYou({
                 <h3 className="mt-1 text-lg font-medium leading-snug text-foreground">{task.title}</h3>
                 {approve ? (
                   <p className="mt-2 max-w-[70ch] text-[15px] leading-relaxed text-muted">
-                    {name} will {stepPromise(task.description)}. Nothing moves until you say go.
+                    {name} will {stepPromise(task.description).replace(/([^.])$/, "$1.")} Nothing moves until you say go.
                   </p>
                 ) : (
                   <p className="mt-2 max-w-[70ch] text-[15px] leading-relaxed text-foreground/90">

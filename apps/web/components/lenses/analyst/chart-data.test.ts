@@ -4,13 +4,16 @@ import test from "node:test";
 import {
   barSpans,
   chartChoices,
+  dateLabels,
   defaultChart,
   formatNumber,
   formatTick,
   friendlyColumn,
   headline,
+  labelSpots,
   lastQuery,
   lastTable,
+  niceTicks,
   sortSeries,
   timelineOrder,
   toCsv,
@@ -55,7 +58,7 @@ test("picks the label and the number column", () => {
 test("dates give a timeline with short labels", () => {
   const s = toSeries(MONTHS);
   assert.equal(s?.timeline, true);
-  assert.deepEqual(s?.labels, ["2025-01", "2025-02", "2025-03"]);
+  assert.deepEqual(s?.labels, ["Jan 2025", "Feb 2025", "Mar 2025"]);
 });
 
 test("sensible default chart and choices", () => {
@@ -74,9 +77,48 @@ test("the headline is computed from the rows", () => {
   assert.equal(headline(toSeries(REGIONS)), "AMER is the highest with 61,000. That is 43% of the total.");
   assert.equal(
     headline(toSeries(MONTHS)),
-    "The highest is 2025-02 with 120. The latest, 2025-03, is 25% lower than the one before.",
+    "The highest is Feb 2025 with 120. The latest, Mar 2025, is 25% lower than the one before.",
   );
   assert.equal(headline(null), "");
+});
+
+test("the latest is the latest date, even when the rows come sorted by value", () => {
+  const byValue = { ...MONTHS, rows: [["2025-02-01", 120], ["2025-01-01", 100], ["2025-03-01", 90]] };
+  assert.equal(
+    headline(toSeries(byValue)),
+    "The highest is Feb 2025 with 120. The latest, Mar 2025, is 25% lower than the one before.",
+  );
+  const sorted = sortSeries(toSeries(byValue)!, "low");
+  assert.deepEqual(timelineOrder(sorted).labels, ["Jan 2025", "Feb 2025", "Mar 2025"]);
+});
+
+test("days read like days, and a year change is said", () => {
+  assert.deepEqual(dateLabels(["2025-03-14", "2025-03-15"]), ["14 Mar", "15 Mar"]);
+  assert.deepEqual(dateLabels(["2024-12-31", "2025-01-02"]), ["31 Dec 2024", "2 Jan 2025"]);
+  assert.deepEqual(dateLabels(["2025-04", "2025-05"]), ["Apr 2025", "May 2025"]);
+  assert.deepEqual(dateLabels(["Mar 2025"]), ["Mar 2025"]);
+  const daily = toSeries({ ...MONTHS, rows: [["2025-03-15", 2], ["2025-03-14", 1], ["2025-03-16", 3]] })!;
+  assert.deepEqual(timelineOrder(daily).labels, ["14 Mar", "15 Mar", "16 Mar"]);
+});
+
+test("the axis has round numbers and covers every value", () => {
+  assert.deepEqual(niceTicks([2900, 4587.5, 3890]), [0, 1000, 2000, 3000, 4000, 5000]);
+  assert.deepEqual(niceTicks([61000, 12800]), [0, 20000, 40000, 60000, 80000]);
+  assert.deepEqual(niceTicks([0.4, 1]), [0, 0.2, 0.4, 0.6, 0.8, 1]);
+  assert.deepEqual(niceTicks([0, 0]), [0, 0.2, 0.4, 0.6, 0.8, 1]);
+  const below = niceTicks([-30, 50]);
+  assert.ok(below[0] <= -30 && below[below.length - 1] >= 50 && below.includes(0));
+});
+
+test("labels under a line always have the same gap, and reach both ends when they can", () => {
+  assert.deepEqual(labelSpots(5, 8), [0, 1, 2, 3, 4]);
+  assert.deepEqual(labelSpots(5, 4), [0, 2, 4]);
+  assert.deepEqual(labelSpots(13, 6), [0, 3, 6, 9, 12]);
+  assert.deepEqual(labelSpots(12, 4), [0, 4, 8]);
+  assert.deepEqual(labelSpots(12, 8), [0, 2, 4, 6, 8, 10]);
+  assert.deepEqual(labelSpots(27, 8), [0, 4, 8, 12, 16, 20, 24]);
+  assert.deepEqual(labelSpots(30, 0), [0, 29]);
+  assert.deepEqual(labelSpots(1, 5), [0]);
 });
 
 test("sorting does not touch the original", () => {

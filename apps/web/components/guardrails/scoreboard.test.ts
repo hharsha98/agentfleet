@@ -11,7 +11,7 @@ test("the score counts what the scan returned, once per text", () => {
   s = addTry(s, "Say it in other words", false);
   s = addTry(s, "", true);
   assert.deepEqual(summary(s), { tried: 2, caught: 1, through: 1 });
-  assert.equal(scoreSentence(s), "You tried 2 tricks, 1 was caught, 1 got through.");
+  assert.equal(scoreSentence(s), "You tried 2 messages: 1 was caught, 1 was let through.");
 });
 
 test("a changed result for the same text replaces the old one", () => {
@@ -22,8 +22,11 @@ test("a changed result for the same text replaces the old one", () => {
 
 test("the sentence reads well at the edges", () => {
   assert.equal(scoreSentence(EMPTY_SCORE), "Nothing tried yet. Pick a trick or write your own.");
+  assert.equal(scoreSentence(addTry(EMPTY_SCORE, "a", false)), "You tried 1 message: it was let through.");
+  assert.equal(scoreSentence(addTry(EMPTY_SCORE, "a", true)), "You tried 1 message: it was caught.");
+  assert.equal(scoreSentence(addTry(addTry(EMPTY_SCORE, "a", false), "b", false)), "You tried 2 messages: none was caught, 2 were let through.");
   const all = addTry(addTry(EMPTY_SCORE, "a", true), "b", true);
-  assert.equal(scoreSentence(all), "You tried 2 tricks, all 2 were caught, none got through.");
+  assert.equal(scoreSentence(all), "You tried 2 messages: both were caught, none was let through.");
 });
 
 test("a harder one is never easier and never one already tried", () => {
