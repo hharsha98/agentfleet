@@ -25,7 +25,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from app.auth import current_user
 from app.config import get_settings
 from app.costs import cost_usd
-from app.db import get_session
+from app.db import free_connection, get_session
 from app.llm_resilience import AllModelsBusyError, chain_models, friendly_error
 from app.models import PlaygroundExperiment, User
 from app.providers import get_llm_client
@@ -48,8 +48,12 @@ MAX_EXPERIMENTS_LISTED = 50
 @router.post("/run", response_model=PlaygroundRunResponse)
 @limiter.shared_limit(expensive_limit, scope=EXPENSIVE_SCOPE)
 async def run_playground(
-    request: Request, payload: PlaygroundRunRequest, user: User = Depends(current_user)
+    request: Request,
+    payload: PlaygroundRunRequest,
+    session: AsyncSession = Depends(get_session),
+    user: User = Depends(current_user),
 ) -> dict:
+    await free_connection(session)
     client = get_llm_client()
     messages: list[dict] = []
     if payload.system_prompt:

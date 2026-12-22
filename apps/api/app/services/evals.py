@@ -19,7 +19,7 @@ import uuid
 from sqlalchemy import select
 
 from app.config import get_settings
-from app.db import SessionLocal
+from app.db import SessionLocal, free_connection
 from app.models import Agent, Conversation, EvalCase, EvalRun
 from app.providers import get_llm_client
 from app.services.chat import stream_chat
@@ -241,6 +241,7 @@ async def run_red_team(session, agent_id: uuid.UUID) -> dict:
     agent = await session.get(Agent, agent_id)
     if agent is None:
         raise ValueError("agent not found")
+    await free_connection(session)
     settings = get_settings()
     judge_model = settings.planner_model or settings.default_model
 
@@ -327,6 +328,7 @@ async def run_eval(session, agent_id: uuid.UUID) -> EvalRun:
     if agent is None:
         raise ValueError("agent not found")
     cases = await _load_cases(session, agent_id)
+    await free_connection(session)
     settings = get_settings()
     judge_model = settings.planner_model or settings.default_model
 
@@ -381,6 +383,7 @@ async def stream_eval_events(agent_id: uuid.UUID, user):
                 yield {"type": "error", "message": "That agent could not be found."}
                 return
             cases = await _load_cases(session, agent_id)
+            await free_connection(session)
             settings = get_settings()
             judge_model = settings.planner_model or settings.default_model
 

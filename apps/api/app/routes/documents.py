@@ -9,7 +9,7 @@ from sqlalchemy import func, select
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.auth import current_user
-from app.db import get_session
+from app.db import free_connection, get_session
 from app.models import Chunk, Document, User
 from app.ownership import is_mutable, is_visible, visibility_clause
 from app.ratelimit import limiter, upload_limit
@@ -126,6 +126,7 @@ async def add_web_document(
     """Read a public web page with the same protected reader the agents use
     (internal addresses and redirects to them are refused) and store its text."""
     url = payload.url.strip()
+    await free_connection(session)
     try:
         title, text = await read_page(url, MAX_PAGE_CHARS)
         domain = (urlparse(url).hostname or url).removeprefix("www.")

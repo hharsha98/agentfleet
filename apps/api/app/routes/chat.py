@@ -7,7 +7,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.auth import current_user
 from app.config import get_settings
-from app.db import get_session
+from app.db import free_connection, get_session
 from app.models import Agent, Conversation, Message, User
 from app.ownership import is_visible
 from app.ratelimit import chat_limit, limiter
@@ -189,6 +189,7 @@ async def send_message(
         runner = stream_chat_graph
     else:
         runner = stream_chat
+    await free_connection(session)
     return StreamingResponse(
         runner(conversation_id, payload.content),
         media_type="text/event-stream",

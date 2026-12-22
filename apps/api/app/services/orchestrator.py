@@ -36,7 +36,7 @@ from datetime import datetime, timezone
 from sqlalchemy import func, or_, select
 
 from app.config import get_settings
-from app.db import SessionLocal
+from app.db import SessionLocal, free_connection
 from app.models import Agent, Conversation, Run, RunTask
 from app.providers import get_llm_client
 from app.services.budget import check_budget
@@ -581,6 +581,7 @@ async def plan_and_execute(run_id: uuid.UUID) -> None:
             roster = "\n".join(f"- {a.slug}: {a.description}" for a in agents)
             valid_slugs = {a.slug for a in agents}
             goal = run.goal
+            await free_connection(session)
 
             client = get_llm_client()
             settings = get_settings()
