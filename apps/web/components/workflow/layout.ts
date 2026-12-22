@@ -1,84 +1,19 @@
-// Pure layout math for the workflow graph — no React, no external deps, so
-// it's trivially testable and never pulls React Flow into a server bundle.
-//
-// Task.depends_on holds ordinals that only ever point BACKWARD (an earlier
-// task's ordinal never depends on a later one), so the tasks array is
-// already topologically sorted by ordinal. That means rank(i) — how many
-// dependency "hops" deep a task sits — can be computed in a single forward
-// pass: by the time we reach task i, every ordinal it depends on has
-// already been assigned a rank.
-import type { Task } from "./types";
-
-export const NODE_W = 210;
-export const NODE_H = 92;
-export const H_GAP = 64;
-export const V_GAP = 24;
-
-export type LayoutPosition = { id: string; ordinal: number; x: number; y: number };
-
-export function layoutTasks(tasks: Task[]): LayoutPosition[] {
-  const rank: Record<number, number> = {};
-
-  for (const t of tasks) {
-    if (!t.depends_on || t.depends_on.length === 0) {
-      rank[t.ordinal] = 0;
-      continue;
-    }
-    let maxDepRank = 0;
-    for (const dep of t.depends_on) {
-      // Defensive: a dependency ordinal missing from `rank` (filtered out of
-      // this run's tasks, or otherwise absent) degrades to 0 instead of
-      // producing NaN — every downstream x/y is derived from this value, so
-      // a NaN here would blank the whole canvas rather than just misplacing
-      // one node.
-      const depRank = rank[dep] ?? 0;
-      if (depRank > maxDepRank) maxDepRank = depRank;
-    }
-    rank[t.ordinal] = 1 + maxDepRank;
-  }
-
-  const byRank = new Map<number, Task[]>();
-  for (const t of tasks) {
-    const r = rank[t.ordinal] ?? 0;
-    const group = byRank.get(r);
-    if (group) {
-      group.push(t);
-    } else {
-      byRank.set(r, [t]);
-    }
-  }
-
-  const positions: LayoutPosition[] = [];
-  for (const [r, group] of byRank) {
-    const count = group.length;
-    group.forEach((t, i) => {
-      positions.push({
-        id: t.id,
-        ordinal: t.ordinal,
-        x: r * (NODE_W + H_GAP),
-        y: i * (NODE_H + V_GAP) - ((count - 1) * (NODE_H + V_GAP)) / 2,
-      });
-    });
-  }
-  return positions;
-}
+// Pure maths for the builder's waves (the "round" a step runs in). No React,
+// no external deps, so it is easy to test.
 
 // --- builder waves ----------------------------------------------------------
 //
-// The builder needs the same rank(i) number layoutTasks() computes above —
-// that rank IS the wave: "one batch of steps that can run at the same time,
-// because nothing in the batch depends on anything else in it", matching
-// estimated_waves() in apps/api/app/services/workflow_compiler.py (longest
-// dependency path + 1, i.e. one execute_run while-loop iteration per wave).
+// A step's rank is its wave: "one batch of steps that can run at the same
+// time, because nothing in the batch depends on anything else in it",
+// matching estimated_waves() in apps/api/app/services/workflow_compiler.py
+// (longest dependency path + 1, i.e. one execute_run while-loop iteration per
+// wave).
 //
-// It cannot reuse layoutTasks(), for one specific reason: layoutTasks relies
-// on Task.depends_on holding ORDINALS that only point backward, which makes
-// the array already topologically sorted and lets a single forward pass work.
-// A hand-drawn builder graph has no ordinals at all — its nodes sit in
-// whatever order they were clicked into existence, and an edge may point from
-// a later node to an earlier one. So the relaxation rule here is identical
-// (rank = 1 + max(rank of predecessors)); only the ORDER it is applied in has
-// to be discovered, via Kahn's algorithm, instead of assumed.
+// A hand-drawn builder graph has no ordinals: its nodes sit in whatever order
+// they were clicked into existence, and an edge may point from a later node
+// to an earlier one. So the order in which ranks are worked out has to be
+// discovered with Kahn's algorithm, not assumed. The rule itself is
+// rank = 1 + max(rank of predecessors).
 export type WaveRanks = {
   /** node id -> zero-based wave index. Empty/partial when hasCycle is true. */
   rankById: Record<string, number>;
@@ -102,8 +37,8 @@ export function builderWaveRanks(
 
   const seenPairs = new Set<string>();
   for (const e of edges) {
-    // Dangling endpoints are dropped rather than counted — same defensive
-    // spirit as the `rank[dep] ?? 0` fallback in layoutTasks above. The
+    // Dangling endpoints are dropped rather than counted — a defensive
+    // choice. The
     // server still hard-errors `dangling_edge` on save/validate; degrading
     // here just avoids blanking every wave number over one stale edge.
     if (!present.has(e.source) || !present.has(e.target)) continue;

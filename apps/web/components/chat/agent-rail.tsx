@@ -45,7 +45,7 @@ export function AgentRail({
         {groups.map(({ group, agents: list }) => (
           <section key={group} aria-label={group}>
             <h3 className="px-2 pb-1 pt-4 text-xs font-medium text-muted">{group}</h3>
-            <ul className="m-0 list-none space-y-1 p-0">
+            <ul className="list-none space-y-1 p-0">
               {list.map((a) => {
                 const selected = a.id === selectedId;
                 return (

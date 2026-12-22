@@ -2,7 +2,7 @@
 // tested with node:test. Every new API field (Contract 2) may be missing on
 // older responses, so everything here treats them as optional.
 import type { Task } from "@/components/workflow/types";
-import { formatLocalTime } from "@/lib/format-time";
+import { plainError } from "@/lib/plain-error";
 
 export type ActivityEvent = {
   t: string;
@@ -138,64 +138,12 @@ export function taskElapsedMs(task: MissionTask, nowMs: number): number | null {
   return null;
 }
 
-/** "2 of 4 tasks done". Superseded tasks were replaced, so they do not count. */
-export function taskProgress(tasks: MissionTask[]): { done: number; total: number } {
-  const counted = tasks.filter((t) => t.status !== "superseded");
-  return { done: counted.filter((t) => t.status === "done").length, total: counted.length };
-}
-
 export function latestActivity(task: MissionTask): ActivityEvent | null {
   const live = task.live ?? [];
   for (let i = live.length - 1; i >= 0; i--) {
     if (live[i]?.message) return live[i];
   }
   return null;
-}
-
-export type FeedItem = {
-  key: string;
-  ms: number;
-  message: string;
-  kind: string;
-  agentSlug: string;
-  agentName: string;
-};
-
-/** All run-level and task-level events merged, newest first. */
-export function mergeActivity(
-  run: MissionRun,
-  agentName: (slug: string) => string,
-  limit = 60,
-): FeedItem[] {
-  const items: FeedItem[] = [];
-  (run.live ?? []).forEach((e, i) => {
-    const ms = parseTime(e.t);
-    if (ms == null || !e.message) return;
-    items.push({
-      key: `run|${e.t}|${i}|${e.message}`,
-      ms,
-      message: e.message,
-      kind: e.kind,
-      agentSlug: "orchestrator",
-      agentName: "Orchestrator",
-    });
-  });
-  for (const task of run.tasks ?? []) {
-    (task.live ?? []).forEach((e, i) => {
-      const ms = parseTime(e.t);
-      if (ms == null || !e.message) return;
-      items.push({
-        key: `${task.id}|${e.t}|${i}|${e.message}`,
-        ms,
-        message: e.message,
-        kind: e.kind,
-        agentSlug: task.agent_slug,
-        agentName: task.agent_name || agentName(task.agent_slug),
-      });
-    });
-  }
-  items.sort((a, b) => b.ms - a.ms);
-  return items.slice(0, limit);
 }
 
 /**
@@ -295,7 +243,7 @@ export function buildReportMarkdown(
     lines.push(
       `### ${t.ordinal}. ${t.title} (${t.agent_name || agentName(t.agent_slug)}, ${t.status.replaceAll("_", " ")})`,
       "",
-      t.result?.trim() || (t.error ? `Error: ${t.error}` : "_No result._"),
+      t.result?.trim() || (t.error ? `What went wrong: ${plainTaskFailure(t.error)}` : "_No result._"),
       "",
     );
   }
@@ -344,7 +292,8 @@ export function plainTaskFailure(error: string | null | undefined): string {
   if (/network|connection|unreachable|dns/i.test(text)) {
     return "The agent could not reach a service it needed.";
   }
-  return text.length > 220 ? `${text.slice(0, 217)}...` : text;
+  const plain = plainError(text);
+  return plain.length > 220 ? `${plain.slice(0, 217)}...` : plain;
 }
 
 export const PLAIN_FAILURE =
@@ -369,23 +318,6 @@ export function frameIndexAt(frames: { t_ms: number }[], elapsedMs: number): num
 export function isReplayFinished(frames: { t_ms: number }[], elapsedMs: number): boolean {
   if (frames.length === 0) return true;
   return elapsedMs >= frames[frames.length - 1].t_ms;
-}
-
-export function recordedLabel(opts: {
-  captured_at?: string | null;
-  real_duration_ms?: number | null;
-  speed: number;
-  /** Tests only: pin the zone. In the app the viewer's own zone is used. */
-  timeZone?: string;
-}): string {
-  // The viewer's local time with the zone abbreviation (e.g. "9 Dec, 22:24 CET").
-  const captured = formatLocalTime(opts.captured_at, opts.timeZone);
-  const sentences = [captured ? `Recorded run, captured ${captured}` : "Recorded run"];
-  if (opts.real_duration_ms != null) {
-    sentences.push(`The real run took ${formatDuration(opts.real_duration_ms)}`);
-  }
-  if (opts.speed !== 1) sentences.push(`Replayed at ${opts.speed}×`);
-  return `${sentences.join(". ")}.`;
 }
 
 /** Accept only a well-formed recording; anything else means "hide the option". */

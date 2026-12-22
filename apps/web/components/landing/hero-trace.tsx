@@ -21,37 +21,49 @@ const PAUSE_MS = 2200;
 export function HeroTrace() {
   const [visible, setVisible] = useState(STEP_COUNT);
   const [animated, setAnimated] = useState(false);
-  const timeoutRef = useRef<ReturnType<typeof setTimeout> | null>(null);
+  const cardRef = useRef<HTMLDivElement>(null);
 
+  // Plays only while somebody can see it: it rests off screen and in hidden tabs.
   useEffect(() => {
-    const reduceMotion = window.matchMedia(
-      "(prefers-reduced-motion: reduce)",
-    ).matches;
+    const card = cardRef.current;
+    // `visible` starts at STEP_COUNT, so visitors who prefer less motion see the finished run.
+    if (!card || window.matchMedia("(prefers-reduced-motion: reduce)").matches) return;
+    let timer: ReturnType<typeof setTimeout> | null = null;
+    let step = 0;
+    let onScreen = false;
 
-    if (reduceMotion) {
-      // `visible` already defaults to STEP_COUNT (see useState above), so
-      // reduced-motion visitors see the final state with no re-render needed.
-      return;
-    }
-
-    // One-time client-mount kickoff for a self-contained demo animation
-    // (no external system to subscribe to) — the standard "run this once
-    // after mount" escape hatch, not a synchronization loop.
-    // eslint-disable-next-line react-hooks/set-state-in-effect
-    setAnimated(true);
-
-    function tick(step: number) {
+    function tick() {
       if (step > STEP_COUNT) {
-        timeoutRef.current = setTimeout(() => tick(0), PAUSE_MS);
+        step = 0;
+        timer = setTimeout(tick, PAUSE_MS);
         return;
       }
       setVisible(step);
-      timeoutRef.current = setTimeout(() => tick(step + 1), STEP_MS);
+      step += 1;
+      timer = setTimeout(tick, STEP_MS);
     }
 
-    tick(0);
+    function sync() {
+      const play = onScreen && !document.hidden;
+      if (play && timer === null) {
+        setAnimated(true);
+        tick();
+      } else if (!play && timer !== null) {
+        clearTimeout(timer);
+        timer = null;
+      }
+    }
+
+    const seen = new IntersectionObserver((entries) => {
+      onScreen = entries[entries.length - 1].isIntersecting;
+      sync();
+    });
+    seen.observe(card);
+    document.addEventListener("visibilitychange", sync);
     return () => {
-      if (timeoutRef.current) clearTimeout(timeoutRef.current);
+      seen.disconnect();
+      document.removeEventListener("visibilitychange", sync);
+      if (timer !== null) clearTimeout(timer);
     };
   }, []);
 
@@ -60,7 +72,7 @@ export function HeroTrace() {
   const isStreaming = animated && visible > 0 && visible < STEP_COUNT;
 
   return (
-    <div className="relative w-full">
+    <div ref={cardRef} className="relative w-full">
       <div className="relative w-full rounded-xl border border-hairline bg-surface-1 p-4 sm:p-5">
         <div className="flex flex-wrap items-center justify-between gap-x-3 gap-y-1 border-b border-hairline pb-3">
           <div className="flex flex-wrap items-center gap-x-3 gap-y-1 text-xs text-muted">
@@ -81,7 +93,7 @@ export function HeroTrace() {
 
         <div className="flex flex-col gap-2 pt-3">
           <p className="line-clamp-2 text-xs text-muted">
-            <span className="text-accent">Prompt</span> {TRACE.prompt}
+            <span className="text-[color-mix(in_oklab,var(--accent)_55%,white)]">Prompt</span> {TRACE.prompt}
           </p>
 
           {rows.map((row, i) => {
@@ -94,14 +106,14 @@ export function HeroTrace() {
                   key={i}
                   className="flex items-center justify-between gap-3 rounded-md border border-hairline bg-surface-2 px-3 py-2"
                 >
-                  <span className="truncate font-mono text-xs text-foreground/90">
+                  <span className="truncate text-sm text-foreground/90">
                     {row.label}
                   </span>
                   {inProgress ? (
                     <span className="h-3 w-3 shrink-0 animate-spin rounded-full border-2 border-accent/25 border-t-accent" />
                   ) : (
                     <span className="flex shrink-0 items-center gap-2 text-xs tabular-nums text-muted">
-                      <Icon name="check" className="h-3.5 w-3.5 text-accent" />
+                      <Icon name="check" className="h-3.5 w-3.5 text-[color-mix(in_oklab,var(--accent)_55%,white)]" />
                       {row.durationLabel}
                     </span>
                   )}
@@ -137,7 +149,7 @@ export function HeroTrace() {
 
           {showDone ? (
             <div className="mt-1 flex flex-wrap items-center justify-between gap-x-3 gap-y-1 border-t border-hairline pt-3 text-xs tabular-nums text-muted">
-              <span className="flex items-center gap-1.5 text-accent">
+              <span className="flex items-center gap-1.5 text-[color-mix(in_oklab,var(--accent)_55%,white)]">
                 <Icon name="check" className="h-3.5 w-3.5" />
                 Done
               </span>

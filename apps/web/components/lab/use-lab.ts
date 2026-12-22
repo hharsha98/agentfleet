@@ -9,15 +9,18 @@ import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { limitMessage } from "@/components/dash/format";
 import { apiFetch } from "@/lib/api";
 
-import { mergeCycle, visibleGenerations } from "./lab-logic";
-import { recordedEndMs, replayCycleAt, replayStateAt } from "./recorded";
+import { mergeCycle, pollDelayMs, visibleGenerations } from "./lab-logic";
+import { beatDelayMs, buildBeats, type Beat, type ReplaySpeed } from "./lab-story";
+import { allCases, recordedCycleAt, recordedStateAt } from "./recorded";
 import type { CycleBody, LabState, Playbook, RecordedBody } from "./types";
 
 const API = "/api/v1/lab";
 const MAX_POLL_FAILURES = 6;
 
 export type Note = { kind: "ok" | "info" | "limit" | "error"; text: string };
-export type ReplayState = { pos: number; speed: 1 | 3; done: boolean };
+/** `pos` is how many beats of the recorded story are shown. */
+export type ReplayState = { pos: number; speed: ReplaySpeed; playing: boolean };
+export type Source = "recorded" | "real";
 
 const NETWORK_MESSAGE = "We could not reach the lab. Check your connection and try again.";
 
@@ -45,7 +48,9 @@ export function useLab() {
   const [watchId, setWatchId] = useState<string | null>(null);
   const [pollError, setPollError] = useState<string | null>(null);
   const [recorded, setRecorded] = useState<RecordedBody | null>(null);
-  const [replay, setReplay] = useState<ReplayState | null>(null);
+  const [replay, setReplay] = useState<ReplayState>({ pos: 0, speed: 1, playing: false });
+  const [recordedChecked, setRecordedChecked] = useState(false);
+  const [sourceChoice, setSourceChoice] = useState<Source | null>(null);
   const [startNote, setStartNote] = useState<Note | null>(null);
   const [actionNote, setActionNote] = useState<Note | null>(null);
   const [busy, setBusy] = useState(false);
@@ -76,8 +81,11 @@ export function useLab() {
     }
   }, []);
 
+  // Watch a cycle that is running right now. It is what the page shows from here
+  // on, also after it ends; the visitor can still switch to the recording.
   const attach = useCallback((id: string) => {
     afterRef.current = null;
+    setSourceChoice("real");
     setCycle(null);
     setPollError(null);
     setWatchId(id);
@@ -120,6 +128,8 @@ export function useLab() {
         if (!cancelled && body?.cycle && body.state_before) setRecorded(body);
       } catch {
         // No recording is fine.
+      } finally {
+        if (!cancelled) setRecordedChecked(true);
       }
     })();
     return () => {
@@ -127,14 +137,22 @@ export function useLab() {
     };
   }, [loadState, attach, viewCycle]);
 
-  // Poll the running cycle once a second until it stops.
+  // Poll the running cycle (once a second, slower after 10 minutes) until it stops.
+  // Nothing is asked while the tab is hidden; coming back asks at once.
   useEffect(() => {
     if (!watchId) return;
     let cancelled = false;
     let timer: ReturnType<typeof setTimeout> | undefined;
     let failures = 0;
+    let sleeping = false;
+    const startedAt = Date.now();
 
     const tick = async () => {
+      if (document.hidden) {
+        sleeping = true;
+        return;
+      }
+      sleeping = false;
       try {
         const query = afterRef.current == null ? "" : `?after=${afterRef.current}`;
         const res = await apiFetch(`${API}/cycles/${watchId}${query}`);
@@ -161,36 +179,53 @@ export function useLab() {
           return;
         }
       }
-      timer = setTimeout(tick, 1000);
+      timer = setTimeout(tick, pollDelayMs(Date.now() - startedAt));
     };
+    const onVisible = () => {
+      if (document.hidden || !sleeping || cancelled) return;
+      if (timer) clearTimeout(timer);
+      void tick();
+    };
+    document.addEventListener("visibilitychange", onVisible);
     void tick();
     return () => {
       cancelled = true;
+      document.removeEventListener("visibilitychange", onVisible);
       if (timer) clearTimeout(timer);
     };
   }, [watchId, loadState]);
 
-  // Replay clock: advances a position in the recording's own time.
-  const replayActive = replay !== null && !replay.done;
+  const recordedBeats = useMemo<Beat[]>(
+    () => (recorded ? buildBeats(recorded.cycle.events, allCases(recorded.state_before)) : []),
+    [recorded],
+  );
+  const beatTotal = recordedBeats.length;
+
+  // The replay advances one beat at a time while it plays. The timer lives only
+  // while it plays, and a hidden tab pauses it.
   useEffect(() => {
-    if (!replayActive || !recorded) return;
-    const end = recordedEndMs(recorded);
-    let last = performance.now();
-    const timer = setInterval(() => {
-      const now = performance.now();
-      const dt = now - last;
-      last = now;
+    if (!replay.playing) return;
+    const timer = setTimeout(() => {
       setReplay((r) => {
-        if (!r || r.done) return r;
-        const pos = Math.min(end, r.pos + dt * r.speed);
-        return { ...r, pos, done: pos >= end };
+        if (!r.playing) return r;
+        const pos = Math.min(beatTotal, r.pos + 1);
+        return { ...r, pos, playing: pos < beatTotal };
       });
-    }, 100);
-    return () => clearInterval(timer);
-  }, [replayActive, recorded]);
+    }, beatDelayMs(beatTotal, replay.speed));
+    return () => clearTimeout(timer);
+  }, [replay.playing, replay.pos, replay.speed, beatTotal]);
+
+  useEffect(() => {
+    function onHide() {
+      if (document.hidden) setReplay((r) => (r.playing ? { ...r, playing: false } : r));
+    }
+    document.addEventListener("visibilitychange", onHide);
+    return () => document.removeEventListener("visibilitychange", onHide);
+  }, []);
 
   const start = useCallback(async () => {
-    setReplay(null);
+    setReplay((r) => (r.playing ? { ...r, playing: false } : r));
+    setSourceChoice("real");
     setStartNote(null);
     setActionNote(null);
     try {
@@ -227,21 +262,36 @@ export function useLab() {
     }
   }, [attach]);
 
-  const startReplay = useCallback(
-    (speed: 1 | 3 = 3) => {
-      if (!recorded) return;
-      setStartNote(null);
-      setActionNote(null);
-      setReplay({ pos: 0, speed, done: false });
-    },
-    [recorded],
+  const playReplay = useCallback(() => {
+    if (!recorded) return;
+    setSourceChoice("recorded");
+    setStartNote(null);
+    setActionNote(null);
+    setReplay((r) => ({ ...r, pos: r.pos >= beatTotal ? 0 : r.pos, playing: true }));
+  }, [recorded, beatTotal]);
+
+  const pauseReplay = useCallback(() => setReplay((r) => ({ ...r, playing: false })), []);
+
+  const stepReplay = useCallback(
+    (delta: number) =>
+      setReplay((r) => ({ ...r, playing: false, pos: Math.max(0, Math.min(beatTotal, r.pos + delta)) })),
+    [beatTotal],
   );
 
-  const setReplaySpeed = useCallback((speed: 1 | 3) => {
-    setReplay((r) => (r ? { ...r, speed } : r));
-  }, []);
+  const seekReplay = useCallback(
+    (pos: number) =>
+      setReplay((r) => ({ ...r, playing: false, pos: Math.max(0, Math.min(beatTotal, pos)) })),
+    [beatTotal],
+  );
 
-  const stopReplay = useCallback(() => setReplay(null), []);
+  const restartReplay = useCallback(() => setReplay((r) => ({ ...r, pos: 0, playing: false })), []);
+
+  const setReplaySpeed = useCallback((speed: ReplaySpeed) => setReplay((r) => ({ ...r, speed })), []);
+
+  const showSource = useCallback((next: Source) => {
+    setSourceChoice(next);
+    if (next === "real") setReplay((r) => (r.playing ? { ...r, playing: false } : r));
+  }, []);
 
   const post = useCallback(
     async (path: string, onOk: (body: unknown) => string, onConflict: string) => {
@@ -347,24 +397,38 @@ export function useLab() {
 
   const dismissActionNote = useCallback(() => setActionNote(null), []);
 
+  const source: Source = sourceChoice ?? (recorded ? "recorded" : "real");
+  const showingRecorded = source === "recorded" && recorded !== null;
+
+  const realBeats = useMemo<Beat[]>(
+    () => (cycle ? buildBeats(cycle.events, allCases(labState)) : []),
+    [cycle, labState],
+  );
+
   const view = useMemo(() => {
-    if (replay && recorded) {
+    if (showingRecorded && recorded) {
       return {
-        state: replayStateAt(recorded, replay.done),
-        cycle: replayCycleAt(recorded, replay.pos, replay.done),
+        state: recordedStateAt(recorded, replay.pos >= beatTotal),
+        cycle: recordedCycleAt(recorded, recordedBeats, replay.pos),
+        beats: recordedBeats,
+        shown: replay.pos,
       };
     }
-    return { state: labState, cycle };
-  }, [replay, recorded, labState, cycle]);
+    return { state: labState, cycle, beats: realBeats, shown: realBeats.length };
+  }, [showingRecorded, recorded, replay.pos, beatTotal, recordedBeats, labState, cycle, realBeats]);
 
-  const running = replay
-    ? !replay.done
-    : cycle?.status === "running" || (watchId !== null && cycle === null);
+  const running = cycle?.status === "running" || (watchId !== null && cycle === null);
 
   return {
     state: view.state,
     cycle: view.cycle,
-    loading,
+    beats: view.beats,
+    shown: view.shown,
+    source: showingRecorded ? ("recorded" as Source) : ("real" as Source),
+    hasRealCycle: cycle !== null,
+    realState: labState,
+    realCycle: cycle,
+    loading: loading || !recordedChecked,
     stateError,
     pollError,
     running,
@@ -374,9 +438,13 @@ export function useLab() {
     actionNote,
     busy,
     start,
-    startReplay,
+    playReplay,
+    pauseReplay,
+    stepReplay,
+    seekReplay,
+    restartReplay,
     setReplaySpeed,
-    stopReplay,
+    showSource,
     viewCycle,
     promote,
     reject,

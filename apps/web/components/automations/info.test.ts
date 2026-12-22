@@ -31,3 +31,15 @@ test("demo cap line shows usage only when fired_today is a number", () => {
   const without = scheduleInfoLines({ runner: "arq", demo: true, demo_daily_cap: 3, fired_today: null });
   assert.doesNotMatch(without[1], /Today:/);
 });
+
+import { relevantInfoLine, runnerIsOff } from "./info";
+
+test("only the line that matters is shown", () => {
+  assert.match(relevantInfoLine({ runner: "off" }) ?? "", /Run now/);
+  assert.match(relevantInfoLine({ runner: "inprocess", demo: true, demo_daily_cap: 10, fired_today: 2 }) ?? "", /at most 10/);
+  assert.equal(relevantInfoLine({ runner: "inprocess", checks_every_seconds: 30 }), null);
+  assert.equal(relevantInfoLine(null), null);
+  assert.equal(runnerIsOff({ runner: "off" }), true);
+  assert.equal(runnerIsOff({ runner: "arq" }), false);
+  assert.equal(runnerIsOff(null), false);
+});

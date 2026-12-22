@@ -19,26 +19,26 @@ const STEPS: Step[] = [
   {
     icon: "sparkle",
     hue: "violet",
-    title: "Give the fleet a goal",
+    title: "Give it a goal",
     description:
-      "Type a goal in plain language, in chat or the mission board. No workflow to configure first.",
+      "Write it the way you would tell a colleague. Nothing to set up first.",
     href: "/missions",
   },
   {
     icon: "workflow",
     hue: "blue",
-    title: "Orchestrator plans, agents execute",
+    title: "Agents share the work",
     description:
-      "The orchestrator breaks it into steps and routes each one to a specialist agent with the right tools.",
+      "A planner splits the goal into steps and hands each one to the right specialist.",
     href: "/missions",
   },
   {
-    icon: "search",
+    icon: "check",
     hue: "green",
-    title: "Review, approve, ship",
+    title: "You say go",
     description:
-      "Watch every tool call in the live step timeline, approve human-in-the-loop checkpoints, and publish when it's ready.",
-    href: "/usage",
+      "Watch every step while it happens. Anything that leaves the app waits for your yes.",
+    href: "/missions",
   },
 ];
 
@@ -74,10 +74,10 @@ export function HowItWorks() {
     <section className="mx-auto max-w-6xl px-6 py-24">
       <Reveal className="mb-12">
         <SectionHeader
-          eyebrow="Autonomous execution"
+          eyebrow="How it works"
           hue="violet"
-          title="From goal to finished work, hands-free"
-          tagline="The orchestrator decomposes your goal into a task DAG, routes each step to the right agent, and pauses for your approval wherever you want a checkpoint."
+          title="Say what you want. The fleet does the rest."
+          tagline="One goal becomes a few clear steps. Each step goes to the agent that is best at it, and nothing leaves the house until you say so."
         />
       </Reveal>
 

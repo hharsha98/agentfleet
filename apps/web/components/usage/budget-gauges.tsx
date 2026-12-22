@@ -275,7 +275,7 @@ export function BudgetGauges({
         {/* Keys include the budget id so a saved row remounts with fresh values. */}
         <BudgetRow
           key={`global-${globalBudget?.id ?? "none"}`}
-          label="Global"
+          label="Everyone together"
           agentId={null}
           budget={globalBudget}
           today={today}
@@ -315,10 +315,11 @@ export function BudgetGauges({
         ))}
       </ul>
 
-      <p className="mt-3 text-xs leading-relaxed text-muted">
-        The server reports today&apos;s spend for all agents together, so only Global shows a gauge. Agent rows show their
-        daily caps.
-      </p>
+      {agentBudgets.length > 0 ? (
+        <p className="mt-3 text-xs leading-relaxed text-muted">
+          Today&apos;s use is counted for all agents together, so only the first row shows how full it is.
+        </p>
+      ) : null}
 
       {!readOnly && available.length > 0 ? (
         <div className="mt-4 flex flex-wrap items-end gap-2">

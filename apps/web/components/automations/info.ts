@@ -43,3 +43,16 @@ export function scheduleInfoLines(info: ScheduleInfo | null | undefined): string
   }
   return lines;
 }
+
+/** The ONE line of small print that matters for this server: scheduler off, or the shared daily cap. */
+export function relevantInfoLine(info: ScheduleInfo | null | undefined): string | null {
+  if (!info || typeof info !== "object") return null;
+  if (info.runner === "off") return scheduleInfoLines(info)[0] ?? null;
+  const lines = scheduleInfoLines(info);
+  return lines.length > 1 ? lines[1] : null;
+}
+
+/** True when this server does not start jobs by itself. */
+export function runnerIsOff(info: ScheduleInfo | null | undefined): boolean {
+  return !!info && info.runner === "off";
+}

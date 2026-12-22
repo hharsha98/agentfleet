@@ -9,6 +9,8 @@ import {
   formatUsd,
   gauge,
   parseLimit,
+  previewFit,
+  previewMax,
   samplesExcluded,
   shortDate,
 } from "./logic";
@@ -78,4 +80,12 @@ test("formatUsd shows a true zero as $0.00 and keeps decimals otherwise", () => 
   assert.equal(formatUsd(0), "$0.00");
   assert.equal(formatUsd(0.0123), "$0.0123");
   assert.equal(formatUsd(0.00001234), "$0.000012");
+});
+
+test("previewMax and previewFit use only today's real use", () => {
+  assert.equal(previewMax(0), 1000);
+  assert.equal(previewMax(1200), 3000);
+  assert.deepEqual(previewFit(1200, 800), { fits: 800, over: 400 });
+  assert.deepEqual(previewFit(1200, 5000), { fits: 1200, over: 0 });
+  assert.deepEqual(previewFit(0, 500), { fits: 0, over: 0 });
 });

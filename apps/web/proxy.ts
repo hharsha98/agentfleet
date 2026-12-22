@@ -32,5 +32,6 @@ export const config = {
     "/playground/:path*",
     "/voice/:path*",
     "/workflows/:path*",
+    "/home/:path*",
   ],
 };

@@ -1,82 +1,66 @@
-// Human copy for the 9 workflow validation codes.
+// Plain-words copy for the nine things the workflow checker can report.
 //
-// The builder used to print the compiler's findings as `[cycle] Cycle
-// detected among node(s): 'Draft' (n8kq…)` — an internal code plus a machine
-// message, with no statement of what to actually DO about it. This module is
-// the one place each code becomes a plain sentence plus a concrete fix.
-//
-// Codes are the complete set documented on WorkflowIssue
-// (apps/api/app/schemas.py) and raised by
-// apps/api/app/services/workflow_compiler.py:
-//   errors:   duplicate_id, empty, self_loop, dangling_edge, unknown_agent, cycle
-//   warnings: orphan_node, wide_fan_in, empty_instruction
-//
-// TEST CONTRACT — read before rewording anything here:
-// workflow-builder.tsx renders `sentence` alongside the raw code in a small
-// mono chip, and e2e/workflows.spec.ts asserts on both `/empty_instruction/`
-// and `/cycle/i` via getByText. Playwright's text engine keeps only the
-// INNERMOST element whose text matches (an ancestor whose child also matches
-// is dropped), so a code string appearing in BOTH the chip and the sentence
-// would produce two matches and trip strict mode. Therefore: no `sentence` or
-// `fix` may contain its own code as a substring. In particular the `cycle`
-// copy says "loop", never "cycle".
+// The checker (apps/api/app/services/workflow_compiler.py) answers with a short
+// internal code per finding. This module is the one place each code becomes a
+// sentence a first-time visitor can act on, plus the next thing to click. The
+// codes themselves are never shown. Codes are the complete set documented on
+// WorkflowIssue in apps/api/app/schemas.py:
+//   problems: duplicate_id, empty, self_loop, dangling_edge, unknown_agent, cycle
+//   tips:     orphan_node, wide_fan_in, empty_instruction
 export type WorkflowIssueCopy = {
-  /** What went wrong, in one sentence a first-time user can act on. */
+  /** What is wrong, in one sentence. */
   sentence: string;
-  /** The concrete next click. Named after real controls in the builder. */
+  /** The next click that fixes it. Named after real controls in the builder. */
   fix: string;
 };
 
 const ISSUE_COPY: Record<string, WorkflowIssueCopy> = {
-  // --- errors (compile fails, nothing runs) ---------------------------------
+  // --- problems (nothing will run) ------------------------------------------
   duplicate_id: {
-    sentence: "Two steps share the same internal id, so the app cannot tell them apart.",
-    fix: "Delete one of them and add a fresh step from the Agents palette.",
+    sentence: "Two steps are mixed up with each other, so the app cannot tell them apart.",
+    fix: "Delete one of them and add it again.",
   },
   empty: {
-    sentence: "This workflow has no steps yet, so there is nothing to run.",
-    fix: "Click an agent in the Agents palette to add your first step, or load an example.",
+    sentence: "There are no steps yet, so there is nothing to run.",
+    fix: "Press Add a step, or start from one of the three ideas on the canvas.",
   },
   self_loop: {
-    sentence: "A step is connected to itself, so it would be waiting for its own output.",
-    fix: "Select that step and remove the connection listed under Outgoing edges.",
+    sentence: "A step is waiting for its own result.",
+    fix: "Select it and switch off the step that links back to it under Uses results from.",
   },
   dangling_edge: {
-    sentence: "A connection points at a step that no longer exists.",
-    fix: "Select the step at the other end and remove the stale connection under Outgoing edges.",
+    sentence: "A link points at a step that is no longer there.",
+    fix: "Select the step the link starts from and switch the missing one off under Uses results from.",
   },
   unknown_agent: {
-    sentence: "A step is assigned to an agent that no longer exists.",
-    fix: "Select the step and pick a current agent from the Agent dropdown.",
+    sentence: "A step uses an agent that no longer exists.",
+    fix: "Select the step and press Change to pick another agent.",
   },
   cycle: {
-    sentence: "These steps depend on each other in a loop, so none of them can go first.",
-    fix: "Remove one connection in the loop, then select a step and use Outgoing edges.",
+    sentence: "These steps wait for each other in a loop, so none of them can go first.",
+    fix: "Select one of them and switch off a step under Uses results from.",
   },
 
-  // --- warnings (legal, but probably not what you meant) --------------------
+  // --- tips (it still runs, but check it) -----------------------------------
   orphan_node: {
-    sentence: "A step has no connections at all, so it runs on its own in the very first wave.",
-    fix: "If it should wait for something, drag from that step's right dot to this step's left dot.",
+    sentence: "A step is not linked to anything, so it runs on its own at the very start.",
+    fix: "If it should wait for another step, select it and switch that step on under Uses results from.",
   },
   wide_fan_in: {
-    sentence:
-      "A step waits on four or more others, and only the first 3000 characters of each one's result reaches it.",
-    fix: "Add a middle step that condenses some of them first, or drop the connections that matter least.",
+    sentence: "A step waits for four or more others, and only the first part of each result reaches it.",
+    fix: "Add a step in the middle that sums some of them up first, or drop the least important links.",
   },
   empty_instruction: {
-    sentence: "A step has no instruction, so its agent only receives the step's title.",
-    fix: "Select the step and write what it should actually do in the Instruction box.",
+    sentence: "A step has no instruction, so its agent only sees the name of the step.",
+    fix: "Select the step and write what it should do.",
   },
 };
 
-// Fallback rather than a throw: the API owns this vocabulary and could add a
-// code before the web app knows about it. An unknown code still shows the raw
-// code chip and the compiler's own message on hover — which is all the
-// builder showed for every code before this module existed, never a blank row.
+// A fallback rather than a throw: the API owns this list and could add a code
+// before the web app knows it.
 const UNKNOWN: WorkflowIssueCopy = {
-  sentence: "The workflow compiler reported a problem with this graph.",
-  fix: "Hover this row to read the compiler's own wording.",
+  sentence: "The checker found something it could not explain in plain words.",
+  fix: "Look at the highlighted steps and try changing them.",
 };
 
 export function issueCopy(code: string): WorkflowIssueCopy {

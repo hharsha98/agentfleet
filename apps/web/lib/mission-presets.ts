@@ -39,9 +39,3 @@ export const MISSION_PRESETS: MissionPreset[] = [
     eta: "about 1–2 min",
   },
 ];
-
-/** A preset to suggest next that is not the goal that just ran. */
-export function nextPreset(currentGoal: string): MissionPreset {
-  const norm = currentGoal.trim().toLowerCase();
-  return MISSION_PRESETS.find((p) => p.goal.toLowerCase() !== norm) ?? MISSION_PRESETS[0];
-}

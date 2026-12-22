@@ -21,41 +21,10 @@ import { SignJWT } from "jose";
 
 import { auth } from "@/auth";
 import { loadPublicConfig, serverApiUrlFromEnv } from "@/lib/public-config";
+import { fetchWithWake } from "@/lib/wake";
 
 const REFRESH_SKEW_SECONDS = 60;
 export const TOKEN_TTL_SECONDS = 15 * 60; // keep exp short per the B1 contract
-
-/** Hugging Face Spaces sleep; the first request often fails to connect.
- * Retry network failures (and GET 502/503/504) with backoff. Mutations only
- * retry a thrown fetch — a 502 after the server accepted a POST must not be
- * replayed (duplicate chat/orders). */
-const WAKE_BACKOFF_MS = [0, 2000, 4000, 8000, 16000, 32000];
-
-function isGetLike(init: RequestInit): boolean {
-  const method = (init.method || "GET").toUpperCase();
-  return method === "GET" || method === "HEAD";
-}
-
-async function fetchWithWake(url: string, init: RequestInit): Promise<Response> {
-  let lastError: unknown;
-  for (let i = 0; i < WAKE_BACKOFF_MS.length; i++) {
-    if (WAKE_BACKOFF_MS[i] > 0) {
-      await new Promise((resolve) => setTimeout(resolve, WAKE_BACKOFF_MS[i]));
-    }
-    try {
-      const res = await fetch(url, init);
-      const retryHttp =
-        isGetLike(init) && (res.status === 502 || res.status === 503 || res.status === 504);
-      if (!retryHttp || i === WAKE_BACKOFF_MS.length - 1) {
-        return res;
-      }
-    } catch (error) {
-      lastError = error;
-      if (i === WAKE_BACKOFF_MS.length - 1) throw error;
-    }
-  }
-  throw lastError;
-}
 
 /** Signs the contract JWT for a given user. Throws if AUTH_SECRET is unset. */
 export async function signApiToken(

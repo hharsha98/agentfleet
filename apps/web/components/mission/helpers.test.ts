@@ -9,16 +9,13 @@ import {
   frameIndexAt,
   isReplayFinished,
   launchErrorMessage,
-  mergeActivity,
   parseRecordedMission,
   parseTime,
   plainTaskFailure,
   pollDelayFor,
-  recordedLabel,
   reportFileName,
   runElapsedMs,
   taskElapsedMs,
-  taskProgress,
   type MissionRun,
   type MissionTask,
 } from "./helpers";
@@ -101,15 +98,6 @@ test("taskElapsedMs", () => {
   assert.equal(taskElapsedMs(task({ status: "todo" }), now), null);
 });
 
-test("taskProgress ignores superseded tasks", () => {
-  const p = taskProgress([
-    task({ ordinal: 1 }),
-    task({ ordinal: 2, status: "in_progress" }),
-    task({ ordinal: 3, status: "superseded" }),
-  ]);
-  assert.deepEqual(p, { done: 1, total: 2 });
-});
-
 test("finalDeliverables picks tasks nothing depends on", () => {
   const tasks = [
     task({ ordinal: 1, result: "research" }),
@@ -165,31 +153,6 @@ test("a final fact check follows the work it checked", () => {
   assert.ok(deliverableMarkdown(summed).includes("### Summary\n\nSummary: use X"));
 });
 
-test("mergeActivity is newest first and tags the agent", () => {
-  const run: MissionRun = {
-    id: "r",
-    goal: "g",
-    status: "running",
-    created_at: "2026-12-09T10:00:00Z",
-    live: [{ t: "2026-12-09T10:00:01Z", kind: "phase", message: "Planning the mission…" }],
-    tasks: [
-      task({
-        live: [
-          { t: "2026-12-09T10:00:05Z", kind: "tool_call", message: "Searching" },
-          { t: "2026-12-09T10:00:03Z", kind: "phase", message: "Starting" },
-        ],
-      }),
-    ],
-  };
-  const feed = mergeActivity(run, name);
-  assert.deepEqual(
-    feed.map((f) => f.message),
-    ["Searching", "Starting", "Planning the mission…"],
-  );
-  assert.equal(feed[0].agentName, "DEEP-RESEARCH");
-  assert.equal(feed[2].agentName, "Orchestrator");
-});
-
 test("buildReportMarkdown has goal, date, deliverable and each task", () => {
   const md = buildReportMarkdown(
     {
@@ -226,32 +189,6 @@ test("recording frames are scheduled by elapsed time", () => {
   assert.equal(isReplayFinished(frames, 4999), false);
   assert.equal(isReplayFinished(frames, 5000), true);
   assert.equal(isReplayFinished([], 0), true);
-});
-
-test("recordedLabel always says it is recorded", () => {
-  assert.equal(
-    recordedLabel({
-      captured_at: "2026-12-09T23:10:00Z",
-      real_duration_ms: 108_000,
-      speed: 3,
-      timeZone: "UTC",
-    }),
-    "Recorded run, captured 9 Dec, 23:10 UTC. The real run took 1 min 48 s. Replayed at 3×.",
-  );
-  // Viewer's local time with the zone abbreviation; a zone-less timestamp counts as UTC.
-  assert.equal(
-    recordedLabel({
-      captured_at: "2026-12-09T23:10:00",
-      real_duration_ms: null,
-      speed: 1,
-      timeZone: "America/New_York",
-    }),
-    "Recorded run, captured 9 Dec, 18:10 EST.",
-  );
-  assert.equal(
-    recordedLabel({ captured_at: null, real_duration_ms: 38_000, speed: 1 }),
-    "Recorded run. The real run took 38 s.",
-  );
 });
 
 test("parseRecordedMission rejects empty or malformed recordings", () => {

@@ -64,7 +64,7 @@ export function Term({ k, children }: { k: GlossaryKey; children?: ReactNode }) 
         // beat Tailwind's layered ring-* utilities and would swallow the
         // focus ring on the one element that most needs it (see the
         // "Corollary worth knowing" note in app/globals.css).
-        className="cursor-help rounded-sm underline decoration-dotted underline-offset-2 transition-colors duration-200 hover:text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent"
+        className="relative cursor-help rounded-sm underline decoration-dotted underline-offset-2 transition-colors duration-200 hover:text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent before:absolute before:-inset-x-1 before:-inset-y-2.5 before:content-['']"
       >
         {children ?? k}
       </button>

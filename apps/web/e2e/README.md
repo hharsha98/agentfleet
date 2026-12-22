@@ -8,6 +8,9 @@ starts it for you):
 - LLM proxy on http://localhost:3001 — only needed for the `llm` project
 - Repo root `.env` must have `AUTH_SECRET` set — `auth.setup.ts` reads it directly from that file (never logged/printed).
 
+To test a second local copy instead, set `E2E_BASE_URL` (web), `E2E_API_URL`
+(API) and that copy's own `AUTH_SECRET` in the environment.
+
 Commands (run from `apps/web`):
 
 - `npm run e2e` — full suite (`deterministic` + `llm` projects)

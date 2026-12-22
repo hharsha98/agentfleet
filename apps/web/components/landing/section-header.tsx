@@ -34,10 +34,10 @@ export function SectionHeader({
           only by app/page.tsx and four components/landing/* siblings, so the
           serif stays on the landing page and never reaches the in-app
           screens, which stay entirely on Geist. */}
-      <h2 className="font-display text-3xl font-normal tracking-tight text-foreground sm:text-4xl">
+      <h2 className="font-display text-balance text-3xl font-normal tracking-tight text-foreground sm:text-4xl">
         {title}
       </h2>
-      {tagline ? <p className="max-w-2xl text-muted">{tagline}</p> : null}
+      {tagline ? <p className="max-w-2xl text-pretty text-muted">{tagline}</p> : null}
     </div>
   );
 }

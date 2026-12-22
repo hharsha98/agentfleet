@@ -60,8 +60,13 @@
   --color-surface-3: var(--surface-3);
 }
 
+/* The canvas has the lit ground's base colour, so pulling the page past its end
+   shows no black strip. The body stays see-through: with a colour of its own it
+   would cover .af-ground, which sits behind it. */
+html {
+  background: color-mix(in oklab, var(--room-light) 5%, #0b0c12);
+}
 body {
-  background: var(--background);
   color: var(--foreground);
   font-family: var(--font-sans), system-ui, sans-serif;
 }
@@ -131,11 +136,6 @@ html {
   --surface-2: #1a1a1f;
   --surface-3: #222228;
 
-  /* Frosted-panel recipe, formalising what app-nav.tsx and the landing
-     page header were each doing ad hoc with bare `backdrop-blur`. */
-  --glass-blur: 20px;
-  --glass-sat: 1.6;
-
   /* THE interaction timing. Every hover/state transition uses this pair
      so the whole app settles at the same rate. */
   --ease-ui: cubic-bezier(0.4, 0, 0.2, 1);
@@ -188,47 +188,44 @@ html {
 }
 
 /* Frosted translucent panel. */
-.af-glass {
-  background-color: color-mix(in srgb, var(--surface-1) 70%, transparent);
-  -webkit-backdrop-filter: blur(var(--glass-blur)) saturate(var(--glass-sat));
-  backdrop-filter: blur(var(--glass-blur)) saturate(var(--glass-sat));
-}
 
 /* --- Ambient light: one lit room behind every page ----------------------
-   The 11 Dec clean-up rightly removed the floating blurred orbs, but it
-   left every page on flat #0a0a0a, which reads as a black void, not a dark
-   room. UI-7's app-shell glow (20% accent, centred above the viewport) had
-   faded before the content started and the nav bar covered the rest.
-   This puts back light that has a source instead of decoration:
-   - a "moonlight" key light: the accent lifted toward pale blue, so it is
-     not the violet-to-blue AI glow, falling from just under the header,
-     strongest where page titles sit and gone by mid-screen;
-   - a light vignette, so the centre reads as lit against the edges;
-   - fine grain at 5%: a flat dark ground bands on real displays, and grain
-     is the difference between "a dark page" and "a lit room".
-   Mounted once, as the first child of <body> in app/layout.tsx, so the
-   landing page, sign-in and every signed-in page share one light. Fixed and
+   Light with a source, never flat black. It falls from under the header,
+   where page titles sit, and two softer pools come from the lower right and
+   the lower left, so a page is lit wherever you have scrolled to. The colour
+   is --room-light: the accent on the front page, the room's own hue inside
+   the app (<html data-room>, see "Rooms" below).
+   Mounted once, as the first child of <body> in app/layout.tsx. Fixed and
    behind everything (z-index -1): one composited layer that never repaints
    on scroll, and never an ancestor of page content (e2e/workflows.spec.ts
    locates cards by text and breaks if a card gains a new wrapping div).
-   Static, so nothing to add to the prefers-reduced-motion block below. */
+   The grain at 5% keeps a dark gradient from showing bands. */
 .af-ground {
-  --af-light: color-mix(in oklab, var(--accent) 55%, #b4c6ff);
   position: fixed;
   inset: 0;
   z-index: -1;
   pointer-events: none;
   background:
     radial-gradient(
-      85% 60% at 50% 0%,
-      color-mix(in oklab, var(--af-light) 30%, transparent) 0%,
-      color-mix(in oklab, var(--af-light) 17%, transparent) 25%,
-      color-mix(in oklab, var(--af-light) 7%, transparent) 50%,
-      color-mix(in oklab, var(--af-light) 2%, transparent) 75%,
+      78% 54% at 50% -3%,
+      color-mix(in oklab, var(--room-light) 44%, transparent) 0%,
+      color-mix(in oklab, var(--room-light) 25%, transparent) 32%,
+      color-mix(in oklab, var(--room-light) 10%, transparent) 62%,
       transparent 90%
     ),
-    radial-gradient(150% 110% at 50% 25%, transparent 55%, rgb(0 0 0 / 0.45) 100%),
-    var(--background);
+    radial-gradient(
+      52% 58% at 102% 78%,
+      color-mix(in oklab, var(--room-light) 17%, transparent) 0%,
+      color-mix(in oklab, var(--room-light) 6%, transparent) 55%,
+      transparent 82%
+    ),
+    radial-gradient(
+      50% 52% at -2% 100%,
+      color-mix(in oklab, color-mix(in oklab, var(--room-light) 55%, #5e6ad2) 18%, transparent) 0%,
+      color-mix(in oklab, var(--room-light) 5%, transparent) 55%,
+      transparent 80%
+    ),
+    color-mix(in oklab, var(--room-light) 5%, #0b0c12);
 }
 .af-ground::after {
   content: "";
@@ -300,12 +297,10 @@ html {
 
 /* --- Glow ladder ------------------------------------------------------
    Each .af-glow-<hue> does two things: it publishes the hue as --glow so
-   the shared keyframes and the hover escalation below stay colour-
-   agnostic, and it paints the ambient recipe. The -strong variant is the
-   same recipe at state intensity. Static class names only — never build
+   the hover escalation below stays colour-agnostic, and it paints the
+   ambient recipe. Static class names only — never build
    these with template strings, because Tailwind's JIT scanner cannot see
-   a dynamically-assembled class name (same reason bar-chart.tsx reads the
-   --hue-* custom properties directly instead of using fill-hue-${hue}). */
+   a dynamically-assembled class name. */
 .af-glow-blue {
   --glow: var(--hue-blue);
 }
@@ -338,40 +333,6 @@ html {
   box-shadow:
     0 0 16px 2px color-mix(in srgb, var(--glow) 14%, transparent),
     inset 0 0 6px color-mix(in srgb, var(--glow) 5%, transparent);
-}
-
-.af-glow-blue-strong {
-  --glow: var(--hue-blue);
-}
-.af-glow-violet-strong {
-  --glow: var(--hue-violet);
-}
-.af-glow-cyan-strong {
-  --glow: var(--hue-cyan);
-}
-.af-glow-amber-strong {
-  --glow: var(--hue-amber);
-}
-.af-glow-green-strong {
-  --glow: var(--hue-green);
-}
-.af-glow-red-strong {
-  --glow: var(--hue-red);
-}
-.af-glow-accent-strong {
-  --glow: var(--accent);
-}
-
-.af-glow-blue-strong,
-.af-glow-violet-strong,
-.af-glow-cyan-strong,
-.af-glow-amber-strong,
-.af-glow-green-strong,
-.af-glow-red-strong,
-.af-glow-accent-strong {
-  box-shadow:
-    0 0 22px 4px color-mix(in srgb, var(--glow) 28%, transparent),
-    inset 0 0 8px color-mix(in srgb, var(--glow) 10%, transparent);
 }
 
 /* Opt-in hover escalation: pair with any .af-glow-* to go ambient ->
@@ -426,82 +387,6 @@ html {
   transition: box-shadow var(--dur-ui) var(--ease-ui);
 }
 
-/* Arrival bloom: overshoots, then lands exactly on the ambient recipe at
-   100%, so no fill-mode is needed — the element falls back onto its own
-   .af-glow-* box-shadow seamlessly, and later hover states still work
-   (which a `forwards` fill would have permanently locked out). */
-@keyframes glow-in {
-  0% {
-    box-shadow:
-      0 0 0 0 color-mix(in srgb, var(--glow, var(--accent)) 0%, transparent),
-      inset 0 0 0 color-mix(in srgb, var(--glow, var(--accent)) 0%, transparent);
-  }
-  55% {
-    box-shadow:
-      0 0 28px 6px color-mix(in srgb, var(--glow, var(--accent)) 34%, transparent),
-      inset 0 0 10px color-mix(in srgb, var(--glow, var(--accent)) 12%, transparent);
-  }
-  100% {
-    box-shadow:
-      0 0 16px 2px color-mix(in srgb, var(--glow, var(--accent)) 14%, transparent),
-      inset 0 0 6px color-mix(in srgb, var(--glow, var(--accent)) 5%, transparent);
-  }
-}
-
-.animate-glow-in {
-  animation: glow-in 600ms var(--ease-ui) 1;
-}
-
-/* Slow "this is alive" pulse for genuinely in-flight things. Starts and
-   ends on the ambient recipe for the same seamless-handoff reason. */
-@keyframes glow-breathe {
-  0%,
-  100% {
-    box-shadow:
-      0 0 16px 2px color-mix(in srgb, var(--glow, var(--accent)) 14%, transparent),
-      inset 0 0 6px color-mix(in srgb, var(--glow, var(--accent)) 5%, transparent);
-  }
-  50% {
-    box-shadow:
-      0 0 24px 4px color-mix(in srgb, var(--glow, var(--accent)) 26%, transparent),
-      inset 0 0 9px color-mix(in srgb, var(--glow, var(--accent)) 9%, transparent);
-  }
-}
-
-.animate-glow-breathe {
-  animation: glow-breathe 2.4s var(--ease-ui) infinite;
-}
-
-/* --- Hover dialects ---------------------------------------------------
-   Two, and only two. The distinction is affordance, not decoration:
-   .af-hover-nav is for things that navigate or act (it lifts, and pulls
-   its border toward the accent); .af-hover-surface is for containers that
-   merely contain (neutral brighten, no lift). A container that is not
-   clickable gets NEITHER — a border that lights up under the cursor on a
-   non-interactive card is a false affordance. */
-.af-hover-nav {
-  transition:
-    border-color var(--dur-ui) var(--ease-ui),
-    background-color var(--dur-ui) var(--ease-ui),
-    box-shadow var(--dur-ui) var(--ease-ui),
-    transform var(--dur-ui) var(--ease-ui);
-}
-
-.af-hover-nav:hover {
-  border-color: color-mix(in srgb, var(--accent) 40%, transparent);
-  transform: translateY(-1px);
-}
-
-.af-hover-surface {
-  transition:
-    border-color var(--dur-ui) var(--ease-ui),
-    background-color var(--dur-ui) var(--ease-ui);
-}
-
-.af-hover-surface:hover {
-  border-color: rgba(255, 255, 255, 0.18);
-}
-
 @keyframes blink-caret {
   0%,
   49% {
@@ -534,7 +419,7 @@ html {
 /* --- Landing page v2 additions (UI-3): subtle, calm 6-10s loops -------- */
 
 /* Draws a short dash traveling along an SVG path (network edges, the
-   how-it-works connector, the bento sparkline, the builder wiring-line).
+   how-it-works connector, the landing workflow edges).
    pathLength={100} is set on every consumer so a single dasharray works
    regardless of actual path geometry. */
 @keyframes dash-draw {
@@ -553,54 +438,10 @@ html {
 
 /* One-shot variant: draws in once (fill-mode forwards) instead of looping —
    used where the line should just "arrive" on reveal (how-it-works
-   connector) or on mount (bento sparkline) rather than travel forever. */
+   connector) rather than travel forever. */
 .animate-dash-draw-once {
   stroke-dasharray: 100;
   animation: dash-draw 1.4s ease-out 1 forwards;
-}
-
-/* A kanban card slowly migrating across three columns, pausing at each. */
-@keyframes slide-card {
-  0%,
-  22% {
-    transform: translateX(0);
-  }
-  45%,
-  65% {
-    transform: translateX(100%);
-  }
-  88%,
-  100% {
-    transform: translateX(200%);
-  }
-}
-
-.animate-slide-card {
-  animation: slide-card 9s ease-in-out infinite;
-}
-
-/* Chat bubbles fading/rising into place, one after another, then holding
-   before the loop repeats. */
-@keyframes rise-in {
-  0%,
-  8% {
-    opacity: 0;
-    transform: translateY(6px);
-  }
-  22%,
-  92% {
-    opacity: 1;
-    transform: translateY(0);
-  }
-  100% {
-    opacity: 0;
-    transform: translateY(6px);
-  }
-}
-
-.animate-rise-in {
-  animation: rise-in 7s ease-in-out infinite;
-  animation-fill-mode: both;
 }
 
 /* A node/chip brightening as if a pulse just arrived at it. */
@@ -620,23 +461,6 @@ html {
   animation: pulse-node 2.6s ease-in-out infinite;
 }
 
-/* A gentle vertical float, used for the document-intelligence chunks. */
-@keyframes drift {
-  0%,
-  100% {
-    transform: translateY(0);
-    opacity: 0.85;
-  }
-  50% {
-    transform: translateY(-5px);
-    opacity: 1;
-  }
-}
-
-.animate-drift {
-  animation: drift 6.5s ease-in-out infinite;
-}
-
 /* A small ring spinner for "Agent working…" states (UI-5 Chunk B rich
    Kanban vignette's In Progress card). */
 @keyframes spin-slow {
@@ -650,16 +474,8 @@ html {
 }
 
 /* Hero agent-network graph: edges pulse-travel toward each node. */
-.network-edge {
-  stroke-dasharray: 6 46;
-  animation: dash-draw 7s linear infinite;
-}
 
-.network-node {
-  animation: pulse-node 2.6s ease-in-out infinite;
-}
-
-/* Orbital hero (UI-5 Chunk C, replacing the deleted 3D panel cluster):
+/* Orbital hero (UI-5 Chunk C):
    one shared rotation keyframe reused for both the ring itself and each
    node's counter-rotation. Direction and duration are set per-consumer via
    the -reverse variant + inline animationDuration, since the three rings
@@ -716,14 +532,10 @@ html {
   .animate-menu-in,
   .animate-dash-draw,
   .animate-dash-draw-once,
-  .animate-slide-card,
-  .animate-rise-in,
   .animate-pulse-node,
-  .animate-drift,
   .animate-spin-slow,
   .animate-orbit-spin,
-  .animate-orbit-spin-reverse,
-  .network-node {
+  .animate-orbit-spin-reverse {
     animation: none;
     opacity: 1;
     transform: none;
@@ -737,10 +549,6 @@ html {
      of the list above would stomp those. Killing the animation is the
      whole requirement here — the element then falls back to its static
      .af-glow-* box-shadow, which is exactly the keyframes' rest state. */
-  .animate-glow-in,
-  .animate-glow-breathe {
-    animation: none;
-  }
 
   /* The nav overflow menu's ▾ is the one piece of its open/close motion
      that is a TRANSITION rather than a keyframe animation, so the list
@@ -752,13 +560,8 @@ html {
   }
 
   /* Static "fully lit" graph: solid edges instead of traveling dashes. */
-  .network-edge {
-    animation: none;
-    stroke-dasharray: none;
-    opacity: 0.6;
-  }
 
-  /* Workflow graph edges (components/workflow/flow-canvas.tsx): React Flow
+  /* Workflow graph edges (components/workflow/builder-canvas.tsx): React Flow
      animates an "in_progress" edge's dash pattern via its own inline
      stroke-dasharray/animation, outside our animate-* utility classes above,
      so it needs its own override here rather than falling out of the loop. */
@@ -928,9 +731,6 @@ html {
 .kit-fade-in {
   animation: kit-fade-in var(--dur-base) var(--ease-out) both;
 }
-.kit-slide-left {
-  animation: kit-slide-left var(--dur-slow) var(--ease-out) both;
-}
 .kit-slide-up {
   animation: kit-slide-up var(--dur-slow) var(--ease-out) both;
 }
@@ -964,7 +764,6 @@ html {
     animation: none;
   }
   .kit-pop-in,
-  .kit-slide-left,
   .kit-slide-up,
   .kit-toast-in {
     animation: kit-fade-in var(--dur-fast) linear both;
@@ -1060,4 +859,355 @@ html {
   .kit-sheet {
     animation: kit-fade-in var(--dur-fast) linear both;
   }
+}
+
+/* === Rooms (components/room) ============================================
+   APPENDED block. Every page ("room") has one hue. <Room> writes it to
+   <html data-room>, so the light behind the page (.af-ground, above) takes
+   the room's colour; inside the page `--room` is the same colour as a
+   plain value for panels, stages, lit cards and links.
+   Same rules as the kit: transform and opacity only (stroke-dashoffset is
+   allowed inside stages), never transition: all, 120 to 240 ms. */
+@property --room-light {
+  syntax: "<color>";
+  inherits: true;
+  initial-value: #5e6ad2;
+}
+:root {
+  --room-light: #5e6ad2; /* same value as --accent */
+  transition: --room-light 700ms var(--ease-out);
+}
+:root[data-room="blue"] { --room-light: #5b8def; }
+:root[data-room="violet"] { --room-light: #8b7ff0; }
+:root[data-room="cyan"] { --room-light: #3fc4c4; }
+:root[data-room="amber"] { --room-light: #e0a03c; }
+:root[data-room="green"] { --room-light: #3fbb82; }
+:root[data-room="red"] { --room-light: #e5584e; }
+
+.room-hue-accent { --room: var(--accent); }
+.room-hue-blue { --room: var(--hue-blue); }
+.room-hue-violet { --room: var(--hue-violet); }
+.room-hue-cyan { --room: var(--hue-cyan); }
+.room-hue-amber { --room: var(--hue-amber); }
+.room-hue-green { --room: var(--hue-green); }
+.room-hue-red { --room: var(--hue-red); }
+
+/* Readable text in the room's colour (at least 4.5:1 on the dark ground). */
+.room-ink { color: color-mix(in oklab, var(--room) 62%, white); }
+
+.room-panel {
+  border: 1px solid var(--hairline);
+  border-top-color: rgb(255 255 255 / 0.14);
+  border-radius: 16px;
+  background: linear-gradient(180deg, color-mix(in oklab, var(--room) 5%, #18181f), #131319);
+}
+
+.room-stage {
+  position: relative;
+  overflow: hidden;
+  isolation: isolate;
+  border-radius: 24px;
+  border: 1px solid var(--hairline);
+  border-top-color: color-mix(in oklab, var(--room) 50%, rgb(255 255 255 / 0.12));
+  background:
+    radial-gradient(58% 72% at 50% 52%, color-mix(in oklab, var(--room) 22%, transparent), transparent 72%),
+    linear-gradient(180deg, color-mix(in oklab, var(--room) 8%, #111117), #0c0c12);
+  box-shadow:
+    inset 0 1px 0 rgb(255 255 255 / 0.06),
+    0 30px 70px -40px color-mix(in oklab, var(--room) 45%, transparent);
+}
+/* Blueprint grid that fades out toward the edges. */
+.room-stage::before {
+  content: "";
+  position: absolute;
+  inset: 0;
+  z-index: -1;
+  pointer-events: none;
+  background-image:
+    linear-gradient(to right, rgb(255 255 255 / 0.055) 1px, transparent 1px),
+    linear-gradient(to bottom, rgb(255 255 255 / 0.055) 1px, transparent 1px);
+  background-size: 36px 36px;
+  background-position: center;
+  mask-image: radial-gradient(ellipse 70% 80% at 50% 50%, #000 25%, transparent 85%);
+}
+
+/* A few faint stars, like the front page's orbit. Fixed positions, so server
+   and browser draw the same picture. */
+.room-stage::after {
+  content: "";
+  position: absolute;
+  inset: 0;
+  z-index: -1;
+  pointer-events: none;
+  background:
+    radial-gradient(1.5px 1.5px at 12% 18%, rgb(255 255 255 / 0.5), transparent),
+    radial-gradient(1px 1px at 27% 74%, rgb(255 255 255 / 0.4), transparent),
+    radial-gradient(1.5px 1.5px at 44% 12%, rgb(255 255 255 / 0.35), transparent),
+    radial-gradient(1px 1px at 63% 83%, rgb(255 255 255 / 0.45), transparent),
+    radial-gradient(1.5px 1.5px at 78% 22%, rgb(255 255 255 / 0.5), transparent),
+    radial-gradient(1px 1px at 91% 61%, rgb(255 255 255 / 0.4), transparent),
+    radial-gradient(1px 1px at 5% 52%, rgb(255 255 255 / 0.35), transparent),
+    radial-gradient(1.5px 1.5px at 55% 47%, rgb(255 255 255 / 0.25), transparent),
+    radial-gradient(1px 1px at 86% 90%, rgb(255 255 255 / 0.3), transparent),
+    radial-gradient(1px 1px at 36% 38%, rgb(255 255 255 / 0.3), transparent);
+}
+
+/* Tiles inside a stage: the same glowing icons as the front page. */
+.stage-tile {
+  --node: var(--room);
+  border-radius: 14px;
+  border: 1px solid color-mix(in oklab, var(--node) 50%, transparent);
+  background: linear-gradient(
+    180deg,
+    color-mix(in oklab, var(--node) 34%, #16161d),
+    color-mix(in oklab, var(--node) 12%, #101016)
+  );
+  box-shadow:
+    0 12px 28px -14px color-mix(in oklab, var(--node) 65%, transparent),
+    inset 0 1px 0 rgb(255 255 255 / 0.09);
+  transition:
+    transform var(--dur-base) var(--ease-out),
+    opacity var(--dur-base) var(--ease-out),
+    box-shadow var(--dur-base) var(--ease-out),
+    border-color var(--dur-base) var(--ease-out);
+}
+.stage-tile[data-state="active"] {
+  border-color: color-mix(in oklab, var(--node) 80%, white);
+  background: linear-gradient(
+    180deg,
+    color-mix(in oklab, var(--node) 42%, #1a1a22),
+    color-mix(in oklab, var(--node) 16%, #111118)
+  );
+  box-shadow:
+    0 0 26px 2px color-mix(in oklab, var(--node) 38%, transparent),
+    0 12px 28px -14px color-mix(in oklab, var(--node) 70%, transparent),
+    inset 0 1px 0 rgb(255 255 255 / 0.14);
+}
+.stage-tile[data-state="failed"] { border-color: color-mix(in oklab, var(--hue-red) 70%, transparent); }
+.stage-tile[data-state="waiting"] { border-color: color-mix(in oklab, var(--hue-amber) 70%, transparent); }
+.stage-node[data-state="dim"] { opacity: 0.4; }
+@media (hover: hover) and (pointer: fine) {
+  .stage-node:hover .stage-tile,
+  .stage-node:focus-visible .stage-tile {
+    transform: translateY(-2px) scale(1.06);
+    border-color: color-mix(in oklab, var(--node) 85%, white);
+    box-shadow:
+      0 0 24px 1px color-mix(in oklab, var(--node) 34%, transparent),
+      0 14px 30px -12px color-mix(in oklab, var(--node) 70%, transparent),
+      inset 0 1px 0 rgb(255 255 255 / 0.14);
+  }
+}
+.stage-node:active .stage-tile { transform: scale(0.96); }
+.stage-node[aria-pressed="true"] .stage-tile,
+.stage-node[data-selected="true"] .stage-tile {
+  border-color: color-mix(in oklab, var(--node) 90%, white);
+  box-shadow:
+    0 0 0 3px color-mix(in oklab, var(--node) 28%, transparent),
+    0 12px 28px -14px color-mix(in oklab, var(--node) 70%, transparent),
+    inset 0 1px 0 rgb(255 255 255 / 0.14);
+}
+.stage-node:focus-visible { outline: 2px solid var(--accent); outline-offset: 4px; border-radius: 16px; }
+.stage-label {
+  background: rgb(10 10 16 / 0.72);
+  border-radius: 8px;
+}
+
+/* Pointer light on clickable cards. */
+.lit {
+  position: relative;
+  isolation: isolate;
+  border: 1px solid var(--hairline);
+  border-radius: 12px;
+  background: color-mix(in oklab, var(--room) 3%, #17171d);
+  transition:
+    transform var(--dur-fast) var(--ease-out),
+    border-color var(--dur-base) var(--ease-out),
+    background-color var(--dur-base) var(--ease-out);
+}
+/* Soft inner light at the pointer. */
+.lit::before {
+  content: "";
+  position: absolute;
+  inset: 0;
+  z-index: -1;
+  border-radius: inherit;
+  pointer-events: none;
+  opacity: 0;
+  background: radial-gradient(
+    260px circle at var(--mx, 50%) var(--my, 0%),
+    color-mix(in oklab, var(--room) 22%, transparent),
+    transparent 70%
+  );
+  transition: opacity 240ms var(--ease-out);
+}
+/* The border catches the light. */
+.lit::after {
+  content: "";
+  position: absolute;
+  inset: -1px;
+  border-radius: inherit;
+  padding: 1px;
+  pointer-events: none;
+  opacity: 0;
+  background: radial-gradient(
+    220px circle at var(--mx, 50%) var(--my, 0%),
+    color-mix(in oklab, var(--room) 85%, white),
+    transparent 65%
+  );
+  mask: linear-gradient(#000 0 0) content-box exclude, linear-gradient(#000 0 0);
+  transition: opacity 240ms var(--ease-out);
+}
+@media (hover: hover) and (pointer: fine) {
+  .lit:hover::before,
+  .lit:hover::after { opacity: 1; }
+}
+.lit:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+.lit:focus-visible::before { opacity: 0.8; }
+.lit:active:not(:disabled):not([aria-disabled="true"]) { transform: scale(0.985); }
+.lit[data-selected="true"] {
+  border-color: color-mix(in oklab, var(--room) 62%, transparent);
+  background: color-mix(in oklab, var(--room) 11%, #17171d);
+}
+
+/* Stage motion ------------------------------------------------------------ */
+/* An expanding ring on a node that is really working. */
+@keyframes room-ping {
+  0% { opacity: 0.55; transform: scale(1); }
+  100% { opacity: 0; transform: scale(1.75); }
+}
+.room-ping { animation: room-ping 1.8s var(--ease-out) infinite; }
+
+/* A light travelling along a link (pathLength is 100 on every link). */
+@keyframes room-travel {
+  from { stroke-dashoffset: 0; }
+  to { stroke-dashoffset: -100; }
+}
+.room-travel {
+  stroke-dasharray: 7 93;
+  animation: room-travel 2.2s linear infinite;
+}
+
+/* A node arriving. The wrapper holds the position, this holds the motion. */
+@keyframes room-node-in {
+  from { opacity: 0; transform: scale(0.8); }
+  to { opacity: 1; transform: scale(1); }
+}
+.room-node-in { animation: room-node-in 360ms var(--ease-out) both; animation-delay: var(--d, 0ms); }
+@keyframes room-fade {
+  from { opacity: 0; }
+  to { opacity: 1; }
+}
+.room-link-in { animation: room-fade 420ms var(--ease-out) both; animation-delay: var(--d, 0ms); }
+
+/* A soft glow that breathes on the newest line of a live story. */
+@keyframes room-shimmer {
+  0%, 100% { opacity: 0.55; }
+  50% { opacity: 1; }
+}
+.room-shimmer { animation: room-shimmer 2.4s ease-in-out infinite; }
+
+/* A short entrance for things that arrive once (headers, cards). */
+@keyframes room-rise {
+  from { opacity: 0; transform: translateY(10px); }
+  to { opacity: 1; transform: translateY(0); }
+}
+/* `backwards`, not `both`: a kept end state would make every risen block its own
+   layer for good, and menus inside it would open under the block below. */
+.room-rise { animation: room-rise 400ms var(--ease-out) backwards; animation-delay: var(--d, 0ms); }
+
+/* A dot that says "new, look here". */
+@keyframes room-dot {
+  0% { transform: scale(1); opacity: 0.7; }
+  100% { transform: scale(2.6); opacity: 0; }
+}
+.room-dot::after {
+  content: "";
+  position: absolute;
+  inset: 0;
+  border-radius: 9999px;
+  background: inherit;
+  animation: room-dot 1.8s var(--ease-out) infinite;
+}
+
+/* Tour: one dimmer, one ring. */
+.room-tour-ring {
+  border-radius: 16px;
+  box-shadow:
+    0 0 0 200vmax rgb(6 6 12 / 0.74),
+    0 0 0 2px var(--room),
+    0 0 36px 4px color-mix(in oklab, var(--room) 45%, transparent);
+  transition:
+    transform 260ms var(--ease-out),
+    opacity 200ms var(--ease-out);
+}
+
+/* Tabs scroll sideways on a phone without a visible scrollbar. */
+.room-noscrollbar { scrollbar-width: none; }
+.room-noscrollbar::-webkit-scrollbar { display: none; }
+
+/* Room previews (components/room/previews.tsx) ------------------------------
+   Each picture rests in a good still pose. It plays only while its closest
+   .lit parent is hovered or focused, or when an ancestor carries data-play.
+   Animations are attached under that condition, so with reduced motion (rule
+   at the end) nothing moves and the still pose stays. */
+.rp-ink { stroke: color-mix(in oklab, var(--room) 70%, white); }
+.rp-fill { fill: color-mix(in oklab, var(--room) 65%, white); }
+.rp-soft { fill: color-mix(in oklab, var(--room) 22%, transparent); }
+.rp-line { stroke: rgb(255 255 255 / 0.22); }
+.rp, .rp * { transform-box: fill-box; transform-origin: center; }
+
+@keyframes rp-orbit { to { transform: rotate(360deg); } }
+@keyframes rp-bar { 0%, 100% { transform: scaleY(0.45); } 50% { transform: scaleY(1); } }
+@keyframes rp-write { 0%, 12% { transform: scaleX(0); } 45%, 88% { transform: scaleX(1); } 100% { transform: scaleX(0); } }
+@keyframes rp-lane { 0%, 12% { transform: translateX(0); } 38%, 50% { transform: translateX(48px); } 76%, 100% { transform: translateX(96px); } }
+@keyframes rp-run { 0% { opacity: 1; stroke-dashoffset: 0; } 100% { opacity: 1; stroke-dashoffset: -100; } }
+@keyframes rp-hand { to { transform: rotate(360deg); } }
+@keyframes rp-pop { 0%, 30% { opacity: 0; transform: scale(0.7); } 45%, 90% { opacity: 1; transform: scale(1); } 100% { opacity: 0; } }
+@keyframes rp-drop { 0%, 10% { transform: translateY(-22px); opacity: 0.2; } 50%, 90% { transform: translateY(0); opacity: 1; } 100% { transform: translateY(0); opacity: 0.2; } }
+@keyframes rp-glow { 0%, 25% { opacity: 0.15; } 45%, 85% { opacity: 1; } 100% { opacity: 0.15; } }
+@keyframes rp-race-a { 0% { transform: scaleX(0.15); } 70%, 100% { transform: scaleX(1); } }
+@keyframes rp-race-b { 0% { transform: scaleX(0.15); } 100% { transform: scaleX(0.72); } }
+@keyframes rp-needle { 0%, 100% { transform: rotate(-52deg); } 50% { transform: rotate(38deg); } }
+@keyframes rp-rise { 0%, 20% { transform: scaleY(0.2); } 70%, 100% { transform: scaleY(1); } }
+@keyframes rp-loop { from { opacity: 1; stroke-dashoffset: 0; } to { opacity: 1; stroke-dashoffset: -100; } }
+@keyframes rp-check { 0%, 15% { opacity: 0; transform: scale(0.6); } 30%, 100% { opacity: 1; transform: scale(1); } }
+@keyframes rp-bounce { 0%, 100% { transform: translateX(0); } 40%, 50% { transform: translateX(22px); } }
+@keyframes rp-pass { 0% { transform: translateX(0); } 100% { transform: translateX(112px); } }
+@keyframes rp-dot { 0%, 100% { opacity: 0.35; transform: scale(0.8); } 50% { opacity: 1; transform: scale(1.25); } }
+
+:is(.lit:hover, .lit:focus-within, [data-play]) .rp [data-rp="orbit1"] { animation: rp-orbit 9s linear infinite; }
+:is(.lit:hover, .lit:focus-within, [data-play]) .rp [data-rp="orbit2"] { animation: rp-orbit 14s linear infinite reverse; }
+:is(.lit:hover, .lit:focus-within, [data-play]) .rp [data-rp="bar"] { animation: rp-bar 1.1s ease-in-out infinite; animation-delay: var(--d, 0ms); }
+:is(.lit:hover, .lit:focus-within, [data-play]) .rp [data-rp="write"] { animation: rp-write 3.2s var(--ease-out) infinite; animation-delay: var(--d, 0ms); }
+:is(.lit:hover, .lit:focus-within, [data-play]) .rp [data-rp="lane"] { animation: rp-lane 4.5s ease-in-out infinite; }
+:is(.lit:hover, .lit:focus-within, [data-play]) .rp [data-rp="run"] { animation: rp-run 1.8s linear infinite; }
+:is(.lit:hover, .lit:focus-within, [data-play]) .rp [data-rp="hand"] { animation: rp-hand 3s linear infinite; }
+:is(.lit:hover, .lit:focus-within, [data-play]) .rp [data-rp="pop"] { animation: rp-pop 3s var(--ease-out) infinite; }
+:is(.lit:hover, .lit:focus-within, [data-play]) .rp [data-rp="drop"] { animation: rp-drop 2.8s var(--ease-out) infinite; }
+:is(.lit:hover, .lit:focus-within, [data-play]) .rp [data-rp="glow"] { animation: rp-glow 3s ease-in-out infinite; }
+:is(.lit:hover, .lit:focus-within, [data-play]) .rp [data-rp="race-a"] { animation: rp-race-a 2.6s var(--ease-out) infinite; }
+:is(.lit:hover, .lit:focus-within, [data-play]) .rp [data-rp="race-b"] { animation: rp-race-b 2.6s var(--ease-out) infinite; }
+:is(.lit:hover, .lit:focus-within, [data-play]) .rp [data-rp="needle"] { animation: rp-needle 3.4s ease-in-out infinite; }
+:is(.lit:hover, .lit:focus-within, [data-play]) .rp [data-rp="rise"] { animation: rp-rise 3s var(--ease-out) infinite; animation-delay: var(--d, 0ms); }
+:is(.lit:hover, .lit:focus-within, [data-play]) .rp [data-rp="loop"] { animation: rp-loop 3.2s linear infinite; }
+:is(.lit:hover, .lit:focus-within, [data-play]) .rp [data-rp="check"] { animation: rp-check 3.2s var(--ease-out) infinite; animation-delay: var(--d, 0ms); }
+:is(.lit:hover, .lit:focus-within, [data-play]) .rp [data-rp="bounce"] { animation: rp-bounce 2.4s ease-in-out infinite; }
+:is(.lit:hover, .lit:focus-within, [data-play]) .rp [data-rp="pass"] { animation: rp-pass 2.4s ease-in-out infinite; }
+:is(.lit:hover, .lit:focus-within, [data-play]) .rp [data-rp="dot"] { animation: rp-dot 1.8s ease-in-out infinite; animation-delay: var(--d, 0ms); }
+
+/* Reduced motion: nothing moves, everything is visible in its final state. */
+@media (prefers-reduced-motion: reduce) {
+  .room-ping,
+  .room-travel,
+  .room-shimmer,
+  .room-dot::after { animation: none; }
+  .room-ping { opacity: 0; }
+  .room-travel { stroke-dasharray: none; }
+  .room-node-in,
+  .room-link-in,
+  .room-rise { animation: none; opacity: 1; transform: none; }
+  .stage-tile,
+  .lit { transition-duration: 0.01ms; }
+  .room-tour-ring { transition-duration: 0.01ms; }
+  .rp [data-rp] { animation: none !important; }
 }

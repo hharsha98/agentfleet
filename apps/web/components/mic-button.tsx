@@ -12,6 +12,10 @@
 // about setState-in-effect for what's really an external-value read.
 import { useEffect, useRef, useState, useSyncExternalStore } from "react";
 
+import { useToast } from "@/components/kit";
+
+import { micMessage } from "./mic-message";
+
 function noopSubscribe() {
   return () => {};
 }
@@ -38,6 +42,8 @@ export function MicButton({
   );
   const [listening, setListening] = useState(false);
   const recRef = useRef<SpeechRecognition | null>(null);
+  // A toast floats above the page, so the row the button sits in never changes size.
+  const { toast } = useToast();
 
   // Abort any in-flight recognition if the button unmounts mid-dictation.
   useEffect(() => {
@@ -66,15 +72,22 @@ export function MicButton({
       setListening(false);
       recRef.current = null;
     };
-    rec.onerror = () => {
-      // Covers not-allowed / no-speech / network — fail silent, just reset
-      // to idle so the button is immediately usable again.
+    rec.onerror = (e) => {
+      // Reset to idle so the button is usable again, and say why it stopped.
       setListening(false);
       recRef.current = null;
+      const message = micMessage(e.error);
+      if (message) toast({ title: message, tone: "error" });
     };
     recRef.current = rec;
     setListening(true);
-    rec.start();
+    try {
+      rec.start();
+    } catch {
+      setListening(false);
+      recRef.current = null;
+      toast({ title: micMessage("other") ?? "", tone: "error" });
+    }
   }
 
   function stop() {
@@ -92,8 +105,8 @@ export function MicButton({
       title={listening ? "Stop dictation" : "Dictate"}
       className={
         listening
-          ? `kit-focus kit-press flex shrink-0 cursor-pointer items-center justify-center gap-1.5 rounded-md border border-hue-red/40 px-2.5 text-hue-red transition-colors duration-200 ${className}`
-          : `kit-focus kit-press flex shrink-0 cursor-pointer items-center justify-center rounded-md border border-hairline px-2.5 text-muted transition-colors duration-200 hover:text-foreground ${className}`
+          ? `kit-focus kit-press flex shrink-0 cursor-pointer items-center justify-center max-sm:min-h-10 max-sm:min-w-10 gap-1.5 rounded-md border border-hue-red/40 px-2.5 text-hue-red transition-colors duration-200 ${className}`
+          : `kit-focus kit-press flex shrink-0 cursor-pointer items-center justify-center max-sm:min-h-10 max-sm:min-w-10 rounded-md border border-hairline px-2.5 text-muted transition-colors duration-200 hover:text-foreground ${className}`
       }
     >
       {listening && (

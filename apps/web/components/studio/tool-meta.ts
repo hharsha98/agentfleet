@@ -3,6 +3,7 @@
 // No React here so the logic stays easy to reason about.
 
 import { toolWords } from "@/lib/studio-presets";
+import type { ToolData } from "@/lib/tool-data";
 
 export type ToolKind = "youtube" | "search" | "page" | "docs" | "sql" | "other";
 
@@ -71,6 +72,22 @@ export function describeCall(name: string, args: Record<string, unknown>): strin
   }
 }
 
+const PAST: [RegExp, string][] = [
+  [/^Searching\b/, "Searched"],
+  [/^Reading\b/, "Read"],
+  [/^Running\b/, "Ran"],
+  [/^Posting\b/, "Posted"],
+  [/^Filing\b/, "Filed"],
+  [/^Using\b/, "Used"],
+  [/^Writing\b/, "Wrote"],
+];
+
+/** "Searching the web for x" becomes "Searched the web for x" once the step is done. */
+export function toPastTense(label: string): string {
+  for (const [re, word] of PAST) if (re.test(label)) return label.replace(re, word);
+  return label;
+}
+
 /** First non-empty line of a tool result, trimmed. */
 export function firstLine(text: string | undefined, max = 140): string {
   if (!text) return "";
@@ -85,13 +102,32 @@ function uniq(values: string[]): string[] {
   return values.filter((v, i) => v && values.indexOf(v) === i);
 }
 
+/** The server's answer when a tool has no key or address set. */
+export function isNotConnected(text: string): boolean {
+  return /\bnot configured\b/i.test(text);
+}
+
 /**
  * One human sentence for a tool's raw output. Previews are cut at 300
  * characters, so the JSON is often truncated: regexes, never JSON.parse.
  * Falls back to the first line (or "Done" when empty).
  */
-export function summarizeToolResult(name: string | undefined, preview: string | undefined): string {
+export function summarizeToolResult(
+  name: string | undefined,
+  preview: string | undefined,
+  data?: ToolData,
+): string {
   const text = (preview ?? "").trim();
+  // Complete data is exact, so it wins over the cut preview.
+  if (data?.kind === "table") {
+    const n = data.row_count;
+    return `Got ${n} row${n === 1 ? "" : "s"}: ${data.columns.slice(0, 4).join(", ")}`;
+  }
+  if (name === "web_search" && data?.kind === "links" && data.items.length > 0) {
+    const domains = uniq(data.items.map((i) => hostOf(i.url))).slice(0, 3);
+    const n = data.items.length;
+    return `Found ${n} result${n === 1 ? "" : "s"} from ${domains.join(", ")}`;
+  }
   if (name === "web_search" && text.startsWith("[")) {
     const domains = uniq(
       [...text.matchAll(/"url"\s*:\s*"([^"]+)"/g)].map((m) => hostOf(m[1])),
@@ -114,6 +150,13 @@ export function summarizeToolResult(name: string | undefined, preview: string | 
       ? `Got ${count[1]} row${count[1] === "1" ? "" : "s"}`
       : "Got query results";
     return cols ? `${head}: ${cols}` : head;
+  }
+  // Tools that need a connection of their own say plainly when there is none here.
+  if (name === "send_slack" && text) {
+    return isNotConnected(text) ? "Slack is not connected here, so nothing was posted" : "Posted to Slack";
+  }
+  if (name === "push_to_crm" && text) {
+    return isNotConnected(text) ? "The CRM is not connected here, so nothing was saved" : "Saved to the CRM";
   }
   if (name === "fetch_url" && text && !/^(Could not read page|Blocked|Invalid URL)/.test(text)) {
     // A page's first line is often a menu word ("Build"); show its first
@@ -156,6 +199,8 @@ export type Source = {
   url: string;
   domain: string;
   title?: string;
+  /** A short passage from the page, when a search result gave one. */
+  snippet?: string;
   youtube: boolean;
 };
 
@@ -185,9 +230,31 @@ function titleFromLine(line: string, url: string): string {
   return rest.length >= 4 && rest.length <= 120 ? rest : "";
 }
 
-/** Collect unique source URLs from tool-result previews first, then the answer. */
-export function extractSources(previews: string[], answer: string): Source[] {
+/** Sources from complete tool results: real titles and snippets, nothing cut off. */
+export function sourcesFromData(results: (ToolData | undefined)[]): Source[] {
+  const out: Source[] = [];
+  for (const data of results) {
+    if (!data || (data.kind !== "links" && data.kind !== "videos")) continue;
+    for (const item of data.items) {
+      out.push({
+        url: item.url,
+        domain: hostOf(item.url),
+        title: item.title && item.title !== item.url ? item.title : undefined,
+        snippet: "snippet" in item ? item.snippet : undefined,
+        youtube: isYoutube(item.url),
+      });
+    }
+  }
+  return out;
+}
+
+/** Collect unique source URLs from complete data first, then previews, then the answer. */
+export function extractSources(previews: string[], answer: string, known: Source[] = []): Source[] {
   const map = new Map<string, Source>();
+  for (const s of known) {
+    const key = normKey(s.url);
+    if (!map.has(key)) map.set(key, { ...s });
+  }
   function add(rawUrl: string, title?: string) {
     const url = cleanUrl(rawUrl);
     if (url.length < 10) return;
@@ -213,12 +280,14 @@ export function extractSources(previews: string[], answer: string): Source[] {
       }
     });
   }
-  for (const m of answer.matchAll(MD_LINK_RE)) add(m[2], m[1].trim());
-  for (const m of answer.matchAll(URL_RE)) add(m[0]);
+  // An address inside a code block (a chart's schema, a line of code) is not a source.
+  const prose = answer.replace(/^[ \t]*(```|~~~)[\s\S]*?(?:^[ \t]*\1[ \t]*$|$(?![\s\S]))/gm, "");
+  for (const m of prose.matchAll(MD_LINK_RE)) add(m[2], m[1].trim());
+  for (const m of prose.matchAll(URL_RE)) add(m[0]);
   return [...map.values()];
 }
 
-/** Markdown file content for "Download .md". */
+/** What the "Download" button puts into the .md file. */
 export function buildMarkdown(args: {
   agentName: string;
   prompt: string;

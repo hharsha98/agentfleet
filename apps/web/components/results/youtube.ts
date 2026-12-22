@@ -3,6 +3,8 @@
 // them next to the link) channel, length and views. Pure text parsing, no
 // network. Nothing is invented: a field that is not in the text stays empty.
 
+import type { ToolData } from "@/lib/tool-data";
+
 import { urlKey } from "./source-match";
 
 export type YoutubeVideo = {
@@ -108,9 +110,26 @@ function metaFromPreviews(previews: string[]): Map<string, Meta> {
   return out;
 }
 
-export function extractYoutubeVideos(answer: string, previews: string[] = []): YoutubeVideo[] {
+/** Title, channel, length and views from complete search results (the preview is cut short). */
+function metaFromData(results: (ToolData | undefined)[]): Map<string, Meta> {
+  const out = new Map<string, Meta>();
+  for (const data of results) {
+    if (data?.kind !== "videos") continue;
+    for (const v of data.items) {
+      const id = youtubeId(v.url);
+      if (id) out.set(id, { title: v.title, channel: v.channel, length: v.length, views: v.views });
+    }
+  }
+  return out;
+}
+
+export function extractYoutubeVideos(
+  answer: string,
+  previews: string[] = [],
+  known: (ToolData | undefined)[] = [],
+): YoutubeVideo[] {
   if (!answer) return [];
-  const fromPreview = metaFromPreviews(previews);
+  const fromPreview = new Map([...metaFromPreviews(previews), ...metaFromData(known)]);
   const lines = answer.split("\n");
   const videos: YoutubeVideo[] = [];
   const seen = new Set<string>();

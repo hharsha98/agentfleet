@@ -298,23 +298,4 @@ export function voiceReducer(state: VoiceState, event: VoiceEvent): VoiceState {
 
 // ----------------------------------------------------------- hold or tap press
 
-/** A release sooner than this after a press counts as a tap (stay listening). */
-export const TAP_MS = 350;
-
-export function isTap(pressedAt: number, releasedAt: number): boolean {
-  return releasedAt - pressedAt < TAP_MS;
-}
-
 // ------------------------------------------------------------------- transcript
-
-export type TranscriptEntry = {
-  id: number;
-  role: "you" | "agent";
-  text: string;
-};
-
-export function transcriptToText(entries: TranscriptEntry[], agentName: string): string {
-  return entries
-    .map((e) => `${e.role === "you" ? "You" : agentName}: ${e.text}`)
-    .join("\n\n");
-}

@@ -131,3 +131,123 @@ export function shortDate(iso: string): string {
   const months = ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"];
   return `${months[Number(m[1]) - 1] ?? m[1]} ${Number(m[2])}`;
 }
+
+// ---------- The big gauge, in words ----------
+
+/** About how many more questions like today's fit under the token cap. Null when it cannot be told. */
+export function moreQuestions(used: number, cap: number | null, messages: number): number | null {
+  if (cap === null || cap <= 0 || messages <= 0 || used <= 0) return null;
+  const perQuestion = used / messages;
+  const left = cap - used;
+  if (left <= 0) return 0;
+  const n = left / perQuestion;
+  // "About" numbers read better rounded: exact below 10, to 5 up to 100, to 50 above that.
+  if (n < 10) return Math.max(1, Math.floor(n));
+  if (n < 100) return Math.round(n / 5) * 5;
+  return Math.round(n / 50) * 50;
+}
+
+export type GaugeWords = { headline: string; detail: string };
+
+/** One headline and one sentence for the big gauge. */
+export function gaugeWords(g: Gauge | null, more: number | null, used: number, resetNote: string): GaugeWords {
+  if (!g) {
+    return {
+      headline: used > 0 ? "No daily limit is set" : "Nothing used yet today",
+      detail: used > 0 ? "Everyone can keep going until the model or the demo stops them." : "The count starts when an agent answers its first question.",
+    };
+  }
+  if (g.state === "over") {
+    return { headline: "The daily limit is reached", detail: `Agents answer with a short limit message until the count starts again. ${resetNote}` };
+  }
+  const left = more === null ? "" : more === 0 ? "Less than one more question fits." : `About ${more.toLocaleString("en-US")} more questions like today's fit.`;
+  if (g.state === "warn") return { headline: "Close to the daily limit", detail: `${left} ${resetNote}`.trim() };
+  return { headline: used > 0 ? "Plenty left" : "Nothing used yet today", detail: `${left} ${resetNote}`.trim() };
+}
+
+// ---------- The chart ----------
+
+export type DayRow = { date: string; tokens: number; cost_usd: number };
+
+/** The last `n` days, oldest first. Dates the API did not send are not invented. */
+export function lastDays(daily: UsageDaily[], n: number): DayRow[] {
+  const sorted = [...daily].sort((a, b) => a.date.localeCompare(b.date));
+  return sorted.slice(-n).map((d) => ({ date: d.date, tokens: d.tokens, cost_usd: d.cost_usd }));
+}
+
+/** Bar heights 0..1 for the chosen measure. A day with nothing stays at zero. */
+export function dayFractions(rows: DayRow[], metric: "tokens" | "cost"): number[] {
+  return barFractions(rows.map((r) => (metric === "tokens" ? r.tokens : r.cost_usd)));
+}
+
+/** The day label read out for one bar. */
+export function daySentence(r: DayRow, metric: "tokens" | "cost"): string {
+  if (metric === "tokens") return `${shortDate(r.date)}: ${r.tokens.toLocaleString("en-US")} tokens`;
+  return `${shortDate(r.date)}: ${r.cost_usd > 0 ? formatUsd(r.cost_usd) : "not priced"}`;
+}
+
+export function sumDays(rows: DayRow[]): { tokens: number; cost_usd: number; busyDays: number } {
+  return rows.reduce(
+    (a, r) => ({ tokens: a.tokens + r.tokens, cost_usd: a.cost_usd + r.cost_usd, busyDays: a.busyDays + (r.tokens > 0 ? 1 : 0) }),
+    { tokens: 0, cost_usd: 0, busyDays: 0 },
+  );
+}
+
+// ---------- "What would this cost elsewhere?" ----------
+
+/** Example prices per one million tokens. They are made up for the picture, never a vendor's real prices. */
+export const PRICE_LEVELS = [
+  { id: "small", label: "Small model", per1m: 0.5, hint: "Fast and cheap" },
+  { id: "mid", label: "Everyday model", per1m: 3, hint: "A good all-rounder" },
+  { id: "large", label: "Top model", per1m: 15, hint: "Best answers, highest price" },
+] as const;
+
+export const QUESTION_STEPS = [10, 25, 50, 100, 250, 500, 1000, 2500, 5000] as const;
+
+export const LENGTH_STEPS = [
+  { id: "short", label: "Short answers", tokens: 400 },
+  { id: "medium", label: "Medium answers", tokens: 1200 },
+  { id: "long", label: "Long answers", tokens: 3500 },
+] as const;
+
+/** Cost for a 30-day month. */
+export function monthlyCost(questionsPerDay: number, tokensPerQuestion: number, per1m: number): number {
+  if (![questionsPerDay, tokensPerQuestion, per1m].every((n) => Number.isFinite(n) && n >= 0)) return 0;
+  return (questionsPerDay * tokensPerQuestion * 30 * per1m) / 1_000_000;
+}
+
+/** "$12" for round amounts, cents for small ones, "$1,200" with thousands. */
+export function priceText(n: number): string {
+  if (n === 0) return "$0";
+  if (n < 1) return `$${n.toFixed(2)}`;
+  if (n < 100) return `$${n.toFixed(2).replace(/\.00$/, "")}`;
+  return `$${Math.round(n).toLocaleString("en-US")}`;
+}
+
+/** An editable price box: a plain number, at most a thousand dollars per million. */
+export function parsePrice(text: string): number | null {
+  const t = text.trim().replace(/^\$/, "");
+  if (!/^\d+(\.\d+)?$/.test(t)) return null;
+  const n = Number(t);
+  return n <= 1000 ? n : null;
+}
+
+/** Agents ranked by tokens, busiest first, with each one's share of the total. */
+export function rankAgents(rows: UsagePerAgent[]): (UsagePerAgent & { share: number })[] {
+  const total = rows.reduce((a, r) => a + r.tokens, 0);
+  return [...rows].sort((a, b) => b.tokens - a.tokens).map((r) => ({ ...r, share: total > 0 ? r.tokens / total : 0 }));
+}
+
+// ------------------------------------------------------------ limit preview
+
+/** The top of the "what would happen" slider: twice today's use, in whole thousands (at least 1,000). */
+export function previewMax(todayTokens: number): number {
+  return Math.max(1000, Math.ceil((Math.max(0, todayTokens) * 2) / 1000) * 1000);
+}
+
+/** How much of today's use would fit under a daily limit; the rest would be turned away. */
+export function previewFit(todayTokens: number, limit: number): { fits: number; over: number } {
+  const used = Math.max(0, todayTokens);
+  const fits = Math.min(used, Math.max(0, limit));
+  return { fits, over: used - fits };
+}

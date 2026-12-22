@@ -44,17 +44,41 @@ test("landing page renders the hero and a sign-in affordance", async ({ browser 
 
 test("changelog shows the release timeline", async ({ page }) => {
   await page.goto("/changelog");
-  await expect(page.getByRole("heading", { name: "Changelog", level: 1 })).toBeVisible();
+  await expect(page.getByRole("heading", { name: /What.s new/, level: 1 })).toBeVisible();
   await expect(page.locator("ol > li").first()).toBeVisible();
   await expectNoNextErrorOverlay(page);
 });
 
-test("voice page: Vapi mode shows the not-configured empty state", async ({ page }) => {
+test("voice page: hosted mode (Vapi) shows the not-configured empty state", async ({ page }) => {
   await page.goto("/voice");
-  // Browser voice is the default; the Vapi flow sits behind the second choice.
+  await expect(page.getByRole("button", { name: /Tap and speak/ })).toBeVisible();
+  // Browser voice is the default; the hosted flow sits quietly in the settings.
+  await page.getByRole("button", { name: "Settings" }).click();
   await page.getByRole("radio", { name: /Vapi/ }).click();
-  // Config is fetched client-side when that mode opens — give it a moment.
+  // Config is fetched client-side when that mode opens, give it a moment.
   await expect(page.getByText("Voice is not configured")).toBeVisible({ timeout: 10_000 });
+  await expectNoNextErrorOverlay(page);
+});
+
+test("voice page: typing a sentence works without a microphone", async ({ page }) => {
+  await page.goto("/voice");
+  await page.getByLabel("Or type your question").fill("What can you help me with?");
+  await page.getByLabel("Or type your question").press("Enter");
+  await expect(page.getByRole("list", { name: "Conversation" }).getByText("What can you help me with?")).toBeVisible({
+    timeout: 20_000,
+  });
+  await expectNoNextErrorOverlay(page);
+});
+
+test("lab page: the recorded cycle waits, plays and ends with a verdict", async ({ page }) => {
+  await page.goto("/lab");
+  await expect(page.getByRole("heading", { name: /Watch an agent improve itself/, level: 1 })).toBeVisible();
+  await expect(page.getByText(/Press Play to watch a real cycle/)).toBeVisible();
+  await page.getByRole("radio", { name: "2x" }).click();
+  await page.getByRole("button", { name: "Play the recorded cycle" }).click();
+  await expect(page.getByRole("button", { name: "Play again" })).toBeVisible({ timeout: 30_000 });
+  await page.getByRole("button", { name: "See the verdict" }).click();
+  await expect(page.getByTestId("lab-verdict")).toBeVisible();
   await expectNoNextErrorOverlay(page);
 });
 
@@ -63,52 +87,52 @@ const pageChecks: Array<{ path: string; check: (page: Page) => Promise<unknown> 
   {
     path: "/documents",
     check: (p) =>
-      expect(p.getByRole("heading", { name: "Knowledge base", level: 1 })).toBeVisible(),
+      expect(p.getByRole("heading", { name: /Give your agents something to read/, level: 1 })).toBeVisible(),
   },
   {
     path: "/missions",
     check: (p) =>
-      expect(p.getByPlaceholder(/Give the fleet a goal/)).toBeVisible(),
+      expect(p.getByPlaceholder(/compare two note-taking apps/)).toBeVisible(),
   },
   {
     path: "/agents",
     check: (p) =>
-      expect(p.getByRole("heading", { name: "Agent builder", level: 1 })).toBeVisible(),
+      expect(p.getByRole("heading", { name: "Meet your agents.", level: 1 })).toBeVisible(),
   },
   {
     path: "/templates",
     check: (p) =>
-      expect(p.getByRole("heading", { name: "Template gallery", level: 1 })).toBeVisible(),
+      expect(p.getByRole("heading", { name: "Add a ready-made agent.", level: 1 })).toBeVisible(),
   },
   {
     path: "/evals",
     check: (p) =>
-      expect(p.getByRole("heading", { name: "Eval Center", level: 1 })).toBeVisible(),
+      expect(p.getByRole("heading", { name: /Give your agents an exam/, level: 1 })).toBeVisible(),
   },
   {
     path: "/guardrails",
     check: (p) =>
-      expect(p.getByRole("heading", { name: "Guardrails", level: 1 })).toBeVisible(),
+      expect(p.getByRole("heading", { name: /Try to trick an agent/, level: 1 })).toBeVisible(),
   },
   {
     path: "/usage",
     check: (p) =>
-      expect(p.getByRole("heading", { name: "Usage & cost", level: 1 })).toBeVisible(),
+      expect(p.getByRole("heading", { name: /See what your agents use/, level: 1 })).toBeVisible(),
   },
   {
     path: "/automations",
     check: (p) =>
-      expect(p.getByRole("heading", { name: "Automations", level: 1 })).toBeVisible(),
+      expect(p.getByRole("heading", { name: /Let agents work without you/, level: 1 })).toBeVisible(),
   },
   {
     path: "/workflows",
     check: (p) =>
-      expect(p.getByRole("heading", { name: "Workflows", level: 1 })).toBeVisible(),
+      expect(p.getByRole("heading", { name: /Chain agents together/, level: 1 })).toBeVisible(),
   },
   {
     path: "/playground",
     check: (p) =>
-      expect(p.getByRole("heading", { name: "Prompt Playground", level: 1 })).toBeVisible(),
+      expect(p.getByRole("heading", { name: /Put two models head to head/, level: 1 })).toBeVisible(),
   },
 ];
 
@@ -139,7 +163,7 @@ test("browser API config is same-origin /backend, not localhost", async ({
     if (req.url().includes("/backend/")) backendHits.push(req.url());
   });
   await page.goto("/missions");
-  await expect(page.getByPlaceholder(/Give the fleet a goal/)).toBeVisible();
+  await expect(page.getByPlaceholder(/compare two note-taking apps/)).toBeVisible();
   await expect
     .poll(() => backendHits.some((u) => u.includes("/backend/api/v1/runs")))
     .toBeTruthy();
@@ -164,7 +188,7 @@ test("signed-in primary nav exposes Chat, Missions, Workflows, Agents, Documents
   await nav.getByRole("link", { name: "Workflows", exact: true }).click();
   await expect(page).toHaveURL(/\/workflows\/?$/);
   await expect(
-    page.getByRole("heading", { name: "Workflows", level: 1 }),
+    page.getByRole("heading", { name: /Chain agents together/, level: 1 }),
   ).toBeVisible();
   await expect(
     page.getByRole("navigation", { name: "Primary" }).getByRole("link", {
@@ -179,33 +203,36 @@ test("signed-in primary nav exposes Chat, Missions, Workflows, Agents, Documents
     .click();
   await expect(page).toHaveURL(/\/agents\/?$/);
   await expect(
-    page.getByRole("heading", { name: "Agent builder", level: 1 }),
+    page.getByRole("heading", { name: "Meet your agents.", level: 1 }),
   ).toBeVisible();
-  await expect(page.getByRole("button", { name: "New agent" })).toBeVisible();
+  await expect(page.getByRole("button", { name: "Build your own" })).toBeVisible();
 });
 
-test("More menu lists ops destinations the primary row does not", async ({
+test("Explore menu lists the rooms the primary row does not", async ({
   page,
 }) => {
   await page.goto("/chat");
-  await page.getByRole("button", { name: "More" }).click();
-  const more = page.getByRole("navigation", { name: "More destinations" });
+  await page.getByRole("button", { name: "Explore" }).click();
+  const explore = page.getByRole("navigation", { name: "Explore" });
   for (const item of OVERFLOW_NAV_ITEMS) {
+    const name = item.label;
     await expect(
-      more.getByRole("link", { name: item.label, exact: true }),
+      explore.getByRole("link", { name, exact: true }),
     ).toBeVisible();
   }
 });
 
-test("agent builder uses View for builtins so Edit is not a 403 trap", async ({
+test("agent room offers View settings for builtins so Edit is not a 403 trap", async ({
   page,
 }) => {
   await page.goto("/agents");
   await expect(
-    page.getByRole("heading", { name: "Agent builder", level: 1 }),
+    page.getByRole("heading", { name: "Meet your agents.", level: 1 }),
   ).toBeVisible();
-  await expect(page.getByRole("button", { name: "New agent" })).toBeVisible();
-  await page.getByRole("button", { name: "View" }).first().click();
+  await expect(page.getByRole("button", { name: "Build your own" })).toBeVisible();
+  // The technical actions sit behind the three-dots menu in the spotlight.
+  await page.getByRole("button", { name: /^More about / }).click();
+  await page.getByRole("button", { name: /View settings/ }).click();
   await expect(
     page.getByRole("heading", { name: "Built-in agent (read-only)" }),
   ).toBeVisible();

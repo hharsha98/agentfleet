@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 
-import { cleanUsage, compareRows, formatLatency, isFreeModel, modelLabel, modelProvider, wordCount } from "./compare";
+import { cleanUsage, compareRows, formatLatency, isFreeModel, wordCount } from "./compare";
 
 const usage = (latency_ms: number, tokens_in: number, tokens_out: number, cost_usd: number) => ({
   latency_ms,
@@ -17,13 +17,9 @@ test("wordCount and formatLatency", () => {
   assert.equal(formatLatency(2400), "2.4 s");
 });
 
-test("model names are plain, free only with an explicit suffix", () => {
-  assert.equal(modelLabel("cloudflare-ai/@cf/meta/llama-3.3-70b-instruct-fp8-fast"), "Llama 3.3 70b instruct fp8 fast");
-  assert.equal(modelLabel("openrouter/nvidia/nemotron-3.5-lightning:free"), "Nemotron 3.5 lightning");
+test("free only with an explicit suffix", () => {
   assert.equal(isFreeModel("openrouter/nvidia/nemotron-3.5-lightning:free"), true);
   assert.equal(isFreeModel("gpt-4o-mini"), false);
-  assert.equal(modelProvider("openrouter/x/y"), "openrouter");
-  assert.equal(modelProvider("gpt-4o-mini"), "");
 });
 
 test("cleanUsage tolerates junk", () => {

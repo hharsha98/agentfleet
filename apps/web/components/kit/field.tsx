@@ -193,6 +193,7 @@ export function Toggle({ checked, onChange, label, disabled, className }: Toggle
   return (
     <div className={cx("flex min-h-10 items-center gap-3", className)}>
       <button
+        id={`${id}-switch`}
         type="button"
         role="switch"
         aria-checked={checked}
@@ -200,7 +201,8 @@ export function Toggle({ checked, onChange, label, disabled, className }: Toggle
         disabled={disabled}
         onClick={() => onChange(!checked)}
         className={cx(
-          "kit-t kit-focus kit-press relative h-6 w-11 shrink-0 rounded-full border",
+          // The ::before makes the finger target taller than the drawing.
+          "kit-t kit-focus kit-press relative h-6 w-11 shrink-0 rounded-full border before:absolute before:-inset-2.5 before:content-['']",
           "disabled:cursor-not-allowed disabled:opacity-45",
           checked ? "border-accent bg-accent" : "border-white/25 bg-white/10 hover:bg-white/15",
         )}
@@ -211,9 +213,13 @@ export function Toggle({ checked, onChange, label, disabled, className }: Toggle
           style={{ transform: checked ? "translateX(20px)" : "translateX(0)" }}
         />
       </button>
-      <span id={id} className={cx("text-sm", disabled ? "text-muted" : "text-foreground")}>
+      <label
+        id={id}
+        htmlFor={`${id}-switch`}
+        className={cx("flex min-h-10 items-center text-sm", disabled ? "text-muted" : "cursor-pointer text-foreground")}
+      >
         {label}
-      </span>
+      </label>
     </div>
   );
 }

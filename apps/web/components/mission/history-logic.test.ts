@@ -3,9 +3,7 @@ import { test } from "node:test";
 
 import type { MissionRun } from "./helpers";
 import {
-  countsSummary,
   filterRuns,
-  fleetCounts,
   goalKey,
   groupRuns,
   relativeTime,
@@ -16,6 +14,14 @@ import {
 function run(id: string, goal: string, status: string, extra: Partial<MissionRun> = {}): MissionRun {
   return { id, goal, status, created_at: "2026-12-10T10:00:00Z", ...extra };
 }
+
+test("the latest run of a group is the newest by time, not by position", () => {
+  const groups = groupRuns([
+    run("old", "same", "done", { created_at: "2026-12-01T10:00:00Z" }),
+    run("new", "same", "done", { created_at: "2026-12-09T10:00:00Z" }),
+  ]);
+  assert.equal(groups[0].latest.id, "new");
+});
 
 test("identical goals collapse into one group with a count", () => {
   const runs = [
@@ -32,16 +38,7 @@ test("identical goals collapse into one group with a count", () => {
     ["done", 2],
     ["failed", 1],
   ]);
-  assert.equal(countsSummary(groups[0].counts), "2 done, 1 failed");
   assert.equal(groups[1].runs.length, 1);
-});
-
-test("the latest run of a group is the newest by time, not by position", () => {
-  const groups = groupRuns([
-    run("old", "same", "done", { created_at: "2026-12-01T10:00:00Z" }),
-    run("new", "same", "done", { created_at: "2026-12-09T10:00:00Z" }),
-  ]);
-  assert.equal(groups[0].latest.id, "new");
 });
 
 test("empty goals do not merge with each other", () => {
@@ -77,18 +74,6 @@ test("relative time reads naturally and is never negative", () => {
   assert.equal(relativeTime(now - 24 * 3_600_000, now), "yesterday");
   assert.equal(relativeTime(now - 5 * 86_400_000, now), "5 days ago");
   assert.equal(relativeTime(now - 75 * 86_400_000, now), "2 months ago");
-});
-
-test("headline counts leave samples out", () => {
-  const counts = fleetCounts([
-    run("1", "a", "done"),
-    run("2", "b", "running"),
-    run("3", "c", "awaiting_approval"),
-    run("4", "d", "failed"),
-    run("5", "[demo] e", "done", { sample: true }),
-    run("6", "[demo] e", "done", { sample: true }),
-  ]);
-  assert.deepEqual(counts, { total: 4, active: 1, needsYou: 1, done: 1, failed: 1, samples: 2 });
 });
 
 test("summary lists distinct agents and only times finished runs", () => {

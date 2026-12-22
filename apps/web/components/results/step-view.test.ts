@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import test from "node:test";
 
-import { modelText, usageLine } from "./format";
+
 import { isSlackPreview, stepDuration, stepIcon, stepLabel, stepSummary, type ViewStep } from "./step-view";
 
 function step(over: Partial<ViewStep>): ViewStep {
@@ -43,20 +43,4 @@ test("durations are real: finished steps use their own times, running steps use 
   // saved runs carry no timing
   assert.equal(stepDuration(step({ startedAt: 0, endedAt: 0 })), null);
   assert.equal(stepDuration(step({ kind: "notice" })), null);
-});
-
-test("the default model alias is described honestly", () => {
-  assert.equal(modelText("auto/best-chat"), "Free models (switches automatically)");
-  assert.equal(modelText(""), "Free models (switches automatically)");
-  assert.equal(modelText(undefined), "Free models (switches automatically)");
-  assert.equal(modelText("llama-3.3-70b"), "llama-3.3-70b");
-});
-
-test("the usage line keeps the arrows-and-tok shape", () => {
-  assert.equal(
-    usageLine({ tokens_in: 1950, tokens_out: 321, cost_usd: 0, latency_ms: 14334 }),
-    "↑1950 ↓321 tok, 14334ms, $0.0000",
-  );
-  assert.equal(usageLine(undefined), null);
-  assert.equal(usageLine({}), null);
 });

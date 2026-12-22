@@ -1,23 +1,31 @@
 "use client";
 
-// Orbital "fleet" hero visual — replaces the old 3D trace/kanban/sparkline
-// panel cluster (hero-3d.tsx, deleted). A center "core" tile dispatches
+// Orbital "fleet" hero visual. A center "core" tile dispatches
 // work outward to nine flagship agents riding three concentric, slowly
 // spinning orbit rings, with a hardcoded starfield behind everything for
 // depth. Pure CSS transforms — no canvas, no three.js, no new deps.
 //
-// Mouse-move parallax tilts the whole scene toward the pointer, same
-// rAF + lerp pattern hero-3d.tsx used (damped, applied via a ref so there's
+// Mouse-move parallax tilts the whole scene toward the pointer, a
+// rAF + lerp pattern (damped, applied via a ref so there's
 // no per-frame re-render), now also resetting back to neutral on
 // pointerleave. Disabled under prefers-reduced-motion or a coarse (touch)
 // pointer, same as before — the scene then sits flat with every orbit ring
 // and node in its static (unrotated, upright) resting position.
+//
+// The rings stand still while the pointer is over the picture or a tile has
+// the keyboard focus (moving tiles are hard to click). The tile that is
+// pointed at shows its name and one line in a small label that is kept inside
+// the screen, and the same words appear in a fixed-height line below.
 
 import Link from "next/link";
-import { useEffect, useRef } from "react";
+import { useEffect, useLayoutEffect, useRef, useState } from "react";
 
 import { AGENT_VISUALS, AgentGlyph } from "@/components/agent-visual";
-import { Icon } from "@/components/landing/icons";
+import { LogoMark } from "@/components/brand/logo";
+import { softLineFor } from "@/lib/studio-copy";
+import { tapWords, useTouch } from "@/lib/touch";
+
+import { orbitCaption } from "./copy";
 
 const MAX_TILT_DEG = 8;
 const LERP_FACTOR = 0.08;
@@ -114,6 +122,8 @@ const RINGS: Ring[] = [
 // left/top percentage on a circle of radius 50% (i.e. touching the edge
 // of whatever square container it's computed against), 0deg = 12 o'clock,
 // clockwise. Pure deterministic math — safe at both render and hydration.
+const ORBIT_COUNT = RINGS.reduce((n, r) => n + r.nodes.length, 0);
+
 function pointOnRing(angleDeg: number) {
   const rad = (angleDeg * Math.PI) / 180;
   return {
@@ -122,12 +132,39 @@ function pointOnRing(angleDeg: number) {
   };
 }
 
-function OrbitNodeTile({ node, ring }: { node: OrbitNode; ring: Ring }) {
+type ActiveTile = {
+  slug: string;
+  name: string;
+  line: string;
+  /** Tile centre and bottom edge, in pixels from the picture's top-left corner. */
+  x: number;
+  bottom: number;
+};
+
+function OrbitNodeTile({
+  node,
+  ring,
+  paused,
+  onActive,
+}: {
+  node: OrbitNode;
+  ring: Ring;
+  paused: boolean;
+  onActive: (tile: ActiveTile | null, from: HTMLElement) => void;
+}) {
   const { left, top } = pointOnRing(node.angleDeg);
+  const playState = paused ? "paused" : "running";
+
+  function show(el: HTMLElement) {
+    onActive(
+      { slug: node.slug, name: node.name, line: softLineFor(node.slug), x: 0, bottom: 0 },
+      el,
+    );
+  }
 
   return (
     <div
-      className="absolute -translate-x-1/2 -translate-y-1/2"
+      className="absolute"
       style={{
         left: `${left}%`,
         top: `${top}%`,
@@ -139,20 +176,21 @@ function OrbitNodeTile({ node, ring }: { node: OrbitNode; ring: Ring }) {
           label stay upright while the ring itself keeps orbiting them. */}
       <div
         className={ring.reverse ? "animate-orbit-spin" : "animate-orbit-spin-reverse"}
-        style={{ animationDuration: `${ring.durationSec}s` }}
+        style={{ animationDuration: `${ring.durationSec}s`, animationPlayState: playState }}
       >
         <Link
           href={`/agents/${node.slug}`}
           aria-label={`Open ${node.name}`}
-          className="group pointer-events-auto relative block rounded-lg focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent focus-visible:ring-offset-2 focus-visible:ring-offset-background"
+          onPointerEnter={(e) => show(e.currentTarget)}
+          onPointerLeave={(e) => onActive(null, e.currentTarget)}
+          onFocus={(e) => show(e.currentTarget)}
+          onBlur={(e) => onActive(null, e.currentTarget)}
+          className="group pointer-events-auto relative -m-1 block rounded-xl p-1 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent focus-visible:ring-offset-2 focus-visible:ring-offset-background"
         >
           {/* The tile carries its own hue border; no glow. */}
-          <div className="rounded-lg transition-transform duration-200 group-hover:scale-110 motion-reduce:transition-none">
+          <div className="rounded-lg transition-transform duration-200 group-hover:scale-110 group-focus-visible:scale-110 motion-reduce:transition-none">
             <AgentGlyph slug={node.slug} name={node.name} size="md" />
           </div>
-          <span className="pointer-events-none absolute left-1/2 top-full mt-1.5 -translate-x-1/2 whitespace-nowrap rounded bg-surface-2 px-1.5 py-0.5 text-[11px] text-muted opacity-0 transition-opacity duration-200 group-hover:opacity-100 group-focus-visible:opacity-100">
-            {node.name}
-          </span>
         </Link>
       </div>
     </div>
@@ -165,6 +203,39 @@ export function HeroOrbital() {
   const target = useRef({ x: 0, y: 0 });
   const current = useRef({ x: 0, y: 0 });
   const rafId = useRef<number | null>(null);
+  const labelRef = useRef<HTMLDivElement | null>(null);
+  const [over, setOver] = useState(false);
+  const [focusIn, setFocusIn] = useState(false);
+  const [active, setActive] = useState<ActiveTile | null>(null);
+  const touch = useTouch();
+  const caption = orbitCaption(ORBIT_COUNT, active);
+  const paused = over || focusIn;
+
+  function handleActive(tile: ActiveTile | null, from: HTMLElement) {
+    const box = containerRef.current;
+    if (!tile || !box) {
+      setActive(null);
+      return;
+    }
+    const c = box.getBoundingClientRect();
+    const r = from.getBoundingClientRect();
+    setActive({ ...tile, x: r.left + r.width / 2 - c.left, bottom: r.bottom - c.top });
+  }
+
+  // Put the label under its tile, but never let it run past the screen edge.
+  useLayoutEffect(() => {
+    const label = labelRef.current;
+    const box = containerRef.current;
+    if (!label || !box || !active) return;
+    const boxLeft = box.getBoundingClientRect().left;
+    const width = label.offsetWidth;
+    const screen = document.documentElement.clientWidth;
+    const edge = 8;
+    const wanted = active.x - width / 2;
+    const left = Math.max(edge - boxLeft, Math.min(wanted, screen - edge - boxLeft - width));
+    label.style.left = `${left}px`;
+    label.style.top = `${active.bottom + 8}px`;
+  }, [active]);
 
   useEffect(() => {
     const reduceMotion = window.matchMedia(
@@ -193,10 +264,17 @@ export function HeroOrbital() {
         x: (0.5 - relY) * 2 * MAX_TILT_DEG,
         y: (relX - 0.5) * 2 * MAX_TILT_DEG,
       };
+      wake();
     }
 
     function handlePointerLeave() {
       target.current = { x: 0, y: 0 };
+      wake();
+    }
+
+    // Runs only while the picture is still turning, then rests.
+    function wake() {
+      if (rafId.current === null) rafId.current = requestAnimationFrame(tick);
     }
 
     function tick() {
@@ -207,27 +285,35 @@ export function HeroOrbital() {
       if (sceneRef.current) {
         sceneRef.current.style.transform = `rotateX(${cur.x.toFixed(2)}deg) rotateY(${cur.y.toFixed(2)}deg)`;
       }
-      rafId.current = requestAnimationFrame(tick);
+      const moving = Math.abs(tgt.x - cur.x) > 0.01 || Math.abs(tgt.y - cur.y) > 0.01;
+      rafId.current = moving ? requestAnimationFrame(tick) : null;
     }
 
     const el = containerRef.current;
     window.addEventListener("pointermove", handlePointerMove);
     el?.addEventListener("pointerleave", handlePointerLeave);
-    rafId.current = requestAnimationFrame(tick);
 
     return () => {
       window.removeEventListener("pointermove", handlePointerMove);
       el?.removeEventListener("pointerleave", handlePointerLeave);
-      if (rafId.current) cancelAnimationFrame(rafId.current);
+      if (rafId.current !== null) cancelAnimationFrame(rafId.current);
+      rafId.current = null;
     };
   }, []);
 
   return (
+    <div className="flex min-w-0 flex-col items-center gap-5">
     <div
       ref={containerRef}
       role="group"
       aria-label="The agent fleet. Each icon opens that agent."
-      className="af-hub-light relative mx-auto aspect-square w-[280px] sm:w-[380px] lg:w-[520px]"
+      onPointerEnter={() => setOver(true)}
+      onPointerLeave={() => setOver(false)}
+      onFocus={() => setFocusIn(true)}
+      onBlur={(e) => {
+        if (!e.currentTarget.contains(e.relatedTarget as Node | null)) setFocusIn(false);
+      }}
+      className="af-hub-light relative mx-auto aspect-square w-[280px] max-w-full sm:w-[380px] lg:w-[520px]"
       style={{ perspective: "1000px" }}
     >
       <div
@@ -269,27 +355,44 @@ export function HeroOrbital() {
               top: `${(100 - ring.sizePct) / 2}%`,
               left: `${(100 - ring.sizePct) / 2}%`,
               animationDuration: `${ring.durationSec}s`,
+              animationPlayState: paused ? "paused" : "running",
               transformStyle: "preserve-3d",
             }}
           >
             {ring.nodes.map((node) => (
-              <OrbitNodeTile key={node.slug} node={node} ring={ring} />
+              <OrbitNodeTile key={node.slug} node={node} ring={ring} paused={paused} onActive={handleActive} />
             ))}
           </div>
         ))}
 
         {/* (d) Center core, front-most layer. */}
         <div
-          className="absolute left-1/2 top-1/2 -translate-x-1/2 -translate-y-1/2"
+          className="absolute left-1/2 top-1/2"
           style={{ transform: "translate(-50%, -50%) translateZ(80px)" }}
         >
           <div className="relative flex h-[72px] w-[72px] items-center justify-center">
-            <div className="relative flex h-full w-full items-center justify-center rounded-2xl border border-accent/40 bg-surface-1">
-              <Icon name="workflow" className="h-8 w-8 text-accent" />
+            <div className="relative flex h-full w-full items-center justify-center rounded-2xl border border-accent/50 bg-[linear-gradient(180deg,#23233a,#15151f)] shadow-[0_0_44px_-10px_var(--accent)]">
+              <LogoMark size={34} className="text-[color-mix(in_oklab,var(--accent)_70%,white)]" />
             </div>
           </div>
         </div>
       </div>
+
+      {active ? (
+        <div
+          ref={labelRef}
+          aria-hidden
+          className="pointer-events-none absolute z-10 w-max max-w-[14rem] rounded-lg border border-hairline bg-surface-2 px-3 py-2 shadow-lg"
+        >
+          <p className="text-sm font-medium text-foreground">{active.name}</p>
+          <p className="text-xs text-muted">{active.line}</p>
+        </div>
+      ) : null}
+    </div>
+
+      <p aria-live="polite" className="h-10 max-w-xs text-center text-sm leading-5 text-muted">
+        {touch ? tapWords(caption) : caption}
+      </p>
     </div>
   );
 }

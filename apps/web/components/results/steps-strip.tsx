@@ -48,7 +48,7 @@ export function StepsStrip({
       <p className="mb-2 text-xs font-medium text-muted">
         Steps <span className="tabular-nums">({tools.length})</span>
       </p>
-      <ol className="m-0 grid list-none grid-cols-1 gap-2 p-0 sm:grid-cols-2" aria-live="polite" aria-relevant="additions text">
+      <ol className="grid list-none grid-cols-1 gap-2 p-0 sm:grid-cols-2" aria-live="polite" aria-relevant="additions text">
         {tools.map((s) => {
           const active = link.stepActive(s.id);
           const isOpen = openId === s.id;
@@ -139,7 +139,7 @@ export function NoticeLines({ steps }: { steps: Step[] }) {
   const notes = steps.filter((s) => s.kind === "notice" || s.kind === "guard");
   if (notes.length === 0) return null;
   return (
-    <ul className="m-0 list-none space-y-1.5 p-0" aria-label="Notes about this answer">
+    <ul className="list-none space-y-1.5 p-0" aria-label="Notes about this answer">
       {notes.map((n) => (
         <li
           key={n.id}

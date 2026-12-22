@@ -1,6 +1,6 @@
 "use client";
 
-// Copy, Download .md and one extra link (Open in studio / Open in Chat).
+// Copy, Download and one extra link (the agent's own page).
 
 import type { ReactNode } from "react";
 
@@ -34,7 +34,7 @@ export function TurnActions({
   return (
     <div className="flex flex-wrap items-center gap-2">
       <CopyButton text={answer} label="Copy answer" className="min-w-[8rem]" />
-      <DownloadButton text={md} filename={filename} mime="text/markdown" label="Download .md" />
+      <DownloadButton text={md} filename={filename} mime="text/markdown" label="Download" />
       {linkHref && linkLabel ? (
         <LinkButton href={linkHref} size="sm" iconRight="arrow-right">
           {linkLabel}

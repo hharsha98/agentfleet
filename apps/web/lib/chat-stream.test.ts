@@ -73,3 +73,23 @@ test("friendlyError maps busy and offline cases", () => {
   assert.match(friendlyError(503), /busy right now/);
   assert.match(friendlyError(null), /could not reach/);
 });
+
+test("a tool result may carry complete data, and a bad shape is dropped", () => {
+  const withData = normalizeFrame({
+    type: "tool_result",
+    name: "web_search",
+    preview: "[...]",
+    data: { kind: "links", items: [{ title: "A", url: "https://a.example/x", snippet: "s" }] },
+  });
+  assert.equal(withData?.type, "tool_result");
+  assert.equal(withData && withData.type === "tool_result" ? withData.data?.kind : null, "links");
+  assert.deepEqual(normalizeFrame({ type: "tool_result", name: "x", preview: "p", data: { kind: "nope" } }), {
+    type: "tool_result",
+    name: "x",
+    preview: "p",
+  });
+});
+
+test("reset_answer is understood", () => {
+  assert.deepEqual(normalizeFrame({ type: "reset_answer" }), { type: "reset_answer" });
+});

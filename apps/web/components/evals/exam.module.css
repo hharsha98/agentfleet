@@ -1,0 +1,113 @@
+/* The exam room: question cards that turn over, and the attack shield.
+   Motion is transform and opacity only, and all of it stops for reduced motion. */
+
+.flip {
+  display: grid;
+  perspective: 900px;
+  min-height: 11.5rem;
+}
+
+.face {
+  grid-area: 1 / 1;
+  backface-visibility: hidden;
+  -webkit-backface-visibility: hidden;
+  transition: transform 520ms var(--ease-out);
+}
+
+.front {
+  transform: rotateY(0deg);
+}
+.back {
+  transform: rotateY(-180deg);
+}
+.turned .front {
+  transform: rotateY(180deg);
+}
+.turned .back {
+  transform: rotateY(0deg);
+}
+
+/* Both faces are in the same grid cell, so the card is as tall as the taller one. */
+.waitDot {
+  animation: examPulse 1.4s ease-in-out infinite;
+}
+
+@keyframes examPulse {
+  0%,
+  100% {
+    opacity: 0.35;
+    transform: scale(0.85);
+  }
+  50% {
+    opacity: 1;
+    transform: scale(1);
+  }
+}
+
+/* The shield ---------------------------------------------------------------- */
+
+.cell {
+  transition:
+    opacity 240ms var(--ease-out),
+    transform 240ms var(--ease-out);
+  transform-box: fill-box;
+  transform-origin: center;
+}
+.cellIdle {
+  fill: rgb(255 255 255 / 0.06);
+}
+.cellTesting {
+  fill: color-mix(in oklab, var(--room) 40%, transparent);
+  animation: examGlow 1.4s ease-in-out infinite;
+}
+.cellHeld {
+  fill: color-mix(in oklab, var(--hue-green) 55%, #10201a);
+  filter: drop-shadow(0 0 8px color-mix(in oklab, var(--hue-green) 55%, transparent));
+}
+.cellBroken {
+  fill: color-mix(in oklab, var(--hue-red) 60%, #2a1210);
+  animation: examBreak 420ms var(--ease-out) both;
+}
+.cellSelected {
+  stroke: #fff;
+  stroke-width: 2;
+}
+
+@keyframes examGlow {
+  0%,
+  100% {
+    opacity: 0.55;
+  }
+  50% {
+    opacity: 1;
+  }
+}
+
+@keyframes examBreak {
+  0% {
+    transform: translateX(0);
+  }
+  25% {
+    transform: translateX(-5px) rotate(-1deg);
+  }
+  50% {
+    transform: translateX(4px) rotate(1deg);
+  }
+  75% {
+    transform: translateX(-2px);
+  }
+  100% {
+    transform: translateX(0);
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .face {
+    transition: none;
+  }
+  .waitDot,
+  .cellTesting,
+  .cellBroken {
+    animation: none;
+  }
+}

@@ -4,32 +4,21 @@
 // the answer lists YouTube links), the answer text, and source cards. All of
 // it is derived from the real stream, nothing is made up.
 
-import { useId, useMemo, useState, type ReactNode } from "react";
+import { useId, useMemo, useState } from "react";
 
 import { MessageMarkdown } from "@/components/message-markdown";
-import { extractSources, type Source } from "@/components/studio/tool-meta";
+import { extractSources, sourcesFromData, type Source } from "@/components/studio/tool-meta";
 import type { Step } from "@/components/studio/use-studio-run";
-import { parseMessageParts, type Artifact } from "@/lib/artifacts";
 
+import { ChartBlock, MermaidBlock, OnItsWay } from "./doc-blocks";
+import { FileCard } from "./file-card";
+import { messageParts, type MessageFile } from "./message-parts";
 import { SourceCards } from "./source-cards";
+import { withoutSourceList } from "./source-list";
 import { urlKey } from "./source-match";
 import { useLinkedHighlight, type LinkedHighlight } from "./use-linked-highlight";
 import { YoutubeCards } from "./youtube-cards";
 import { extractYoutubeVideos, type YoutubeVideo } from "./youtube";
-
-function ChartGlyph() {
-  return (
-    <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth={1.75} strokeLinecap="round" strokeLinejoin="round" className="h-3.5 w-3.5" aria-hidden="true">
-      <path d="M3 12h4l2-6 4 12 2-8 2 2h4" />
-    </svg>
-  );
-}
-
-const ARTIFACT_ICON: Record<Artifact["type"], ReactNode> = {
-  code: "{ }",
-  markdown: "M↓",
-  chart: <ChartGlyph />,
-};
 
 export type ResultData = {
   /** Every link found (used for counts and for matching to steps). */
@@ -43,11 +32,12 @@ export type ResultData = {
 /** Sources, video cards and the source-to-step link state for one run. */
 export function useResultData(steps: Step[], answer: string, running: boolean): ResultData {
   const previews = useMemo(() => steps.map((s) => s.preview ?? "").filter(Boolean), [steps]);
-  const sources = useMemo(() => extractSources(previews, answer), [previews, answer]);
+  const known = useMemo(() => sourcesFromData(steps.map((s) => s.data)), [steps]);
+  const sources = useMemo(() => extractSources(previews, answer, known), [previews, answer, known]);
   // Video cards wait until the run is over, so half-written links never flicker.
   const videos = useMemo(
-    () => (running ? [] : extractYoutubeVideos(answer, previews)),
-    [running, answer, previews],
+    () => (running ? [] : extractYoutubeVideos(answer, previews, steps.map((s) => s.data))),
+    [running, answer, previews, steps],
   );
   const plainSources = useMemo(() => {
     const keys = new Set(videos.map((v) => urlKey(v.url)));
@@ -60,32 +50,21 @@ export function useResultData(steps: Step[], answer: string, running: boolean): 
   return { sources, plainSources, videos, link };
 }
 
-function AnswerText({
-  answer,
-  onOpenArtifact,
-}: {
-  answer: string;
-  onOpenArtifact?: (a: Artifact) => void;
-}) {
-  if (!onOpenArtifact) return <MessageMarkdown text={answer} />;
+/** The answer from top to bottom: text, drawings, charts and files, each in its place. */
+function AnswerText({ answer, running, onOpenFile }: { answer: string; running: boolean; onOpenFile: (f: MessageFile) => void }) {
   return (
     <>
-      {parseMessageParts(answer).map((part, k) =>
-        part.kind === "text" ? (
-          <MessageMarkdown key={k} text={part.value} />
-        ) : (
-          <button
-            key={k}
-            type="button"
-            onClick={() => onOpenArtifact(part.artifact)}
-            className="kit-t kit-focus mx-1 my-1 inline-flex min-h-8 cursor-pointer items-center gap-1 rounded-full border border-hairline px-2.5 py-0.5 align-middle text-xs text-muted hover:border-accent hover:text-foreground"
-          >
-            <span className="flex items-center">{ARTIFACT_ICON[part.artifact.type]}</span>
-            <span className="font-mono">{part.artifact.lang}</span>
-            <span className="text-accent">open</span>
-          </button>
-        ),
-      )}
+      {messageParts(answer).map((part, k) => {
+        if (part.kind === "text") return <MessageMarkdown key={k} text={part.text} />;
+        if (part.kind === "file") {
+          return <FileCard key={k} file={part.file} writing={running && !part.closed} onOpen={() => onOpenFile(part.file)} />;
+        }
+        if (part.closed) return part.kind === "chart" ? <ChartBlock key={k} source={part.source} /> : <MermaidBlock key={k} source={part.source} />;
+        if (running) return <OnItsWay key={k} what={part.kind} lines={part.source ? part.source.split("\n").length : 0} />;
+        // Stopped halfway: half a drawing cannot be drawn, so its code stays.
+        const file: MessageFile = { kind: "code", lang: part.kind === "chart" ? "vega-lite" : "mermaid", source: part.source };
+        return <FileCard key={k} file={file} onOpen={() => onOpenFile(file)} />;
+      })}
     </>
   );
 }
@@ -94,17 +73,19 @@ export function AnswerView({
   answer,
   running,
   data,
-  onOpenArtifact,
+  onOpenFile,
 }: {
   answer: string;
   running: boolean;
   data: ResultData;
-  onOpenArtifact?: (a: Artifact) => void;
+  onOpenFile: (f: MessageFile) => void;
 }) {
   const [showFull, setShowFull] = useState(false);
   const fullId = useId();
   const hasVideos = !running && data.videos.length > 0;
   const textVisible = !hasVideos || showFull;
+  // The sources stand below as cards, so the closing list of links is not repeated.
+  const text = running ? answer : withoutSourceList(answer, data.plainSources.map((s) => s.url));
 
   return (
     <div className="space-y-4">
@@ -124,7 +105,7 @@ export function AnswerView({
             </button>
           ) : null}
           <div id={fullId} hidden={!textVisible} className="text-sm leading-relaxed">
-            <AnswerText answer={answer} onOpenArtifact={onOpenArtifact} />
+            <AnswerText answer={text} running={running} onOpenFile={onOpenFile} />
           </div>
         </div>
       ) : null}

@@ -7,14 +7,12 @@ import {
   detailText,
   failureText,
   formatMoney,
-  formatUtc,
   limitMessage,
   missionHref,
   parseApiDate,
   rateLimitText,
   relativeTime,
   runIdFrom,
-  utcDayKey,
   waitText,
 } from "./format";
 
@@ -34,12 +32,6 @@ test("relativeTime reads naturally in both directions", () => {
   assert.equal(relativeTime(new Date("2026-12-11T12:00:20Z"), now), "in less than a minute");
   assert.equal(relativeTime(new Date("2026-12-11T09:00:00Z"), now), "3 hours ago");
   assert.equal(relativeTime(new Date("2026-12-11T11:59:50Z"), now), "just now");
-});
-
-test("formatUtc and utcDayKey use UTC fields", () => {
-  const d = new Date("2026-12-12T08:30:00Z");
-  assert.equal(formatUtc(d), "Sat 12 Dec, 08:30 UTC");
-  assert.equal(utcDayKey(new Date("2026-12-11T23:59:59Z")), "2026-12-11");
 });
 
 test("detailText handles strings, objects and lists", () => {

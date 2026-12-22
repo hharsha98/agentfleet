@@ -2,7 +2,7 @@
 // as a chain of steps. Steps, agents, per-step times, the total and the final
 // status are all read from the recording via buildMissionSummary. Server
 // component, so the JSON never ships to the browser. The whole diagram is one
-// Link to /missions, where the same run can be replayed.
+// Link to /missions?demo=1, where the same recorded mission plays again.
 
 import Link from "next/link";
 import { Fragment } from "react";
@@ -60,7 +60,7 @@ function StepCard({ step, i }: { step: MissionStepRow; i: number }) {
           <IconTile icon={look.icon} hue={look.hue} />
         </div>
         <span
-          className={`flex items-center gap-1 text-[11px] ${step.done ? "text-hue-green" : "text-muted"}`}
+          className={`flex items-center gap-1 text-xs ${step.done ? "text-hue-green" : "text-muted"}`}
         >
           {step.done ? <Icon name="check" className="h-3 w-3" /> : null}
           {step.done ? "Done" : "Not finished"}
@@ -70,12 +70,12 @@ function StepCard({ step, i }: { step: MissionStepRow; i: number }) {
         {step.title}
       </span>
       <span
-        className={`w-fit rounded-full border px-1.5 py-0.5 text-[10px] ${HUE_CLASSES[look.hue].tile} ${HUE_CLASSES[look.hue].icon}`}
+        className={`w-fit rounded-full border px-1.5 py-0.5 text-xs ${HUE_CLASSES[look.hue].tile} ${HUE_CLASSES[look.hue].icon}`}
       >
         {step.agentName}
       </span>
       {step.durationLabel ? (
-        <span className="text-[11px] tabular-nums text-muted">{step.durationLabel}</span>
+        <span className="text-xs tabular-nums text-muted">{step.durationLabel}</span>
       ) : null}
     </div>
   );
@@ -87,28 +87,28 @@ export function Workflows() {
       <Reveal className="mb-8 flex flex-col gap-3">
         <SectionHeader
           eyebrow="Workflows"
-          hue="amber"
-          title="Chain agents into automated pipelines"
-          tagline="The orchestrator sequences the steps, hands each one to the right agent, and runs the whole chain unattended."
+          hue="cyan"
+          title="When it works once, make it a routine"
+          tagline="Link agents into a chain and run it again with one click. This is a real run, step by step."
         />
         <Link
-          href="/missions"
-          className="inline-flex w-fit cursor-pointer items-center gap-1.5 text-sm font-medium text-accent underline-offset-4 transition-colors duration-200 hover:underline focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent"
+          href="/workflows"
+          className="inline-flex min-h-10 w-fit cursor-pointer items-center gap-1.5 text-sm font-medium text-[color-mix(in_oklab,var(--accent)_55%,white)] underline-offset-4 transition-colors duration-200 hover:underline focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent"
         >
-          Open the mission board
+          Open Workflows
           <Icon name="arrow-right" className="h-3.5 w-3.5" />
         </Link>
       </Reveal>
 
       <Reveal delay={80}>
         <Link
-          href="/missions"
-          aria-label="Open the mission board"
+          href="/missions?demo=1"
+          aria-label="Watch the recorded mission again"
           className="block cursor-pointer rounded-xl transition-opacity duration-200 hover:opacity-90 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent"
         >
           <div className="mb-4 flex flex-col gap-1 border-b border-hairline pb-3">
-            <span className="text-xs font-medium text-accent">
-              A real mission, recorded {MISSION.dateLabel ?? "on the live app"}
+            <span className="text-xs font-medium text-[color-mix(in_oklab,var(--accent)_55%,white)]">
+              Recorded run, {MISSION.dateLabel ?? "from the live app"}
             </span>
             <span className="text-sm text-foreground/80">
               Goal: &ldquo;{MISSION.goal}&rdquo;
@@ -147,30 +147,34 @@ export function Workflows() {
             </span>
           </div>
           <p className="mt-3 text-xs text-muted">
-            Step times are how long each agent ran. The total also covers
-            planning and one approval step, which the recording script clicked.
+            Each step shows how long that agent worked. The total also covers
+            planning and one approval, which was clicked for the recording.
           </p>
+          <span className="mt-4 inline-flex items-center gap-1.5 text-sm font-medium text-[color-mix(in_oklab,var(--accent)_55%,white)]">
+            Watch it again
+            <Icon name="arrow-right" className="h-3.5 w-3.5" />
+          </span>
         </Link>
       </Reveal>
 
       <div className="mt-10 grid grid-cols-1 gap-4 sm:grid-cols-3">
         <NumberedCard
           n={1}
-          hue="amber"
-          title="Dependency chains"
-          description="Steps declare what they depend on. The orchestrator won't start a step until everything it needs has finished."
+          hue="cyan"
+          title="First this, then that"
+          description="A step starts when the ones before it are done."
         />
         <NumberedCard
           n={2}
-          hue="amber"
-          title="One-click execution"
-          description="Launch a whole pipeline from one goal. No manual hand-off between steps, no copy-pasting output between agents."
+          hue="cyan"
+          title="One click"
+          description="No copying results from one agent to the next."
         />
         <NumberedCard
           n={3}
-          hue="amber"
-          title="Visual task board"
-          description="Every pipeline run shows up as tasks on the mission board, so you can watch, approve, or retry any step as it happens."
+          hue="cyan"
+          title="Nothing gets lost"
+          description="Every run keeps its result and its steps."
         />
       </div>
     </section>

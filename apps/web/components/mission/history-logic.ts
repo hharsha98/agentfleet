@@ -80,11 +80,6 @@ export function groupRuns(runs: MissionRun[]): RunGroup[] {
   return order;
 }
 
-/** "3 done, 1 failed" for a group's expander line. */
-export function countsSummary(counts: [string, number][]): string {
-  return counts.map(([s, n]) => `${n} ${s.replaceAll("_", " ")}`).join(", ");
-}
-
 /** "just now", "5 min ago", "3 h ago", "2 days ago". Never negative. */
 export function relativeTime(createdMs: number | null, nowMs: number): string {
   if (createdMs == null) return "";
@@ -101,7 +96,7 @@ export function relativeTime(createdMs: number | null, nowMs: number): string {
 }
 
 /** What is known about a run once its detail has been opened (the list has no tasks). */
-export type RunSummary = { durationMs: number | null; agents: string[] };
+export type RunSummary = { durationMs: number | null; agents: string[]; steps: number };
 
 export function summarizeRun(run: MissionRun): RunSummary {
   const tasks = run.tasks ?? [];
@@ -112,28 +107,6 @@ export function summarizeRun(run: MissionRun): RunSummary {
   }
   // Only a finished run has a duration worth showing in a list.
   const durationMs = isTerminalStatus(run.status) ? runElapsedMs(run, Date.now()) : null;
-  return { durationMs, agents };
-}
-
-export type FleetCounts = {
-  total: number;
-  active: number;
-  needsYou: number;
-  done: number;
-  failed: number;
-  samples: number;
-};
-
-/** Headline counts. Sample (seeded fake) missions are never counted. */
-export function fleetCounts(runs: MissionRun[]): FleetCounts {
-  const real = runs.filter((r) => !r.sample);
-  const count = (g: string) => real.filter((r) => statusGroup(r.status) === g).length;
-  return {
-    total: real.length,
-    active: count("active"),
-    needsYou: count("needs-you"),
-    done: count("done"),
-    failed: count("failed"),
-    samples: runs.length - real.length,
-  };
+  const steps = tasks.filter((t) => t.status !== "superseded").length;
+  return { durationMs, agents, steps };
 }

@@ -5,6 +5,7 @@ import { createPortal } from "react-dom";
 
 import { IconButton } from "./buttons";
 import { cx, trapTarget } from "./kit-logic";
+import { paletteOpen } from "./palette-open";
 
 const FOCUSABLE =
   'a[href], button:not([disabled]), input:not([disabled]), select:not([disabled]), textarea:not([disabled]), [tabindex]:not([tabindex="-1"])';
@@ -55,6 +56,7 @@ export function Drawer({ open, onClose, title, description, children, footer, cl
     (list[1] ?? list[0] ?? panel)?.focus();
 
     function onKeyDown(e: KeyboardEvent) {
+      if (paletteOpen()) return;
       if (e.key === "Escape") {
         e.stopPropagation();
         onCloseRef.current();
@@ -117,7 +119,7 @@ export function Drawer({ open, onClose, title, description, children, footer, cl
           <IconButton icon="x" aria-label="Close" onClick={onClose} className="-mr-2 -mt-1" />
         </header>
         <div className="min-h-0 flex-1 overflow-y-auto px-5 py-4">{children}</div>
-        {footer ? <footer className="flex flex-wrap justify-end gap-2 border-t border-hairline px-5 py-3">{footer}</footer> : null}
+        {footer ? <footer className="flex flex-wrap justify-end gap-2 border-t border-hairline px-5 pb-[max(0.75rem,env(safe-area-inset-bottom))] pt-3">{footer}</footer> : null}
       </div>
     </div>,
     document.body,

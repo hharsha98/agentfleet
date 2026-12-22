@@ -1,19 +1,22 @@
 import { ChatUI, type AgentInfo } from "@/components/chat-ui";
 import { clampPrompt, queryValue } from "@/components/chat/logic";
-import { Icon } from "@/components/landing/icons";
-import { Term } from "@/components/term";
+import { RoomLight } from "@/components/room-light";
 import { apiFetchServer } from "@/lib/api";
+import { roomMetadata } from "@/lib/room-metadata";
+
+export const metadata = roomMetadata("chat");
 
 export default async function ChatPage({
   searchParams,
 }: {
-  searchParams: Promise<{ agent?: string | string[]; prompt?: string | string[] }>;
+  searchParams: Promise<{ agent?: string | string[]; prompt?: string | string[]; conversation?: string | string[] }>;
 }) {
   // /chat?agent=<slug>&prompt=<text> opens that agent with the text waiting in
   // the message box. It is only ever prefilled, never sent.
   const query = await searchParams;
   const wantedAgent = queryValue(query.agent) || undefined;
   const wantedPrompt = clampPrompt(queryValue(query.prompt)) || undefined;
+  const wantedConversation = queryValue(query.conversation) || undefined;
 
   let agents: AgentInfo[] = [];
   try {
@@ -46,41 +49,17 @@ export default async function ChatPage({
           : "h-[calc(100dvh-var(--app-nav-h,59px))]"
       } flex-col overflow-hidden`}
     >
-      {/* Chat has no visible page title in the design (the agent chips row
-          reads as the header) — smoke.spec.ts only asserts the "agents
-          online" text below, but every page still gets a real h1 for a11y.
-          The header bar below stays a compact single row (not the full
-          PageHeader) so it doesn't eat into ChatUI's scroll area. */}
-      <h1 className="sr-only">Chat</h1>
-      <div className="flex shrink-0 items-center justify-between gap-3 border-b border-hairline px-4 py-2.5 sm:px-6">
-        <div className="flex min-w-0 items-center gap-2.5">
-          <span
-            aria-hidden="true"
-            className="flex h-6 w-6 shrink-0 items-center justify-center rounded-md border border-hue-blue/25 bg-hue-blue/10"
-          >
-            <Icon name="chat" className="h-3.5 w-3.5 text-hue-blue" />
-          </span>
-          {/* No `truncate` here any more, and that is not a style tweak: it
-              sets overflow:hidden, which clipped the Term tooltip against
-              the paragraph's own box so the definition opened invisibly.
-              The line was shortened to compensate — it still sits on one row
-              at every width the old sentence did. */}
-          <p className="text-sm text-muted">
-            Talk to any agent. Watch its <Term k="tool_call">tool calls</Term>{" "}
-            and open its <Term k="artifact">artifacts</Term> as it works.
-          </p>
-        </div>
-        <span className="shrink-0 text-xs tabular-nums text-muted">
-          {agents.length} agents online
-        </span>
-      </div>
+      <RoomLight hue="blue" />
+      {/* The agent row inside the chat reads as the header; every page still gets a real h1. */}
+      <h1 className="sr-only">Talk to an agent. Ask anything, see every step.</h1>
       {/* The key remounts the chat when the link changes (for example a
           hand-off chip from another agent), so the new agent and prompt apply. */}
       <ChatUI
-        key={`${wantedAgent ?? ""}:${wantedPrompt ?? ""}`}
+        key={`${wantedAgent ?? ""}:${wantedPrompt ?? ""}:${wantedConversation ?? ""}`}
         agents={agents}
         initialAgentSlug={wantedAgent}
         initialPrompt={wantedPrompt}
+        initialConversation={wantedConversation}
       />
     </div>
   );

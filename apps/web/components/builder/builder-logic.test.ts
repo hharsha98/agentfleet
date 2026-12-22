@@ -2,12 +2,9 @@ import assert from "node:assert/strict";
 import test from "node:test";
 
 import {
-  DEMO_SANDBOX_SLUG,
   MODEL_FREE_LABEL,
-  RULES,
   STARTERS,
   excerpt,
-  hasRule,
   isValidSlug,
   matchesFilter,
   modelLabel,
@@ -19,9 +16,7 @@ import {
   parseVersions,
   redTeamSummary,
   slugify,
-  sortAgents,
   sortVersions,
-  toggleRule,
   toolInfo,
   type Agent,
 } from "./builder-logic";
@@ -123,8 +118,8 @@ test("excerpt cuts at a word and adds dots only when needed", () => {
 test("modelLabel shows the router alias as the free-models line", () => {
   assert.equal(modelLabel("auto/best-chat"), MODEL_FREE_LABEL);
   assert.equal(modelLabel(""), MODEL_FREE_LABEL);
-  assert.equal(modelLabel("openai/gpt-oss-120b"), "gpt-oss-120b");
-  assert.equal(modelLabel("plain-model"), "plain-model");
+  assert.equal(modelLabel("openai/gpt-oss-120b"), "GPT OSS 120B");
+  assert.equal(modelLabel("plain-model"), "Plain Model");
 });
 
 test("toolInfo has plain words for known tools and a fallback for new ones", () => {
@@ -132,27 +127,6 @@ test("toolInfo has plain words for known tools and a fallback for new ones", () 
   const unknown = toolInfo("make_coffee");
   assert.equal(unknown.label, "Make coffee");
   assert.equal(unknown.icon, "zap");
-});
-
-test("toggleRule adds a Rules block, appends, and removes cleanly", () => {
-  const [cite, short] = RULES;
-  const one = toggleRule("You are helpful.", cite);
-  assert.ok(one.includes("Rules:\n- Always cite the sources you used."));
-  assert.ok(hasRule(one, cite));
-  const two = toggleRule(one, short);
-  assert.ok(hasRule(two, short));
-  assert.equal(two.match(/Rules:/g)?.length, 1);
-  const back = toggleRule(two, cite);
-  assert.ok(!hasRule(back, cite));
-  assert.ok(hasRule(back, short));
-  const none = toggleRule(back, short);
-  assert.equal(none, "You are helpful.");
-});
-
-test("toggleRule works on an empty prompt", () => {
-  const out = toggleRule("", RULES[0]);
-  assert.equal(out, "Rules:\n- Always cite the sources you used.");
-  assert.equal(toggleRule(out, RULES[0]), "");
 });
 
 test("slugify and isValidSlug follow the server rule", () => {
@@ -184,17 +158,4 @@ test("matchesFilter handles built-in and custom filters plus search", () => {
   assert.equal(matchesFilter(builtin, "all", "RESEARCH"), true);
   assert.equal(matchesFilter(builtin, "all", "things"), true);
   assert.equal(matchesFilter(builtin, "all", "zzz"), false);
-});
-
-test("sortAgents: sandbox, then custom, then built-in", () => {
-  const list = [
-    agent({ id: "1", slug: "z-builtin", name: "Zed", is_builtin: true }),
-    agent({ id: "2", slug: "b-custom", name: "Bee" }),
-    agent({ id: "3", slug: DEMO_SANDBOX_SLUG, name: "Demo sandbox agent" }),
-    agent({ id: "4", slug: "a-builtin", name: "Ace", is_builtin: true }),
-  ];
-  assert.deepEqual(
-    sortAgents(list).map((a) => a.id),
-    ["3", "2", "4", "1"],
-  );
 });

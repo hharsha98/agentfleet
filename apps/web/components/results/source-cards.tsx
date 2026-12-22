@@ -27,10 +27,10 @@ export function SourceCards({ sources, link }: { sources: Source[]; link: Linked
           Sources <span className="tabular-nums">({sources.length})</span>
         </p>
         {link.anyLinks ? (
-          <p className="text-xs text-muted">Hover or focus a source to see the step that found it.</p>
+          <p className="hidden text-xs text-muted [@media(hover:hover)]:block">Point at a source to see the step that found it.</p>
         ) : null}
       </div>
-      <ul className="m-0 grid list-none grid-cols-1 gap-2 p-0 sm:grid-cols-2">
+      <ul className="grid list-none grid-cols-1 gap-2 p-0 sm:grid-cols-2">
         {shown.map((s) => {
           const active = link.sourceActive(s.url);
           return (
@@ -44,7 +44,7 @@ export function SourceCards({ sources, link }: { sources: Source[]; link: Linked
                 onFocus={() => link.hoverSource(s.url)}
                 onBlur={() => link.hoverSource(null)}
                 className={cx(
-                  "kit-t kit-focus kit-press flex min-h-14 items-start gap-2.5 rounded-lg border px-3 py-2.5",
+                  "kit-t kit-focus kit-press flex min-h-14 items-start gap-2.5 rounded-xl border px-3 py-2.5",
                   active ? "border-accent bg-accent/10" : "border-hairline bg-surface-1 hover:border-white/20",
                 )}
               >
@@ -58,6 +58,11 @@ export function SourceCards({ sources, link }: { sources: Source[]; link: Linked
                   <span className="mt-0.5 block truncate font-mono text-[11px] text-muted">
                     {s.title ? s.domain : hostOf(s.url)}
                   </span>
+                  {s.snippet ? (
+                    <span className="mt-1 line-clamp-2 block break-words text-[13px] leading-snug text-muted">
+                      {s.snippet}
+                    </span>
+                  ) : null}
                 </span>
                 <Icon name="external-link" className="mt-1 h-4 w-4 shrink-0 text-muted" />
                 <span className="sr-only">(opens in a new tab)</span>

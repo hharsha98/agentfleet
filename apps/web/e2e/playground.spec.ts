@@ -3,9 +3,9 @@ import { test, expect } from "@playwright/test";
 // "llm" project — needs the LLM proxy (http://localhost:3001) up. Skippable
 // entirely via `E2E_SKIP_LLM=1` (see playwright.config.ts).
 
-const API_URL = "http://localhost:8000";
+const API_URL = process.env.E2E_API_URL ?? "http://localhost:8000";
 
-test("running both variants shows two outputs and two usage footers", async ({ page }) => {
+test("a duel shows two answers, how they compare and lets you vote", async ({ page }) => {
   // Fetch real, currently-available models from the API rather than
   // hardcoding one that might not exist behind the proxy. Phase 12 B1
   // requires Authorization on every /api/v1/* route, so this mints a token
@@ -25,16 +25,19 @@ test("running both variants shows two outputs and two usage footers", async ({ p
 
   await page.goto("/playground");
 
-  await page
-    .getByPlaceholder("What should both variants respond to?")
-    .fill("Reply with exactly the word OK.");
+  await page.getByRole("textbox", { name: "Or write your own" }).fill("Reply with exactly the word OK.");
 
-  const modelInputs = page.locator('input[list="playground-models"]');
-  await modelInputs.nth(0).fill(models[0]);
-  await modelInputs.nth(1).fill(models[1]);
+  // Surprise me picks two different models from the list.
+  await page.getByRole("button", { name: "Surprise me" }).click();
 
-  await page.getByRole("button", { name: "Run both" }).click();
+  await page.getByRole("button", { name: "Start the duel" }).last().click();
 
-  await expect(page.getByText("No output yet.")).toHaveCount(0, { timeout: 60_000 });
-  await expect(page.getByTestId("result-usage")).toHaveCount(2, { timeout: 60_000 });
+  // Both sides answer (or one says why not), then the comparison and the vote appear.
+  await expect(page.getByRole("heading", { name: "How they compare" })).toBeVisible({ timeout: 60_000 });
+  await expect(page.getByRole("region", { name: /^First answer/ })).toBeVisible();
+  await expect(page.getByRole("region", { name: /^Second answer/ })).toBeVisible();
+  await expect(page.getByRole("group", { name: "Which answer is better?" })).toBeVisible();
+
+  await page.getByRole("button", { name: /Both good/ }).click();
+  await expect(page.getByText("You said both were good.")).toBeVisible();
 });

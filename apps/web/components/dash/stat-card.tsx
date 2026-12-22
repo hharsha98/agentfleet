@@ -5,10 +5,10 @@ import { Reveal } from "@/components/landing/reveal";
 
 // Shared dashboard stat tile (UI-5 Chunk D1): a label, a big mono value, an
 // optional sub-line (delta/context), and an optional hue-tinted icon tile or
-// live "pulse" dot — same glow-tile idiom as PageHeader/IconTile so stat
+// live "pulse" dot — same glow-tile idiom as IconTile so stat
 // rows read as one system with the rest of the app. Server-compatible (no
-// hooks of its own); the only client boundary is Reveal, exactly like
-// PageHeader, so it can be dropped into server or "use client" pages alike.
+// hooks of its own); the only client boundary is Reveal, so it
+// can be dropped into server or "use client" pages alike.
 export function StatCard({
   label,
   value,

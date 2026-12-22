@@ -2,6 +2,7 @@
 // so they can be unit-tested in plain node (see logic.test.ts).
 
 import { limitMessage } from "../dash/format";
+import { plainError } from "@/lib/plain-error";
 
 // ---------- Data shapes (everything the server may omit is handled) ----------
 
@@ -116,19 +117,6 @@ export function passRate(passed: number, total: number): number | null {
   return Math.min(1, Math.max(0, passed / total));
 }
 
-export function percentLabel(rate: number | null): string {
-  return rate === null ? "n/a" : `${Math.round(rate * 100)}%`;
-}
-
-export type Grade = "perfect" | "partial" | "none" | "empty";
-
-export function gradeOf(passed: number, total: number): Grade {
-  if (total <= 0) return "empty";
-  if (passed >= total) return "perfect";
-  if (passed <= 0) return "none";
-  return "partial";
-}
-
 function byNewest(a: RunSummary, b: RunSummary): number {
   return new Date(b.created_at).getTime() - new Date(a.created_at).getTime();
 }
@@ -137,18 +125,6 @@ function byNewest(a: RunSummary, b: RunSummary): number {
 export function lastRealRun(runs: RunSummary[]): RunSummary | null {
   const real = runs.filter((r) => !r.sample && r.total > 0).sort(byNewest);
   return real[0] ?? null;
-}
-
-/** Real runs, oldest first, for the pass-rate chart. */
-export function realRunsOldestFirst(runs: RunSummary[]): RunSummary[] {
-  return runs.filter((r) => !r.sample && r.total > 0).sort((a, b) => byNewest(b, a));
-}
-
-/** How many real runs exist, given the server's total (which includes the sample). */
-export function realRunCount(runs: RunSummary[], serverTotal: number | null): number {
-  const sampleInList = runs.filter((r) => r.sample).length;
-  if (serverTotal !== null) return Math.max(0, serverTotal - sampleInList);
-  return runs.length - sampleInList;
 }
 
 // ---------- Live run (server-sent events) ----------
@@ -203,7 +179,7 @@ export function normalizeStreamEvent(raw: unknown): StreamEvent | null {
         total: Math.max(0, num(d.total)),
       };
     case "error":
-      return { type: "error", message: str(d.message, "The run stopped because something went wrong.") };
+      return { type: "error", message: plainError(str(d.message, "The run stopped because something went wrong.")) };
     default:
       return null;
   }
@@ -377,12 +353,6 @@ export function finishFromDetail(state: MatrixState, detail: RunDetail, now: num
 }
 
 // ---------- Small display helpers ----------
-
-export function checkKindLabel(kind: CheckKind): string {
-  if (kind === "must_include") return "Must include";
-  if (kind === "must_not_include") return "Must not include";
-  return "Judge";
-}
 
 /** "420 ms", "3.2 s", "1 min 05 s" for a real measured duration. */
 export function formatDuration(ms: number): string {

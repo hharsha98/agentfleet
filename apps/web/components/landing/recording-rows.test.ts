@@ -34,11 +34,13 @@ test("formatCapturedDate uses UTC and returns null for junk", () => {
 });
 
 test("formatSeconds", () => {
-  assert.equal(formatSeconds(15900), "15.9 s");
-  assert.equal(formatSeconds(653), "0.7 s");
-  assert.equal(formatSeconds(50845), "50.8 s");
-  assert.equal(formatSeconds(90000), "1 min 30 s");
-  assert.equal(formatSeconds(120000), "2 min");
+  assert.equal(formatSeconds(15900), "15.9 seconds");
+  assert.equal(formatSeconds(653), "0.7 seconds");
+  assert.equal(formatSeconds(1000), "1.0 second");
+  assert.equal(formatSeconds(50845), "50.8 seconds");
+  assert.equal(formatSeconds(90000), "1 minute 30 seconds");
+  assert.equal(formatSeconds(120000), "2 minutes");
+  assert.equal(formatSeconds(61000), "1 minute 1 second");
   assert.equal(formatSeconds(null), null);
   assert.equal(formatSeconds(-5), null);
 });
@@ -52,19 +54,19 @@ test("answerStart strips list markers and caps lines", () => {
 test("buildStudioTrace pairs tool calls with real durations", () => {
   const t = buildStudioTrace(studio);
   assert.equal(t.dateLabel, "9 Dec 2026");
-  assert.equal(t.tookLabel, "15.9 s");
+  assert.equal(t.tookLabel, "15.9 seconds");
   assert.equal(t.modelLabel, "Llama 3.3 70B");
   assert.equal(t.tokensLabel, "4,357 tokens in, 462 out");
   assert.equal(t.costLabel, "$0.00");
   assert.deepEqual(t.rows[0], {
     kind: "tool",
-    label: 'web_search("langgraph vs crewai")',
-    durationLabel: "0.7 s",
+    label: "Searched the web for “langgraph vs crewai”",
+    durationLabel: "0.7 seconds",
   });
   assert.deepEqual(t.rows[1], {
     kind: "tool",
-    label: 'fetch_url("https://example.com/a")',
-    durationLabel: "0.4 s",
+    label: "Read example.com/a",
+    durationLabel: "0.4 seconds",
   });
   const answer = t.rows[2];
   assert.equal(answer.kind, "answer");
@@ -76,7 +78,7 @@ test("buildStudioTrace tolerates a call with no result and no done event", () =>
     ...studio,
     events: [{ t_ms: 10, event: { type: "tool_call", name: "x" } }],
   });
-  assert.deepEqual(t.rows, [{ kind: "tool", label: "x()", durationLabel: null }]);
+  assert.deepEqual(t.rows, [{ kind: "tool", label: "Used x", durationLabel: null }]);
   assert.equal(t.tokensLabel, null);
   assert.equal(t.costLabel, null);
 });
@@ -104,11 +106,11 @@ const mission: MissionRecording = {
 test("buildMissionSummary reads the last frame, sorted, with real timings", () => {
   const m = buildMissionSummary(mission);
   assert.equal(m.dateLabel, "9 Dec 2026");
-  assert.equal(m.totalLabel, "50.8 s");
+  assert.equal(m.totalLabel, "50.8 seconds");
   assert.equal(m.statusLabel, "Done");
   assert.equal(m.statusOk, true);
   assert.deepEqual(m.steps.map((s) => s.title), ["Research", "Compare", "Write"]);
-  assert.deepEqual(m.steps.map((s) => s.durationLabel), ["16.9 s", "18.5 s", "5.9 s"]);
+  assert.deepEqual(m.steps.map((s) => s.durationLabel), ["16.9 seconds", "18.5 seconds", "5.9 seconds"]);
   assert.equal(m.steps[2].agentName, "creative-writer");
 });
 
@@ -122,4 +124,11 @@ test("buildMissionSummary shows no duration when the recording has none", () => 
   assert.equal(m.steps[0].durationLabel, null);
   assert.equal(m.statusOk, false);
   assert.equal(m.statusLabel, "Failed");
+});
+
+test("tool rows speak plainly and never show a function call", () => {
+  const t = buildStudioTrace(studio);
+  for (const row of t.rows) {
+    if (row.kind === "tool") assert.ok(!/[()_]/.test(row.label), row.label);
+  }
 });

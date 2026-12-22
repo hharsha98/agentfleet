@@ -13,7 +13,7 @@
 // so the next person can re-check them when the behaviour changes.
 
 // Kept as its own export because it predates this file: workflow-builder.tsx
-// defined it, and the canvas legend, each node's wave tooltip in nodes.tsx,
+// defined it, and the canvas legend, each step's wave tooltip,
 // and the Validate success line all show this exact sentence. Moving it here
 // and importing it back keeps that one wording instead of growing a second.
 // Semantics: estimated_waves() in apps/api/app/services/workflow_compiler.py
@@ -72,7 +72,7 @@ export const GLOSSARY = {
 
   temperature: "How much randomness the model may use when choosing each next word. Near 0 it's literal and repeatable; higher is more varied and less predictable. Turn it down for extraction and classification, up for drafting.",
 
-  tokens: "The chunks of text models are billed in, roughly word-pieces. ↑ is what went to the model (your prompt plus retrieved context and history), and ↓ is what it generated back. ↑ is usually much the bigger half, and the cheaper one.",
+  tokens: "The small pieces of text that AI models read and write, often a bit shorter than a word. What a model reads (your question, the conversation so far and what it looked up) is usually much more than what it writes, and it costs less per piece.",
 
   // --- Knowledge base --------------------------------------------------
   // Both from apps/api/app/services/ingest.py: CHUNK_SIZE = 1000,

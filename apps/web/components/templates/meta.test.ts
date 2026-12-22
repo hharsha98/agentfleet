@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 
-import { categoryLabel, cleanTemplates, examplesFor, lookFor, parseInstall } from "./meta";
+import { categoryLabel, cleanTemplates, examplesFor, lookFor, needsSetup, parseInstall, sampleFor } from "./meta";
 
 test("cleanTemplates drops junk and fills gaps", () => {
   const list = cleanTemplates([{ slug: "a", name: "A", tools: ["web_search", 4] }, null, { name: "no slug" }]);
@@ -17,7 +17,7 @@ test("lookFor and examplesFor fall back sensibly", () => {
   assert.equal(lookFor({ slug: "new", category: "zzz" }).icon, "bot");
   assert.equal(examplesFor({ slug: "bug-triager", name: "Bug Triager" }).length, 2);
   assert.equal(examplesFor({ slug: "new", name: "New" }).length, 2);
-  assert.equal(categoryLabel("ops"), "Ops");
+  assert.equal(categoryLabel("ops"), "Everyday work");
 });
 
 test("parseInstall: success", () => {
@@ -37,4 +37,11 @@ test("parseInstall: 429 and other errors", () => {
   assert.match((busy as { message: string }).message, /busy/);
   const err = parseInstall(404, { detail: "Unknown template" }, "x");
   assert.equal((err as { message: string }).message, "Unknown template");
+});
+
+test("sample answers and setup flags", () => {
+  assert.ok(sampleFor({ slug: "sql-explainer", name: "SQL" }).answer.includes("region"));
+  assert.ok(sampleFor({ slug: "new", name: "New" }).answer.length > 10);
+  assert.equal(needsSetup("slack_post"), true);
+  assert.equal(needsSetup("web_search"), false);
 });
