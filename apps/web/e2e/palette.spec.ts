@@ -19,6 +19,11 @@ test("command palette opens, filters, and navigates via Enter", async ({ page })
   const dialog = await openPalette(page);
 
   const input = page.getByPlaceholder("Jump to…");
+  // People type what they call it, not what the button says.
+  await input.fill("kanban");
+  await expect(page.getByRole("option", { name: /Missions/ })).toBeVisible();
+  await expect(page.getByRole("option")).toHaveCount(1);
+
   await input.fill("voice");
   await expect(page.getByRole("option", { name: /Voice/ })).toBeVisible();
   // Filtering to "voice" should leave exactly the Voice command.

@@ -7,7 +7,9 @@ import { AgentGlyph } from "@/components/agent-visual";
 import { Kbd } from "@/components/kit/kbd";
 import { trapTarget } from "@/components/kit/kit-logic";
 import { Icon, type IconName } from "@/components/landing/icons";
+import { findAgents, type FinderAgent } from "@/lib/agent-finder";
 import { apiFetch } from "@/lib/api";
+import { rankEntry, ROOM_WORDS } from "@/lib/palette-search";
 import { HUE_CLASS, ROOMS, roomByHref, type RoomInfo } from "@/lib/rooms";
 
 type Command = {
@@ -20,6 +22,8 @@ type Command = {
   room?: RoomInfo;
   agent?: { slug: string; name: string };
   icon?: IconName;
+  /** Other words that should find it. */
+  words?: readonly string[];
 };
 
 const GO_TO: Command[] = [
@@ -30,29 +34,18 @@ const GO_TO: Command[] = [
     hint: room.blurb,
     href: room.href,
     room,
+    words: ROOM_WORDS[room.id],
   })),
   { key: "front", group: "Go to", label: "Front page", hint: "The public welcome page", href: "/", icon: "home" },
 ];
 
 const ACTIONS: Command[] = [
-  { key: "do-agent", group: "Do something", label: "New agent", hint: "Build your own agent", href: "/agents?new=1", icon: "plus" },
+  { key: "do-agent", group: "Do something", label: "New agent", hint: "Build your own agent", href: "/agents?new=1", icon: "plus", words: ["builder", "create", "workshop"] },
   { key: "do-mission", group: "Do something", label: "Start a mission", hint: "Give the fleet a goal", href: "/missions", icon: "rocket" },
   { key: "do-workflow", group: "Do something", label: "New workflow", hint: "Chain agents together", href: "/workflows?new=1", icon: "workflow" },
-  { key: "do-document", group: "Do something", label: "Add a document", hint: "Give your agents something to read", href: "/documents", icon: "file-up" },
+  { key: "do-document", group: "Do something", label: "Add a document", hint: "Give your agents something to read", href: "/documents", icon: "file-up", words: ["upload", "file", "pdf"] },
   { key: "do-exam", group: "Do something", label: "Give an exam", hint: "Test your agents with questions", href: "/evals", icon: "list-checks" },
 ];
-
-type AgentRef = { slug: string; name: string };
-
-// Pure: label matches first, then hint matches, each in the original order.
-function rank(command: Command, q: string): number {
-  if (!q) return 0;
-  const label = command.label.toLowerCase();
-  if (label.startsWith(q)) return 0;
-  if (label.includes(q)) return 1;
-  if (command.hint.toLowerCase().includes(q)) return 2;
-  return -1;
-}
 
 function CommandTile({ command }: { command: Command }) {
   if (command.agent) {
@@ -82,7 +75,7 @@ export function CommandPalette() {
   const [query, setQuery] = useState("");
   const [highlighted, setHighlighted] = useState(0);
   const [prevQuery, setPrevQuery] = useState(query);
-  const [agents, setAgents] = useState<AgentRef[]>([]);
+  const [agents, setAgents] = useState<FinderAgent[]>([]);
   const dialogRef = useRef<HTMLDivElement>(null);
   const inputRef = useRef<HTMLInputElement>(null);
   const listRef = useRef<HTMLUListElement>(null);
@@ -98,8 +91,18 @@ export function CommandPalette() {
     href: `/agents/${a.slug}`,
     agent: a,
   }));
-  const filtered = [...GO_TO, ...agentCommands, ...ACTIONS]
-    .map((command, order) => ({ command, order, r: rank(command, q) }))
+  const ranked = [...GO_TO, ...agentCommands, ...ACTIONS].map((command, order) => ({ command, order, r: rankEntry(command, q) }));
+  // Not a name on any button: maybe it is a job ("make a chart"). Then the
+  // agents that can do it come up, each with the reason why, and a whole
+  // sentence is taken along to the agent.
+  if (q.length > 2 && !ranked.some((x) => x.r === 0 || x.r === 1)) {
+    const job = q.split(/\s+/).length > 2 ? `?prompt=${encodeURIComponent(query.trim())}` : "";
+    findAgents(q, agents).slice(0, 4).forEach((match, i) => {
+      const hit = ranked.find((x) => x.command.agent?.slug === match.slug);
+      if (hit) Object.assign(hit, { r: 4 + i, command: { ...hit.command, hint: match.reason, href: hit.command.href + job } });
+    });
+  }
+  const filtered = ranked
     .filter((x) => x.r >= 0)
     .sort((a, b) => {
       // Keep the groups together; inside a group, better matches first.
@@ -179,10 +182,11 @@ export function CommandPalette() {
           fetchedAgents.current = false;
           return;
         }
-        const list = body.flatMap((item): AgentRef[] => {
+        const list = body.flatMap((item): FinderAgent[] => {
           if (typeof item !== "object" || item === null) return [];
-          const { slug, name } = item as { slug?: unknown; name?: unknown };
-          return typeof slug === "string" && typeof name === "string" ? [{ slug, name }] : [];
+          const { slug, name, description } = item as { slug?: unknown; name?: unknown; description?: unknown };
+          if (typeof slug !== "string" || typeof name !== "string") return [];
+          return [{ slug, name, description: typeof description === "string" ? description : "" }];
         });
         setAgents(list);
       } catch {
@@ -247,7 +251,7 @@ export function CommandPalette() {
             value={query}
             onChange={(e) => setQuery(e.target.value)}
             onKeyDown={onInputKeyDown}
-            placeholder="Jump to…"
+            placeholder="Jump to… or say what you need"
             aria-label="Jump to"
             className="w-full bg-transparent py-3.5 text-[15px] outline-none placeholder:text-muted"
           />
@@ -279,7 +283,7 @@ export function CommandPalette() {
           ))}
           {filtered.length === 0 && (
             <li className="px-4 py-8 text-center text-sm text-muted">
-              Nothing matches that. Try a room name, like Chat or Agents.
+              Nothing matches that. Try a room, like Chat, or a job, like chart.
             </li>
           )}
         </ul>
