@@ -35,6 +35,7 @@ from scripts.seed_demo_user import (
     DEMO_DAILY_USD_LIMIT,
     DEMO_EMAIL,
     DEMO_USER_ID,
+    SANDBOX_DESCRIPTION,
     _seed,
 )
 
@@ -150,7 +151,7 @@ async def test_seed_repairs_builtin_sandbox_and_missing_versions() -> None:
             Agent(
                 slug="demo-sandbox",
                 name="Broken sandbox",
-                description="leftover",
+                description="Mutable demo agent: publish, version, roll back.",
                 system_prompt="x",
                 model="test-model",
                 is_builtin=True,
@@ -172,6 +173,7 @@ async def test_seed_repairs_builtin_sandbox_and_missing_versions() -> None:
         ).scalar_one()
         assert sandbox.is_builtin is False
         assert sandbox.user_id == demo_user.id
+        assert sandbox.description == SANDBOX_DESCRIPTION
         versions = (
             await session.execute(select(AgentVersion).where(AgentVersion.agent_id == sandbox.id))
         ).scalars().all()
@@ -185,7 +187,7 @@ async def test_capped_demo_traffic_is_rejected_with_legible_message() -> None:
     message (any agent — the demo identity has no per-agent budget, only
     the global one), then confirm BOTH the low-level check_budget() call
     AND a real stream_chat() turn reject it with the same legible message
-    (cap number, "resets", "not a broken demo") rather than a generic
+    (cap number, "refills", "Nothing is broken") rather than a generic
     failure.
     """
     await engine.dispose()
@@ -215,8 +217,8 @@ async def test_capped_demo_traffic_is_rejected_with_legible_message() -> None:
         assert violation is not None
         assert "token" in violation.lower()
         assert f"{DEMO_DAILY_TOKEN_LIMIT:,}" in violation
-        assert "resets at 00:00 UTC" in violation
-        assert "not a broken demo" in violation
+        assert "refills at 00:00 UTC" in violation
+        assert "Nothing is broken" in violation
 
         # --- the real user-facing path: a chat turn against this agent,
         # rejected BEFORE any provider call (no LLM mock needed — see
@@ -225,7 +227,7 @@ async def test_capped_demo_traffic_is_rejected_with_legible_message() -> None:
         assert len(frames) == 1
         payload = json.loads(frames[0].removeprefix("data: ").strip())
         assert payload["type"] == "error"
-        assert "resets at 00:00 UTC" in payload["message"]
-        assert "not a broken demo" in payload["message"]
+        assert "refills at 00:00 UTC" in payload["message"]
+        assert "Nothing is broken" in payload["message"]
     finally:
         await _cleanup(agent_id)

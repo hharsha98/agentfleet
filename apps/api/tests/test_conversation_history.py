@@ -130,3 +130,27 @@ async def test_detail_returns_messages_and_hides_other_users() -> None:
         }
         assert (await client.get(f"/api/v1/conversations/{ids['theirs']}")).status_code == 404
         assert (await client.get(f"/api/v1/conversations/{uuid.uuid4()}")).status_code == 404
+
+
+async def test_saved_tool_calls_keep_their_complete_data() -> None:
+    await engine.dispose()
+    ids = await _setup()
+    table = {"kind": "table", "columns": ["n"], "rows": [[1], [2]], "row_count": 2, "truncated": False}
+    async with SessionLocal() as session:
+        message = (
+            await session.execute(
+                select(Message).where(
+                    Message.conversation_id == uuid.UUID(ids["answered"]),
+                    Message.role == "assistant",
+                )
+            )
+        ).scalar_one()
+        message.tool_calls = [
+            {"name": "sql_query", "arguments": {"query": "select 1"}, "result_preview": "{}", "data": table}
+        ]
+        await session.commit()
+    async with _client(ids["me"]) as client:
+        res = await client.get(f"/api/v1/conversations/{ids['answered']}")
+    assert res.status_code == 200
+    saved = next(m for m in res.json()["messages"] if m["role"] == "assistant")
+    assert saved["tool_calls"][0]["data"] == table

@@ -923,6 +923,8 @@ async def _run_turn(
                 # provider response shape.
                 content = event["content"]
                 text += content if isinstance(content, str) else str(content or "")
+            elif etype == "reset_answer":
+                text = ""  # a skipped tool call was made for the model: drop its announcement
             elif etype == "tool_call":
                 last_tool = event.get("name")
             elif etype == "tool_result":

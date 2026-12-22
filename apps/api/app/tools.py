@@ -288,34 +288,39 @@ def describe_fetch_error(exc: BaseException) -> str:
 
 
 async def query_document_chunks(
-    query: str, max_results: int, user_id: uuid.UUID | None
+    query: str,
+    max_results: int,
+    user_id: uuid.UUID | None,
+    document_id: uuid.UUID | None = None,
 ) -> tuple[list, bool]:
     """Shared by the search_documents tool and POST /documents/search.
 
     Returns (rows, any_documents): rows are (text, ordinal, filename,
-    cosine_distance) tuples that passed the relevance filter, best first;
-    any_documents is False when no visible chunk exists at all."""
+    cosine_distance, document_id) tuples that passed the relevance filter,
+    best first; any_documents is False when no visible chunk exists at all.
+    `document_id` limits the search to one document (still only if visible)."""
     # Lazy import: the embedding model only loads when a doc search happens.
     from app.services.ingest import embed_texts
 
     vector = (await asyncio.to_thread(embed_texts, [query]))[0]
     async with SessionLocal() as session:
         distance = Chunk.embedding.cosine_distance(vector)
-        rows = (
-            await session.execute(
-                select(
-                    Chunk.text,
-                    Chunk.ordinal,
-                    Document.filename,
-                    distance.label("dist"),
-                    Document.id.label("document_id"),
-                )
-                .join(Document, Chunk.document_id == Document.id)
-                .where(visibility_clause_for_id(Document, user_id))
-                .order_by(distance)
-                .limit(max_results)
+        query_rows = (
+            select(
+                Chunk.text,
+                Chunk.ordinal,
+                Document.filename,
+                distance.label("dist"),
+                Document.id.label("document_id"),
             )
-        ).all()
+            .join(Document, Chunk.document_id == Document.id)
+            .where(visibility_clause_for_id(Document, user_id))
+            .order_by(distance)
+            .limit(max_results)
+        )
+        if document_id is not None:
+            query_rows = query_rows.where(Document.id == document_id)
+        rows = (await session.execute(query_rows)).all()
     if not rows:
         return [], False
     return filter_relevant_rows(list(rows), get_settings().doc_search_min_relevance), True
@@ -419,20 +424,39 @@ async def _reject_private_redirects(request: httpx.Request) -> None:
         raise _BlockedHost(host)
 
 
-async def fetch_url(url: str) -> str:
+class PageReadError(Exception):
+    """A page could not be read. The message is plain English and safe to show
+    (it never carries internal details), and is what fetch_url returns."""
+
+
+_TITLE_RE = re.compile(r"<title[^>]*>(.*?)</title>", re.IGNORECASE | re.DOTALL)
+
+
+def _page_title(markup: str) -> str:
+    match = _TITLE_RE.search(markup)
+    return " ".join(html.unescape(match.group(1)).split()) if match else ""
+
+
+async def read_page(url: str, max_chars: int) -> tuple[str, str]:
+    """(title, main text cut at `max_chars`) of a public web page.
+
+    The one protected reader: internal addresses are refused before the
+    request and again on every redirect hop, the body is capped at 2 MB, and
+    failures raise PageReadError with a plain message. fetch_url (a prompt-
+    sized cut) and the documents route (a larger cut) both go through it."""
     if not (url.startswith("http://") or url.startswith("https://")):
-        return "Invalid URL"
+        raise PageReadError("Invalid URL")
 
     host = urlparse(url).hostname
     if not host:
-        return "Invalid URL"
+        raise PageReadError("Invalid URL")
 
     try:
         blocked = await asyncio.to_thread(_resolves_to_private_ip, host)
     except socket.gaierror:
-        return "Could not read page: could not resolve host"
+        raise PageReadError("Could not read page: could not resolve host") from None
     if blocked:
-        return "Blocked: refusing to fetch internal address"
+        raise PageReadError("Blocked: refusing to fetch internal address")
 
     try:
         async with httpx.AsyncClient(
@@ -451,18 +475,26 @@ async def fetch_url(url: str) -> str:
                     if size > _FETCH_MAX_BYTES:
                         break
                     chunks.append(chunk)
-                html = b"".join(chunks).decode(resp.encoding or "utf-8", errors="ignore")
+                markup = b"".join(chunks).decode(resp.encoding or "utf-8", errors="ignore")
     except _BlockedHost:
-        return "Blocked: refusing to fetch internal address"
+        raise PageReadError("Blocked: refusing to fetch internal address") from None
     except Exception as exc:
-        return describe_fetch_error(exc)
+        raise PageReadError(describe_fetch_error(exc)) from None
 
-    text = trafilatura.extract(html, include_links=False, favor_recall=True)
+    text = trafilatura.extract(markup, include_links=False, favor_recall=True)
     if not text:
-        text = re.sub(r"\s+", " ", re.sub(r"<[^>]+>", " ", html)).strip()
+        text = re.sub(r"\s+", " ", re.sub(r"<[^>]+>", " ", markup)).strip()
     if not text:
-        return "Could not read page: no extractable text"
-    return text[:_FETCH_TRUNCATE_CHARS]
+        raise PageReadError("Could not read page: no extractable text")
+    return _page_title(markup), text[:max_chars]
+
+
+async def fetch_url(url: str) -> str:
+    try:
+        _title, text = await read_page(url, _FETCH_TRUNCATE_CHARS)
+    except PageReadError as exc:
+        return str(exc)
+    return text
 
 
 # ── sql_query: read-only, bounded SQL for the SQL Analytics agent ───────────

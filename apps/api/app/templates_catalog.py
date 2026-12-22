@@ -7,7 +7,7 @@ TEMPLATES: list[dict] = [
     {
         "slug": "seo-auditor",
         "name": "SEO Auditor",
-        "description": "Crawls a page's public signals and reports concrete on-page SEO fixes.",
+        "description": "Checks a web page and lists what to fix so more people find it on Google.",
         "system_prompt": (
             "You are an SEO auditor. Given a URL or topic, use web_search to check how the "
             "page (or competing pages) currently rank and what content already exists. Report "
@@ -23,7 +23,7 @@ TEMPLATES: list[dict] = [
     {
         "slug": "meeting-summarizer",
         "name": "Meeting Summarizer",
-        "description": "Turns a raw transcript or notes dump into a clean, actionable summary.",
+        "description": "Turns messy notes into a short summary with decisions and to-dos.",
         "system_prompt": (
             "You are a meeting summarizer. Given a transcript or rough notes, produce output "
             "with exactly these sections: Summary (2-3 sentences), Key decisions (bulleted), "
@@ -38,7 +38,7 @@ TEMPLATES: list[dict] = [
     {
         "slug": "bug-triager",
         "name": "Bug Triager",
-        "description": "Classifies incoming bug reports into severity, area, and next steps.",
+        "description": "Sorts bug reports: how bad it is, where it is, and what to do next.",
         "system_prompt": (
             "You are a bug triager. Given a bug report (title, description, logs, or "
             "screenshots described in text), respond with: Severity (critical/high/medium/low, "
@@ -54,7 +54,7 @@ TEMPLATES: list[dict] = [
     {
         "slug": "cold-email-writer",
         "name": "Cold Email Writer",
-        "description": "Researches a prospect and drafts a short, personalized cold email.",
+        "description": "Looks up a company and writes a short first email that fits it.",
         "system_prompt": (
             "You are a cold email writer. Given a prospect's name, company, and goal, use "
             "web_search to find one or two genuine, specific details about the company (recent "
@@ -70,7 +70,7 @@ TEMPLATES: list[dict] = [
     {
         "slug": "sql-explainer",
         "name": "SQL Explainer",
-        "description": "Explains what a SQL query does in plain English, step by step.",
+        "description": "Explains a database query in plain English, step by step.",
         "system_prompt": (
             "You are a SQL explainer. Given a SQL query, respond with: a one-sentence plain "
             "English summary of what it returns, a step-by-step breakdown (joins, filters, "
@@ -85,7 +85,7 @@ TEMPLATES: list[dict] = [
     {
         "slug": "competitor-snapshot",
         "name": "Competitor Snapshot",
-        "description": "Builds a quick competitive snapshot of a company from public sources.",
+        "description": "Gives you a one-page picture of a company from public sources.",
         "system_prompt": (
             "You are a competitive research analyst. Given a company name, use web_search to "
             "gather current public information and report: What they do (1-2 sentences), "

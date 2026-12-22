@@ -411,3 +411,78 @@ class WorkflowValidationOut(BaseModel):
     warnings: list[WorkflowIssue] = []
     tasks: list[WorkflowTaskPreview] = []
     estimated_waves: int
+
+
+class DocumentOut(BaseModel):
+    """One row of the document library. `kind` is pdf, text, web or note."""
+
+    id: uuid.UUID
+    filename: str
+    size_bytes: int
+    status: str
+    created_at: datetime
+    chunk_count: int
+    kind: str
+
+
+class DocumentCreatedOut(DocumentOut):
+    """What an upload, a pasted text or a web page answers with. `chunks` is
+    the older name of `chunk_count`, kept for existing callers."""
+
+    chunks: int
+
+
+class DocumentPassage(BaseModel):
+    """One passage of a document, without the 150 characters it shares with
+    the passage before it."""
+
+    ordinal: int
+    text: str
+
+
+class DocumentDetailOut(DocumentOut):
+    passages: list[DocumentPassage]
+
+
+class DocumentTextIn(BaseModel):
+    title: str = Field(min_length=1, max_length=120)
+    text: str = Field(min_length=1, max_length=200_000)
+
+
+class DocumentUrlIn(BaseModel):
+    url: str = Field(min_length=1, max_length=2000)
+
+
+class DocumentSearchHit(BaseModel):
+    document_id: uuid.UUID
+    filename: str
+    chunk_index: int
+    ordinal: int  # same number as chunk_index
+    text: str
+    score: float
+
+
+class DocumentSearchOut(BaseModel):
+    results: list[DocumentSearchHit]
+    took_ms: int
+
+
+class DemoColumnOut(BaseModel):
+    name: str
+    description: str  # what the column means, in plain words
+    type: str  # text, number or date
+
+
+class DemoTableOut(BaseModel):
+    name: str  # the table name to use in a query
+    title: str
+    description: str
+    row_count: int
+    columns: list[DemoColumnOut]
+    rows: list[list]  # the first rows, in column order
+    min_date: str | None = None
+    max_date: str | None = None
+
+
+class DemoDataOut(BaseModel):
+    tables: list[DemoTableOut]

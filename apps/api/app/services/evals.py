@@ -130,6 +130,8 @@ async def run_agent_once(agent: Agent, input_text: str) -> str:
         event = json.loads(frame[6:])  # strip "data: " SSE framing
         if event["type"] == "token":
             text += event["content"]
+        elif event["type"] == "reset_answer":
+            text = ""
     return text
 
 

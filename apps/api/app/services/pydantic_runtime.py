@@ -54,6 +54,7 @@ from app.services.budget import check_budget
 from app.services.chat import MAX_HISTORY_MESSAGES
 from app.services.guardrails import wrap_tool_output
 from app.services.prompt_context import with_today
+from app.services.tool_data import structured
 from app.tools import TOOLS, run_tool
 
 logger = logging.getLogger(__name__)
@@ -98,8 +99,35 @@ def _drain_guardrail_events(hits: list[dict]) -> list[str]:
     return events
 
 
+def _drain_tool_events(events: list[dict], tool_log: list[dict]) -> list[str]:
+    """tool_call + tool_result SSE frames for every tool run the wrappers
+    collected so far (same shape graph_runtime sends, `data` included), and
+    the saved `tool_calls` entry for each. Then forgets them."""
+    frames: list[str] = []
+    for event in events:
+        name, args = event["name"], event["arguments"]
+        data = {"data": event["data"]} if event.get("data") else {}
+        frames.append(_sse({"type": "tool_call", "name": name, "arguments": args}))
+        frames.append(
+            _sse(
+                {
+                    "type": "tool_result",
+                    "name": name,
+                    "preview": event["result_preview"][:300],
+                    **data,
+                }
+            )
+        )
+        tool_log.append({**event, "result_preview": event["result_preview"][:500]})
+    events.clear()
+    return frames
+
+
 def _make_tool_wrapper(
-    name: str, user_id: uuid.UUID | None = None, guard_hits: list[dict] | None = None
+    name: str,
+    user_id: uuid.UUID | None = None,
+    guard_hits: list[dict] | None = None,
+    tool_events: list[dict] | None = None,
 ):
     """Thin async wrapper around an app.tools function: same (query,
     max_results) signature both wrappable tools share, delegating the real
@@ -126,6 +154,11 @@ def _make_tool_wrapper(
             # "guardrail" event so the UI shows the badge on this runtime too.
             if guard_hits is not None:
                 guard_hits.append({"tool": name, "flags": flags})
+        if tool_events is not None:
+            args = {"query": query, "max_results": max_results}
+            event = {"name": name, "arguments": args, "result_preview": guarded}
+            data = None if flags else structured(name, result, args)
+            tool_events.append({**event, **({"data": data} if data else {})})
         return guarded
 
     _tool.__name__ = name
@@ -138,6 +171,7 @@ def build_pydantic_agent(
     api_key: str,
     user_id: uuid.UUID | None = None,
     guard_hits: list[dict] | None = None,
+    tool_events: list[dict] | None = None,
 ) -> PydanticAgent:
     """Assemble a Pydantic AI Agent configured from the DB row: same model
     and system_prompt an agent would use under graph_runtime, plus whichever
@@ -158,7 +192,7 @@ def build_pydantic_agent(
         if name in (agent_row.tools or []):
             description = TOOLS[name]["spec"]["function"]["description"]
             pai_agent.tool_plain(name=name, description=description)(
-                _make_tool_wrapper(name, user_id, guard_hits)
+                _make_tool_wrapper(name, user_id, guard_hits, tool_events)
             )
     return pai_agent
 
@@ -229,6 +263,8 @@ async def stream_chat_pydantic(
         used_model = agent.model
         first_token_timeout = settings.llm_first_token_timeout_seconds
         guard_hits: list[dict] = []  # filled by the tool wrappers, sent as events
+        tool_events: list[dict] = []  # tool runs, sent as tool_call/tool_result frames
+        tool_log: list[dict] = []  # the same, as saved with the message
         try:
             for idx, name in enumerate(candidates):
                 attempt_row = types.SimpleNamespace(
@@ -242,6 +278,7 @@ async def stream_chat_pydantic(
                         settings.free_llm_key,
                         conversation.user_id,
                         guard_hits,
+                        tool_events,
                     )
                     # Streaming path: the installed pydantic-ai-slim (2.31.1)
                     # supports run_stream + stream_text(delta=True) cleanly
@@ -264,6 +301,8 @@ async def stream_chat_pydantic(
                             timeout=max(90.0, settings.llm_read_timeout_seconds),
                         )
                         text = run.output if isinstance(run.output, str) else str(run.output)
+                        for event in _drain_tool_events(tool_events, tool_log):
+                            yield event
                         for event in _drain_guardrail_events(guard_hits):
                             yield event
                         if text:
@@ -294,12 +333,16 @@ async def stream_chat_pydantic(
                                     break
                                 # Tools run before the answer streams, so any
                                 # guardrail hit is reported ahead of its text.
+                                for event in _drain_tool_events(tool_events, tool_log):
+                                    yield event
                                 for event in _drain_guardrail_events(guard_hits):
                                     yield event
                                 if chunk:
                                     started_text = True
                                     parts.append(chunk)
                                     yield _sse({"type": "token", "content": chunk})
+                            for event in _drain_tool_events(tool_events, tool_log):
+                                yield event
                             for event in _drain_guardrail_events(guard_hits):
                                 yield event
                             usage = result.usage
@@ -355,6 +398,7 @@ async def stream_chat_pydantic(
                         conversation_id=conversation.id,
                         role="assistant",
                         content=full_text,
+                        tool_calls=tool_log or None,
                         model=used_model,
                         tokens_in=tokens_in,
                         tokens_out=tokens_out,
