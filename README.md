@@ -3,7 +3,7 @@
 **A self-hostable multi-agent operations platform** — chat with a fleet of tool-using agents, hand the orchestrator a goal and watch it execute as a live task DAG, and run the whole thing with production-grade evals, cost governance, and guardrails.
 
 ![CI](https://github.com/hharsha98/agentfleet/actions/workflows/evals.yml/badge.svg)
-![Tests](https://img.shields.io/badge/tests-297%20API%20%2B%2034%20E2E-brightgreen)
+![Tests](https://img.shields.io/badge/tests-606%20API%20%2B%20835%20web%20%2B%2042%20browser-brightgreen)
 ![License](https://img.shields.io/badge/license-MIT-blue)
 ![Self-hosted](https://img.shields.io/badge/deploy-self--hosted-informational)
 
@@ -15,10 +15,15 @@ AgentFleet is a self-hostable multi-agent operations platform: chat with a roste
 
 | | |
 |---|---|
-| ![Landing](docs/screenshots/landing.png) **Landing** — pillars + ops layer overview | ![Chat](docs/screenshots/chat.png) **Chat** — streaming multi-agent chat with live tool-call cards |
-| ![Missions](docs/screenshots/missions.png) **Missions** — Kanban DAG execution with a human-approval gate | ![Evals](docs/screenshots/evals.png) **Evals** — LLM-as-judge scoring + CI regression gate |
+| ![Front page](docs/screenshots/landing.jpg) **Front page**: seventeen agents, thirteen rooms, one click to go in | ![System Architect](docs/screenshots/architect.jpg) **System Architect**: build a system from blocks, send a request through it, break a part, then ask for the plan |
+| ![Missions](docs/screenshots/missions.jpg) **Missions**: one goal becomes a plan, and a team of agents works through it on a live board | ![Lab](docs/screenshots/lab.jpg) **Lab**: an agent tries, gets marked, learns and tries again; a person decides if the new version ships |
+| ![Chat](docs/screenshots/chat.jpg) **Chat**: every step an agent takes is visible, charts and drawings appear inside the answer | ![Evals](docs/screenshots/evals.jpg) **Evals**: give an agent an exam; the same checks gate every push in CI |
 
-*(captured from a running instance — reproduce them with the [demo script](docs/DEMO.md))*
+*(captured from a running instance; follow the [demo script](docs/DEMO.md) to see the same pages)*
+
+## How it feels to use
+
+Every section is a **room**: a page for one kind of work with a live picture on top that shows what is really running. There is one job at a time behind two to four tabs, and the technical details are one click further. Each built-in agent has its own desk instead of an empty text box: the System Architect a table of building blocks, the Fact Checker evidence for and against, the Data Analyst a chart you can switch. Everything works on a phone, with a keyboard and with reduced motion. Recorded runs and sample data are labelled as such.
 
 ## Architecture
 
@@ -103,7 +108,7 @@ Most agent demos stop at "it can call a tool." AgentFleet treats an agent like a
 
 **Frontend** — Next.js 16 (App Router, Turbopack) · TypeScript · Tailwind v4 (hand-rolled dark design system) · Auth.js v5 (Google OAuth)
 
-**Infra** — Docker + one-command Docker Compose · Kubernetes manifests ([k8s/](k8s/README.md)) · GitHub Actions CI (tests against a live pgvector service) · **527 API tests + 35 Playwright E2E**, plus lint and typecheck gates
+**Infra** — Docker + one-command Docker Compose · Kubernetes manifests ([k8s/](k8s/README.md)) · GitHub Actions CI (tests against a live pgvector service) · **606 API tests, 835 web unit tests and 42 Playwright browser tests**, plus lint and typecheck gates
 
 ## Quick start (local)
 
