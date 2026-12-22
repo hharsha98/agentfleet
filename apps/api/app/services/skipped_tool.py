@@ -14,6 +14,7 @@ _TAG_ONLY_RE = re.compile(r"^\s*<tool_call>\s*(?P<body>.*?)\s*</tool_call>\s*$",
 _FUNCTION_RE = re.compile(
     r"^\s*<function=(?P<name>[\w.-]+)>\s*(?P<body>\{.*\})\s*</function>\s*$", re.DOTALL
 )
+_NAME_AND_JSON_RE = re.compile(r"^\s*(?P<name>[\w.-]+)\s*(?P<body>\{.*\})\s*$", re.DOTALL)
 _CODE_BLOCK_RE = re.compile(r"```(?P<lang>[\w-]*)[ \t]*\n(?P<body>.*?)```", re.DOTALL)
 _SQL_START_RE = re.compile(r"^\s*(select|with)\b", re.IGNORECASE)
 _ARGUMENT_KEYS = ("arguments", "parameters", "args")
@@ -46,8 +47,9 @@ def _call_from_json(text: str, allowed: set[str]) -> dict | None:
     return None
 
 
-def _call_from_function_tag(text: str, allowed: set[str]) -> dict | None:
-    match = _FUNCTION_RE.match(text)
+def _call_from_name_and_json(text: str, allowed: set[str]) -> dict | None:
+    """`<function=fetch_url>{"url": "..."}</function>`, or just `fetch_url {"url": "..."}`."""
+    match = _FUNCTION_RE.match(text) or _NAME_AND_JSON_RE.match(text)
     arguments = _json_object(match["body"]) if match else None
     if match is None or arguments is None or match["name"] not in allowed:
         return None
@@ -70,7 +72,7 @@ def recover_tool_call(text: str, allowed: set[str], already_called: set[str]) ->
     if not text or not text.strip():
         return None
     body = _unwrapped(text)
-    found = _call_from_json(body, allowed) or _call_from_function_tag(body, allowed)
+    found = _call_from_json(body, allowed) or _call_from_name_and_json(body, allowed)
     if found:
         return found
     if "sql_query" in allowed and "sql_query" not in already_called:

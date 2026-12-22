@@ -38,6 +38,18 @@ def test_function_tag_is_recovered() -> None:
     }
 
 
+def test_a_name_followed_by_its_arguments_is_recovered() -> None:
+    # Word for word what a free model answered instead of reading the page.
+    text = 'fetch_url {"url": "https://example.com/blogs/single-agent-vs-multi-agent"}'
+    assert recover_tool_call(text, {"web_search", "fetch_url"}, {"web_search"}) == {
+        "name": "fetch_url",
+        "arguments": {"url": "https://example.com/blogs/single-agent-vs-multi-agent"},
+    }
+    assert recover_tool_call(text, {"web_search"}, set()) is None
+    assert recover_tool_call('fetch_url {"url": broken', {"fetch_url"}, set()) is None
+    assert recover_tool_call('Use fetch_url {"url": "x"} for that.', {"fetch_url"}, set()) is None
+
+
 def test_unknown_tool_or_bad_arguments_are_not_recovered() -> None:
     assert recover_tool_call('{"name": "rm_rf", "arguments": {}}', ALLOWED, set()) is None
     assert recover_tool_call('{"name": "web_search", "arguments": "x"}', ALLOWED, set()) is None
