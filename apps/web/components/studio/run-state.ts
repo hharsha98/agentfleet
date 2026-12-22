@@ -8,6 +8,7 @@ import {
   type ChatFrame,
   type ChatUsage,
 } from "@/lib/chat-stream";
+import { askedText } from "@/lib/asked-text";
 import { modelName } from "@/lib/model-name";
 import { parseToolData, type ToolData } from "@/lib/tool-data";
 
@@ -318,7 +319,7 @@ function toolCallInfo(tc: RawToolCall): { name: string; args: Record<string, unk
 }
 
 function runFromTurn(slice: RawMessage[]): RunState {
-  const prompt = slice[0]?.content ?? "";
+  const prompt = askedText(slice[0]?.content ?? "");
   const steps: Step[] = [];
   let answer = "";
   let latency: number | null = null;

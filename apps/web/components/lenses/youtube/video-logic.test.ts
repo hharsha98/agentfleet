@@ -25,6 +25,9 @@ const v = (id: string, length?: string, views?: string): YoutubeVideo => ({
 test("lengths and views are read, or left empty", () => {
   assert.equal(lengthSeconds("4:30"), 270);
   assert.equal(lengthSeconds("1:02:03"), 3723);
+  assert.equal(lengthSeconds("3 h 9 min"), 11340);
+  assert.equal(lengthSeconds("13 min"), 780);
+  assert.equal(lengthSeconds("2 h"), 7200);
   assert.equal(lengthSeconds("soon"), null);
   assert.equal(lengthSeconds(undefined), null);
   assert.equal(viewCount("128,624 views"), 128624);
@@ -55,6 +58,12 @@ test("the reason is the sentence that says what the video teaches", () => {
   ].join("\n");
   const one = { ...v("abcdefg1"), title: "Charging Explained", channel: "VoltLab" };
   assert.match(reasonFor(answer, one) ?? "", /charges fast at first/);
+  // In a table the reason is the cell of its own column, not the whole row.
+  const table = "| Title | What it teaches | Link |\n|---|---|---|\n| **Other** | A short intro. | [Watch](https://youtu.be/zzzzzzz2) |\n| **Charging Explained** | Why a battery charges **fast** at first. | [Watch](https://youtu.be/abcdefg1) |";
+  assert.equal(reasonFor(table, one), "Why a battery charges fast at first.");
+  const long = `1. **Charging Explained** https://youtu.be/abcdefg1 ${"Explains the charging curve and why it matters ".repeat(8)}`;
+  assert.match(reasonFor(long, one) ?? "", /[a-z]{2,} …$/);
+  assert.ok((reasonFor(long, one) ?? "").length <= 222);
   assert.equal(reasonFor("nothing here", one), undefined);
 });
 

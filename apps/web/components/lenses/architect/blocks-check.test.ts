@@ -23,6 +23,11 @@ test("other people's words count too", () => {
   assert.deepEqual(checkBlocks(["web", "phone", "login", "gateway", "backend", "db", "cache", "files"], labels).missing, []);
 });
 
+test("names glued together still count", () => {
+  assert.deepEqual(checkBlocks(["web", "phone", "gateway", "files"], ["Web_app", "Phone_app", "API_gateway", "File_storage"]).missing, []);
+  assert.deepEqual(checkBlocks(["web", "phone", "gateway", "files"], ["WebApp", "PhoneApp", "APIGateway", "fileStorage"]).missing, []);
+});
+
 test("the blocks from the visitor's report are found missing", () => {
   const labels = ["Web app", "Mobile app", "API gateway", "Auth service", "Core service", "Job queue", "Background workers", "Object storage", "Postgres", "Redis cache"];
   assert.deepEqual(checkBlocks(["web", "phone", "login", "gateway", "backend", "ai", "notify", "db", "cache", "search"], labels).missing, ["ai", "notify", "search"]);

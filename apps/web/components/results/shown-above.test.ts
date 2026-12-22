@@ -39,3 +39,11 @@ test("a tilde drawing is seen the same way as the drawing above", () => {
   const tilde = "~~~mermaid\ngraph TD\nA-->B\n~~~";
   assert.deepEqual([...blocksShownAbove(tilde, { diagrams: 1 })], [[1, "The drawing is"]]);
 });
+
+test("a list that stands complete in a card above is left out as well", () => {
+  const text = "Risks:\n1. one\n2. two\n\n```mermaid\ngraph TD\nA-->B\n```";
+  assert.deepEqual([...blocksShownAbove(text, { diagrams: 1, lists: new Map([[2, "The list is"]]) })].sort(), [
+    [2, "The list is"],
+    [5, "The drawing is"],
+  ]);
+});

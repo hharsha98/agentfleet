@@ -5,7 +5,7 @@
 // person must decide) two plain buttons say what each one does. Rollback and
 // reset live behind "More", each with a confirmation.
 
-import { useState, type ReactNode } from "react";
+import { useEffect, useRef, useState, type ReactNode } from "react";
 
 import { Button } from "@/components/kit";
 import { Icon } from "@/components/landing/icons";
@@ -323,10 +323,16 @@ function Confirmations({
   onRollback: () => void;
   onReset: () => void;
 }) {
+  const box = useRef<HTMLDivElement>(null);
+  // The menu is at the top of the panel, this question at its end: bring it up, or the press seems to do nothing.
+  useEffect(() => {
+    box.current?.scrollIntoView({ block: "center" });
+    box.current?.focus({ preventScroll: true });
+  }, [confirm]);
   if (confirm !== "rollback" && confirm !== "reset") return null;
   const isRollback = confirm === "rollback";
   return (
-    <div role="alertdialog" aria-label="Please confirm" className="mt-6 rounded-xl border border-hue-amber/30 bg-hue-amber/[0.07] p-4">
+    <div ref={box} tabIndex={-1} role="alertdialog" aria-label="Please confirm" className="kit-focus mt-6 rounded-xl border border-hue-amber/30 bg-hue-amber/[0.07] p-4">
       <p className="text-sm text-foreground">
         {isRollback
           ? `Go back to the earlier playbook${rollbackTo ? ` (version ${rollbackTo.generation})` : ""}? The team will follow it again. The newer one stays in the history.`

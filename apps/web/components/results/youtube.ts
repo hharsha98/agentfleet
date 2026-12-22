@@ -1,11 +1,14 @@
 // Finds YouTube links in an answer and turns each one into a video card:
-// real thumbnail, title, and (when the answer or the search result lists
-// them next to the link) channel, length and views. Pure text parsing, no
-// network. Nothing is invented: a field that is not in the text stays empty.
+// real thumbnail, title, and (when the search result or the answer lists
+// them) channel, length and views. What the search result says comes first:
+// it is YouTube's own wording. Pure text parsing, no network. Nothing is
+// invented: a field that is not in the text stays empty.
 
 import type { ToolData } from "@/lib/tool-data";
 
+import { namesNothing } from "./page-name";
 import { urlKey } from "./source-match";
+import { cellUnder, isTableLine, tableRowAt } from "./table-row";
 
 export type YoutubeVideo = {
   id: string;
@@ -48,24 +51,37 @@ function stripMarkdown(text: string): string {
     .trim();
 }
 
-function firstMatch(text: string, res: RegExp[]): string | undefined {
-  for (const re of res) {
-    const m = re.exec(text);
-    const v = m?.[1]?.trim().replace(/[\s,;:\-–—|]+$/, "");
-    if (v && v.length >= 2 && v.length <= 60) return v;
-  }
-  return undefined;
+/** "4:30" as it is, "3 h 09 m" as "3 h 9 min", so that it reads as time and can be sorted. */
+function tidyLength(text: string): string | undefined {
+  const clock = LENGTH_RE.exec(text)?.[1];
+  if (clock) return clock;
+  const h = /(\d+)\s*h(?:ours?|rs?)?(?![a-z])/i.exec(text)?.[1];
+  const min = /(\d+)\s*m(?:in(?:ute)?s?)?(?![a-z])/i.exec(text)?.[1];
+  return [h && `${Number(h)} h`, min && `${Number(min)} min`].filter(Boolean).join(" ") || undefined;
 }
 
 const NAME = "([^,\\n(\\u00b7\\u2014|]+?)";
 const END = "(?=\\s*(?:,|\\(|\\u00b7|\\u2014|\\||\\s-\\s|\\.(?=\\s|$)|$))";
+const CHANNEL_RES: { re: RegExp; fits: (name: string, at: number) => boolean }[] = [
+  // "step by step" names no channel. A name in small letters ("by codebasics") counts right after the title.
+  { re: new RegExp(`\\bby\\s+${NAME}${END}`, "i"), fits: (n, at) => /^[\p{Lu}\d]/u.test(n) || (at === 0 && !/\s/.test(n)) },
+  { re: new RegExp(`\\bchannel:\\s*${NAME}${END}`, "i"), fits: () => true },
+  // "from scratch" is no channel either.
+  { re: new RegExp(`\\bfrom\\s+${NAME}${END}`, "i"), fits: (n) => /^[\p{Lu}\d]/u.test(n) },
+];
 
 function parseChannel(text: string): string | undefined {
-  return firstMatch(text, [
-    new RegExp(`\\bby\\s+${NAME}${END}`, "i"),
-    new RegExp(`\\bchannel:\\s*${NAME}${END}`, "i"),
-    new RegExp(`\\bfrom\\s+${NAME}${END}`, "i"),
-  ]);
+  for (const { re, fits } of CHANNEL_RES) {
+    const m = re.exec(text);
+    const v = m?.[1]?.trim().replace(/[\s,;:\-–—|]+$/, "");
+    if (m && v && v.length >= 2 && v.length <= 60 && fits(v, m.index)) return v;
+  }
+  return undefined;
+}
+
+/** What a table cell says: a link's own words stay, unlike in stripMarkdown. */
+function plainCell(cell: string | undefined): string | undefined {
+  return cell?.replace(/\[([^\]]*)\]\([^)]*\)/g, "$1").replace(/\*\*|__|`/g, "").replace(/\s+/g, " ").trim() || undefined;
 }
 
 /** The lines that make up the list item (or paragraph) around line `i`. */
@@ -126,10 +142,10 @@ function metaFromData(results: (ToolData | undefined)[]): Map<string, Meta> {
 export function extractYoutubeVideos(
   answer: string,
   previews: string[] = [],
-  known: (ToolData | undefined)[] = [],
+  results: (ToolData | undefined)[] = [],
 ): YoutubeVideo[] {
   if (!answer) return [];
-  const fromPreview = new Map([...metaFromPreviews(previews), ...metaFromData(known)]);
+  const known = new Map([...metaFromPreviews(previews), ...metaFromData(results)]);
   const lines = answer.split("\n");
   const videos: YoutubeVideo[] = [];
   const seen = new Set<string>();
@@ -141,13 +157,16 @@ export function extractYoutubeVideos(
       if (!id || seen.has(id)) continue;
       seen.add(id);
 
-      const item = itemLines(lines, i).join(" ");
+      const row = tableRowAt(lines, i);
+      // A table row stands for itself, even when its columns do not line up.
+      const item = isTableLine(line) ? line : itemLines(lines, i).join(" ");
 
-      // Title: the markdown link text when it is words, else the first bold run.
-      let title: string | undefined;
-      for (const lm of item.matchAll(/\[([^\]\n]{1,200})\]\((https?:\/\/[^)\s]+)\)/g)) {
-        if (youtubeId(lm[2]) === id && !/^https?:\/\//i.test(lm[1].trim())) {
-          title = lm[1].replace(/\*\*/g, "").trim();
+      // Title: its own column, else the markdown link text when it is words, else the first bold run.
+      let title: string | undefined = plainCell(cellUnder(row, /title|^video|name/i));
+      for (const lm of title ? [] : item.matchAll(/\[([^\]\n]{1,200})\]\((https?:\/\/[^)\s]+)\)/g)) {
+        const words = lm[1].replace(/\*\*/g, "").trim();
+        if (youtubeId(lm[2]) === id && !/^https?:\/\//i.test(words) && !namesNothing(words)) {
+          title = words;
           break;
         }
       }
@@ -157,18 +176,19 @@ export function extractYoutubeVideos(
       // Text that follows the title is where channel, length and views live.
       const afterTitle = bold ? item.slice((bold.index ?? 0) + bold[0].length) : item;
       const flat = stripMarkdown(afterTitle);
-      const channel = parseChannel(flat);
-      const length = LENGTH_RE.exec(flat)?.[1];
-      const viewsRaw = VIEWS_RE.exec(flat)?.[1];
+      const channel = plainCell(cellUnder(row, /channel|creator|author/i)) ?? (row ? undefined : parseChannel(flat));
+      const length = tidyLength(cellUnder(row, /length|duration|time/i) ?? "") ?? LENGTH_RE.exec(flat)?.[1];
+      const viewsCell = /\d[\d,.]*\s?[KMBkmb]?/.exec(cellUnder(row, /views/i) ?? "")?.[0];
+      const viewsRaw = viewsCell ?? VIEWS_RE.exec(flat)?.[1];
 
-      const fallback = fromPreview.get(id);
+      const real = known.get(id);
       videos.push({
         id,
         url,
-        title: title || fallback?.title || stripMarkdown(item).slice(0, 80) || "YouTube video",
-        channel: channel ?? fallback?.channel,
-        length: length ?? fallback?.length,
-        views: viewsRaw ? `${viewsRaw.trim()} views` : fallback?.views,
+        title: real?.title || title || stripMarkdown(item).slice(0, 80) || "YouTube video",
+        channel: real?.channel ?? channel,
+        length: real?.length ?? length,
+        views: real?.views ?? (viewsRaw ? `${viewsRaw.trim()} views` : undefined),
         thumb: thumbnailUrl(id),
       });
     }

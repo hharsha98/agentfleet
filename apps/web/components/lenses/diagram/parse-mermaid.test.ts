@@ -24,6 +24,22 @@ test("reads direction, nodes and a simple link", () => {
   assert.deepEqual(edgePairs(d), ["A>B"]);
 });
 
+test("a part without a label of its own shows a readable name", () => {
+  // Word for word what a free model drew for the online shop.
+  const d = ok("flowchart TD\n    Web_app --> Login\n    Login --> API_gateway\n    subgraph Data_layer\n    API_gateway --> File_storage[user_files]\n    end");
+  assert.deepEqual(
+    d.nodes.map((n) => [n.id, n.label]),
+    [
+      ["Web_app", "Web app"],
+      ["Login", "Login"],
+      ["API_gateway", "API gateway"],
+      ["File_storage", "user_files"],
+    ],
+  );
+  assert.equal(d.groups[0].label, "Data layer");
+  assert.deepEqual(edgePairs(d), ["Web_app>Login", "Login>API_gateway", "API_gateway>File_storage"]);
+});
+
 test("graph TD means top to bottom, and TB is the default", () => {
   assert.equal(ok("graph TD\nA-->B").direction, "TB");
   assert.equal(ok("flowchart\nA-->B").direction, "TB");
@@ -90,6 +106,44 @@ test("link text in both spellings", () => {
   );
   assert.equal(d.edges[2].style, "dotted");
   assert.equal(d.edges[3].style, "thick");
+});
+
+test("the usual slips of language models still draw", () => {
+  // Word for word from a free model: one ">" too many after the text.
+  const real = ok(
+    "graph LR\n    A[Search Agent] -->|gathered data|> B[Read Agent]\n    B -->|processed data|> C[Write Agent]\n    C -->|final report|> D[Output]\n    style A fill:#f9f,stroke:#333,stroke-width:4px",
+  );
+  assert.deepEqual(real.nodes.map((n) => n.label), ["Search Agent", "Read Agent", "Write Agent", "Output"]);
+  assert.deepEqual(real.edges.map((e) => [e.from, e.to, e.label]), [
+    ["A", "B", "gathered data"],
+    ["B", "C", "processed data"],
+    ["C", "D", "final report"],
+  ]);
+  assert.equal(real.skipped, 0);
+
+  const slips = ok("flowchart TD\nA -> B\nB --sends data--> C\nC --> D: saves the file\nD → E\nE --x F\nF(Backend (Python)) --> G[Queue [fast]]");
+  assert.deepEqual(slips.edges.map((e) => [e.from, e.to, e.label]), [
+    ["A", "B", undefined],
+    ["B", "C", "sends data"],
+    ["C", "D", "saves the file"],
+    ["D", "E", undefined],
+    ["E", "F", undefined],
+    ["F", "G", undefined],
+  ]);
+  assert.deepEqual(slips.nodes.slice(-2).map((n) => n.label), ["Backend (Python)", "Queue [fast]"]);
+  assert.equal(slips.skipped, 0);
+
+  // A part may carry a word that also starts a styling line, and arrows never end up inside a name.
+  const words = ok("flowchart TD\nClick --> Page\nstyle Page fill:#fff\nPage→Shop\nShop => Cart\nCart -- Pay\nclass Pay important\nPay((Done (paid)))");
+  assert.deepEqual(words.nodes.map((n) => n.id), ["Click", "Page", "Shop", "Cart", "Pay"]);
+  assert.deepEqual(words.edges.map((e) => [e.from, e.to, e.arrow]), [
+    ["Click", "Page", true],
+    ["Page", "Shop", true],
+    ["Shop", "Cart", true],
+    ["Cart", "Pay", false],
+  ]);
+  assert.equal(words.nodes[4].label, "Done (paid)");
+  assert.equal(words.skipped, 0);
 });
 
 test("chains and & lists make every pair", () => {

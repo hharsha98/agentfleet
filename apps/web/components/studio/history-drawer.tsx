@@ -65,6 +65,12 @@ export function HistoryDrawer({
           </p>
         ) : null}
 
+        {problem ? (
+          <p className="sticky top-0 z-10 rounded-xl border border-hue-amber/30 bg-[#2a2115] px-3 py-2 text-[13px] text-foreground" role="alert">
+            {problem}
+          </p>
+        ) : null}
+
         {status === "failed" && items === null ? (
           <div role="alert" className="rounded-xl border border-hue-amber/30 bg-hue-amber/10 p-4">
             <p className="text-sm text-foreground">We could not load your past runs just now.</p>
@@ -167,11 +173,6 @@ export function HistoryDrawer({
           </ul>
         ) : null}
 
-        {problem ? (
-          <p className="text-[13px] text-hue-amber" role="status">
-            {problem}
-          </p>
-        ) : null}
       </div>
     </Drawer>
   );

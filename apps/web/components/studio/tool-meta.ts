@@ -2,6 +2,7 @@
 // source extraction from tool results and answers, small formatters.
 // No React here so the logic stays easy to reason about.
 
+import { namesNothing } from "@/components/results/page-name";
 import { toolWords } from "@/lib/studio-presets";
 import type { ToolData } from "@/lib/tool-data";
 
@@ -282,7 +283,7 @@ export function extractSources(previews: string[], answer: string, known: Source
   }
   // An address inside a code block (a chart's schema, a line of code) is not a source.
   const prose = answer.replace(/^[ \t]*(```|~~~)[\s\S]*?(?:^[ \t]*\1[ \t]*$|$(?![\s\S]))/gm, "");
-  for (const m of prose.matchAll(MD_LINK_RE)) add(m[2], m[1].trim());
+  for (const m of prose.matchAll(MD_LINK_RE)) add(m[2], namesNothing(m[1]) ? undefined : m[1].trim());
   for (const m of prose.matchAll(URL_RE)) add(m[0]);
   return [...map.values()];
 }

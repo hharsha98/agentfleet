@@ -30,6 +30,8 @@ export type LensShows = {
   diagrams?: number;
   charts?: boolean;
   queries?: boolean;
+  /** Lists the lens shows word for word as cards, by the line they start on, with the words left in their place. */
+  lists?: ReadonlyMap<number, string>;
   /** The list of sources. */
   sources?: boolean;
 };

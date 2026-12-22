@@ -9,6 +9,7 @@ import {
   hasStudioConfig,
   type AgentGroup,
 } from "@/lib/studio-presets";
+import { askedText } from "@/lib/asked-text";
 import { cutText, encodeText } from "@/lib/text-cut";
 
 /** A link that carries typed text: /path?key=text, cut safely (never half an emoji). */
@@ -113,7 +114,7 @@ export type ChatListItem = {
 
 /** A short, readable title for a saved chat: the first question, cut at a word. */
 export function chatTitle(item: Pick<ChatListItem, "preview" | "title">, max = 48): string {
-  const clean = (item.preview || item.title || "").replace(/^\[demo\]\s*/i, "").replace(/\s+/g, " ").trim();
+  const clean = askedText(item.preview || item.title || "").replace(/\s+/g, " ").trim();
   if (!clean) return "Untitled chat";
   if (clean.length <= max) return clean;
   const cut = cutText(clean, max);

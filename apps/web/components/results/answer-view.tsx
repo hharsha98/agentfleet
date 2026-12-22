@@ -15,7 +15,7 @@ import { FileCard } from "./file-card";
 import { messageParts, type MessageFile } from "./message-parts";
 import { SourceCards } from "./source-cards";
 import { withoutSourceList } from "./source-list";
-import { urlKey } from "./source-match";
+import { urlKey, urlKeysIn } from "./source-match";
 import { useLinkedHighlight, type LinkedHighlight } from "./use-linked-highlight";
 import { YoutubeCards } from "./youtube-cards";
 import { extractYoutubeVideos, type YoutubeVideo } from "./youtube";
@@ -40,9 +40,12 @@ export function useResultData(steps: Step[], answer: string, running: boolean): 
     [running, answer, previews, steps],
   );
   const plainSources = useMemo(() => {
-    const keys = new Set(videos.map((v) => urlKey(v.url)));
-    return sources.filter((s) => !keys.has(urlKey(s.url)));
-  }, [sources, videos]);
+    if (videos.length === 0) return sources;
+    // Beside video cards only links the answer names are sources. The rest came out of video descriptions.
+    const cards = new Set(videos.map((v) => urlKey(v.url)));
+    const named = urlKeysIn(answer);
+    return sources.filter((s) => !cards.has(urlKey(s.url)) && named.has(urlKey(s.url)));
+  }, [sources, videos, answer]);
   const link = useLinkedHighlight(
     steps,
     sources.map((s) => s.url),

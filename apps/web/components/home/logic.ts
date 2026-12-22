@@ -4,6 +4,7 @@
 // small numbers of the "Right now" strip. Tested in plain node.
 
 import { findAgents, type FinderAgent } from "@/lib/agent-finder";
+import { askedText } from "@/lib/asked-text";
 import type { RoomId } from "@/lib/rooms";
 import type { TrailItem, TrailKind } from "@/lib/trail";
 
@@ -150,7 +151,7 @@ export type PickUpItem = {
 };
 
 export function shortText(text: string, max = 60): string {
-  const clean = text.replace(/^\[demo\]\s*/i, "").replace(/\s+/g, " ").trim();
+  const clean = askedText(text).replace(/\s+/g, " ").trim();
   if (clean.length <= max) return clean;
   const cut = clean.slice(0, max);
   const at = cut.lastIndexOf(" ");

@@ -176,12 +176,13 @@ export function AgentEditDrawer({
             disabled={readOnly}
           />
         </Field>
-
-        <div>
-          <p className="mb-2 text-sm font-medium text-foreground">MCP servers</p>
-          <McpEditor servers={mcp} onChange={setMcp} disabled={readOnly} />
-        </div>
       </fieldset>
+
+      {/* Outside the fieldset, which would also switch off the explanation behind the words "MCP server". */}
+      <div className="mt-5">
+        <p className="mb-2 text-sm font-medium text-foreground">MCP servers</p>
+        <McpEditor servers={mcp} onChange={setMcp} disabled={readOnly} />
+      </div>
 
       {error ? (
         <p role="alert" className="mt-4 flex items-start gap-2 text-sm text-danger-soft">

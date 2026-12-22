@@ -186,17 +186,33 @@ function DocumentPre({ node, children }: Positioned) {
   return <CodeBlock lang={lang} code={code} />;
 }
 
+/** A line like "The main risks are:" goes together with its list, when a card above shows both. */
+function DocumentParagraph({ node, children }: Positioned) {
+  const { hidden } = useContext(DocumentParts);
+  if (node?.position && hidden.get(node.position.start.line) === "") return null;
+  return <p className="my-4 first:mt-0 last:mb-0">{children}</p>;
+}
+
+// `rest` keeps the number an ordered list starts with ("3." after a paragraph).
+function DocumentList({ ordered, node, children, ...rest }: Positioned & { ordered: boolean; start?: number }) {
+  const { hidden, anchorId } = useContext(DocumentParts);
+  const shown = node?.position ? hidden.get(node.position.start.line) : undefined;
+  if (shown) return <ShownAbove what={shown} anchorId={anchorId} />;
+  const Tag = ordered ? "ol" : "ul";
+  return (
+    <Tag {...rest} className={`my-4 space-y-2 pl-6 marker:text-muted first:mt-0 last:mb-0 ${ordered ? "list-decimal" : "list-disc"}`}>
+      {children}
+    </Tag>
+  );
+}
+
 const h2 = (props: Positioned) => <DocumentHeading level={2} {...props} />;
 const h3 = (props: Positioned) => <DocumentHeading level={3} {...props} />;
 
 const documentComponents: Components = {
-  p: ({ node: _node, ...props }) => <p className="my-4 first:mt-0 last:mb-0" {...props} />,
-  ul: ({ node: _node, ...props }) => (
-    <ul className="my-4 list-disc space-y-2 pl-6 marker:text-muted first:mt-0 last:mb-0" {...props} />
-  ),
-  ol: ({ node: _node, ...props }) => (
-    <ol className="my-4 list-decimal space-y-2 pl-6 marker:text-muted first:mt-0 last:mb-0" {...props} />
-  ),
+  p: DocumentParagraph,
+  ul: (props) => <DocumentList ordered={false} {...props} />,
+  ol: (props) => <DocumentList ordered {...props} />,
   h1: h2,
   h2,
   h3,

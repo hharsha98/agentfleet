@@ -8,8 +8,9 @@ import { useState } from "react";
 
 import { cx } from "@/components/kit/kit-logic";
 import { Icon } from "@/components/landing/icons";
-import { hostOf, type Source } from "@/components/studio/tool-meta";
+import type { Source } from "@/components/studio/tool-meta";
 
+import { pageName } from "./page-name";
 import type { LinkedHighlight } from "./use-linked-highlight";
 
 const INITIAL = 6;
@@ -53,10 +54,10 @@ export function SourceCards({ sources, link }: { sources: Source[]; link: Linked
                 </span>
                 <span className="min-w-0 flex-1">
                   <span className="line-clamp-2 break-words text-sm leading-snug text-foreground">
-                    {s.title || s.domain}
+                    {s.title || pageName(s.url)}
                   </span>
                   <span className="mt-0.5 block truncate font-mono text-[11px] text-muted">
-                    {s.title ? s.domain : hostOf(s.url)}
+                    {s.domain}
                   </span>
                   {s.snippet ? (
                     <span className="mt-1 line-clamp-2 break-words text-[13px] leading-snug text-muted">

@@ -53,9 +53,22 @@ export const SPACINGS: readonly Spacing[] = [
   { rowGap: 36, groupPad: 12 },
 ];
 
-const CHAR_W = 7.4;
 const LINE_H = 18;
-const ICON_SPACE = 30;
+/** Inside a box, beside the name: the padding, the picture, the gap and the border. */
+const BESIDE_NAME = 66;
+
+/** How wide a name is at 15 px, a little generous (measured in the browser: "i" 3.6 px, "e" 8.5 px, "W" 14.4 px). */
+function nameWidth(line: string): number {
+  let w = 0;
+  for (const c of line) {
+    if (/[ijl I.,:;'|!]/.test(c)) w += 4.2;
+    else if (/[ftr()[\]1/-]/.test(c)) w += 6;
+    else if (/[mwMW@%]/.test(c)) w += 13.8;
+    else if (/[a-z_+]/.test(c)) w += 8.8;
+    else w += 10.6;
+  }
+  return w;
+}
 
 /** Break a label into lines of about `max` characters at word boundaries. */
 export function wrapLabel(label: string, max = 24): string[] {
@@ -78,8 +91,7 @@ export function wrapLabel(label: string, max = 24): string[] {
 
 export function nodeSize(label: string, shape: Shape): { w: number; h: number; lines: string[] } {
   const lines = wrapLabel(label);
-  const longest = Math.max(...lines.map((l) => l.length), 4);
-  let w = Math.min(280, Math.max(128, longest * CHAR_W + 28 + ICON_SPACE));
+  let w = Math.min(340, Math.max(128, ...lines.map((l) => nameWidth(l) + BESIDE_NAME)));
   let h = 52 + (lines.length - 1) * LINE_H;
   if (shape === "diamond") {
     w += 36;

@@ -20,6 +20,7 @@ import {
   shorten,
   splitCitations,
   startFragment,
+  endFragment,
   type SearchResult,
 } from "./logic";
 import type { AskState } from "./use-ask";
@@ -202,8 +203,10 @@ function Finding({
   onOpen: () => void;
 }) {
   const { tone, label, step } = scoreFit(result.score, query, plainText(result.text));
-  const segments = highlightSegments(startFragment(plainText(result.text)), query);
   const total = doc?.chunk_count;
+  const body = startFragment(plainText(result.text));
+  const isLast = total !== undefined && result.ordinal + 1 >= total;
+  const segments = highlightSegments(isLast ? body : endFragment(body), query);
   return (
     <li className="py-5 first:pt-0 last:pb-0">
       <div className={`${flash ? styles.flash : ""} rounded-xl`}>

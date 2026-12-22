@@ -2,7 +2,7 @@ import assert from "node:assert/strict";
 import test from "node:test";
 
 import { chooseSides, curveBetween } from "./edge-geometry";
-import { flowWaves, layoutDiagram, wrapLabel, type Layout } from "./layout-diagram";
+import { flowWaves, layoutDiagram, nodeSize, wrapLabel, type Layout } from "./layout-diagram";
 import { parseMermaid } from "./parse-mermaid";
 
 function laid(src: string): Layout {
@@ -223,4 +223,17 @@ test("subgraphs that link in a circle still lay out", () => {
   const l = laid("flowchart TD\nsubgraph A\nx\nend\nsubgraph B\ny\nend\nx-->y\ny-->x");
   assert.equal(l.nodes.length, 2);
   noOverlap(l);
+});
+
+test("a name fits into its box, with the picture beside it", () => {
+  // Widths measured in the browser (15 px, medium). The rest of the box: 14 + 22 + 10 + 14, and the border.
+  const real: [string, number][] = [
+    ["Web app", 62],
+    ["Phone app", 74],
+    ["API gateway", 87],
+    ["Notifications", 89],
+    ["Load balancer", 100],
+    ["WWW MMM", 86],
+  ];
+  for (const [name, width] of real) assert.ok(nodeSize(name, "rect").w >= width + 62, `${name}: ${nodeSize(name, "rect").w}`);
 });

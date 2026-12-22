@@ -5,6 +5,7 @@
 import dynamic from "next/dynamic";
 
 import { lastQuery, lastTable } from "./analyst/chart-data";
+import { listsInCards } from "./architect/answer-parts";
 import { parseVerdict } from "./fact/verdict";
 import { parseCrm, parseNotes } from "./meeting/notes";
 import { parsePlan } from "./plan/plan";
@@ -47,7 +48,7 @@ const LENSES: Record<string, AgentLens> = {
     benchOwnStage: true,
     Lens: ArchitectLens,
     coversAnswer: () => false,
-    shows: () => ({ diagrams: 2 }),
+    shows: (run) => ({ diagrams: 2, lists: listsInCards(run.answer) }),
   },
   "youtube-research": {
     Bench: VideoBench,

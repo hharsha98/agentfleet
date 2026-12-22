@@ -769,6 +769,12 @@ function Board({
           {note}
         </span>
       </div>
+      {diagram.skipped > 0 ? (
+        <p className="text-[13px] text-muted">
+          {diagram.skipped === 1 ? "One line" : `${diagram.skipped} lines`} of the agent&apos;s drawing could not be read, so a part
+          or a link may be missing here. The diagram code has all of it.
+        </p>
+      ) : null}
     </div>
   );
 }

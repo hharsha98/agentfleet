@@ -75,3 +75,46 @@ test("duplicate links make one card, and answers without videos make none", () =
   assert.deepEqual(extractYoutubeVideos("No links here, only https://example.com/x"), []);
   assert.deepEqual(extractYoutubeVideos(""), []);
 });
+
+// Word for word from a free model: a table whose links all say "Watch", with a "|" inside a bold title.
+const TABLE = `**Ranked list**
+
+| # | Title | Channel | Length | Views* | What it teaches (one sentence) | Link |
+|---|-------|---------|--------|--------|--------------------------------|------|
+| **1** | **LangGraph Complete Course for Beginners** | freeCodeCamp.org | 3 h 09 m | 1.2 M | Starts at zero and walks you through building multi-step agents. | [Watch](https://www.youtube.com/watch?v=jGg_1h0qzaM) |
+| **2** | **Agentic AI Tutorial for Beginners | Langgraph Tutorial** | codebasics | 1 h 18 m | 397 K | Shows how to build basic agents from scratch, with practical examples. | [Watch](https://www.youtube.com/watch?v=CnXdddeZ4tQ) |
+| **3** | **LangGraph Explained for Beginners** | KodeKloud | 13 m | 276 K | Explains how LangGraph works. | [Watch](https://www.youtube.com/watch?v=cUfLrn3TM3M) |
+
+Watch them in this order.`;
+
+test("a table row gives its own title, channel, length and views", () => {
+  const videos = extractYoutubeVideos(TABLE);
+  assert.deepEqual(
+    videos.map((v) => [v.title, v.channel, v.length, v.views]),
+    [
+      ["LangGraph Complete Course for Beginners", "freeCodeCamp.org", "3 h 9 min", "1.2 M views"],
+      ["Agentic AI Tutorial for Beginners | Langgraph Tutorial", "codebasics", "1 h 18 min", "397 K views"],
+      ["LangGraph Explained for Beginners", "KodeKloud", "13 min", "276 K views"],
+    ],
+  );
+});
+
+test("a table with broken columns still never mixes up its rows", () => {
+  const broken = "| Video | Link |\n|---|---|\n| **Intro to RAG** | 12:05 | [Watch](https://youtu.be/abcdefghijk) |\n| **Deep dive** | 40:00 | [Watch](https://youtu.be/lmnopqrstuv) |";
+  assert.deepEqual(extractYoutubeVideos(broken).map((v) => [v.title, v.length]), [["Intro to RAG", "12:05"], ["Deep dive", "40:00"]]);
+});
+
+test("what YouTube itself said wins over how the answer put it", () => {
+  const known = [{ kind: "videos" as const, items: [{ url: "https://www.youtube.com/watch?v=abcdefghijk", title: "RAG in 10 Minutes", channel: "Agent Lab", length: "10:21", views: "5,000 views" }] }];
+  const [v] = extractYoutubeVideos("1. [RAG quick intro](https://youtu.be/abcdefghijk) by agents (10 min)", [], known);
+  assert.deepEqual([v.title, v.channel, v.length, v.views], ["RAG in 10 Minutes", "Agent Lab", "10:21", "5,000 views"]);
+});
+
+test("\"from scratch\" and \"by building\" are not channels", () => {
+  const [a] = extractYoutubeVideos("1. **LangGraph** https://youtu.be/aaaaaaaaaaa teaches agents from scratch, step by step.");
+  assert.equal(a.channel, undefined);
+  const [b] = extractYoutubeVideos("1. **LangGraph** https://youtu.be/bbbbbbbbbbb teaches agents by building a small bot, then a big one.");
+  assert.equal(b.channel, undefined);
+  const [c] = extractYoutubeVideos("1. **LangGraph** by codebasics, https://youtu.be/ccccccccccc");
+  assert.equal(c.channel, "codebasics");
+});

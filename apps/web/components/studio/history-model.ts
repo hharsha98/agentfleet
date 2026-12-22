@@ -1,6 +1,7 @@
 // What the "Past runs" drawer lists: short titles, duplicates folded into one
 // row ("ran 3 times"), and a search. Pure functions, tested in plain node.
 
+import { askedText } from "@/lib/asked-text";
 import { cutText } from "@/lib/text-cut";
 
 export type HistoryItem = {
@@ -26,7 +27,7 @@ export function shortTitle(text: string, max = 60): string {
 
 /** The first line of a history row, without the "[demo]" marker. */
 export function historyTitle(it: Pick<HistoryItem, "preview" | "title">): string {
-  const raw = (it.preview || it.title || "").trim().replace(/^\[demo\]\s*/i, "");
+  const raw = askedText(it.preview || it.title || "");
   // "New conversation" is the placeholder a run gets when it never got going.
   return raw && !/^new conversation$/i.test(raw) ? shortTitle(raw) : "Untitled run";
 }
@@ -50,7 +51,7 @@ export type HistoryGroup = {
 export function groupHistory(items: HistoryItem[]): HistoryGroup[] {
   const groups = new Map<string, HistoryItem[]>();
   for (const it of items) {
-    const key = norm((it.preview || it.title || "").replace(/^\[demo\]\s*/i, "")) || it.id;
+    const key = norm(askedText(it.preview || it.title || "")) || it.id;
     const list = groups.get(key);
     if (list) list.push(it);
     else groups.set(key, [it]);

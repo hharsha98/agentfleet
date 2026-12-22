@@ -130,6 +130,14 @@ export function startFragment(text: string): string {
   return space === -1 ? t : `… ${t.slice(space).trimStart()}`;
 }
 
+/** A passage cut in the middle of a word ends at its last whole word, marked with "…". */
+export function endFragment(text: string): string {
+  const t = text.trimEnd();
+  if (!/[\p{L}\p{N}]$/u.test(t)) return t;
+  const cut = t.search(/\s+\S+$/);
+  return cut === -1 ? t : `${t.slice(0, cut)} …`;
+}
+
 /** The first `n` words of a passage, for captions and page previews. */
 export function firstWords(text: string, n = 12): string {
   const words = text.replace(/[#*_`>]+/g, " ").split(/\s+/).filter(Boolean);

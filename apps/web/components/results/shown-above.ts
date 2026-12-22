@@ -1,4 +1,4 @@
-// Which code blocks of an answer a lens above the text already shows. Each one
+// Which blocks of an answer a lens above the text already shows. Each one
 // is left out of the text; the first of a kind leaves one short line behind,
 // so a sentence like "Here is the query:" does not end in nothing.
 
@@ -9,6 +9,8 @@ export type Shown = {
   diagrams?: number;
   charts?: boolean;
   queries?: boolean;
+  /** Lists that stand complete in a card, by the line they start on. */
+  lists?: ReadonlyMap<number, string>;
 };
 
 function kindOf(lang: string): "drawing" | "chart" | "query" | null {
@@ -21,7 +23,7 @@ function kindOf(lang: string): "drawing" | "chart" | "query" | null {
 
 /** Line of the block (from 1) to the words shown there; "" shows nothing. */
 export function blocksShownAbove(text: string, shown?: Shown): Map<number, string> {
-  const out = new Map<number, string>();
+  const out = new Map<number, string>(shown?.lists);
   if (!shown) return out;
   // Only a finished block counts: the drawing above reads closed blocks only.
   const blocks: { line: number; kind: "drawing" | "chart" | "query" }[] = [];

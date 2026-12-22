@@ -65,6 +65,14 @@ test("an address inside a code block is not a source", () => {
   assert.deepEqual(extractSources([], answer).map((s) => s.url), ["https://example.org/report", "https://example.com/more"]);
 });
 
+test("a link called Link gives the source no title, a named one does", () => {
+  const answer = "A review ([Link](https://example.org/articles/77)) and [Cohort studies explained](https://example.org/cohort).";
+  assert.deepEqual(extractSources([], answer).map((s) => s.title), [undefined, "Cohort studies explained"]);
+  // The name can come later, from a second mention.
+  const twice = "See [here](https://example.org/r). Again: [The yearly report](https://example.org/r)";
+  assert.deepEqual(extractSources([], twice).map((s) => s.title), ["The yearly report"]);
+});
+
 test("other tools fall back to the first line, empty to Done", () => {
   assert.equal(
     summarizeToolResult("fetch_url", "Could not read page: the site answered 404\nmore"),

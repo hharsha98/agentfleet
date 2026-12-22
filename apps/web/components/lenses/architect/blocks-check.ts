@@ -39,8 +39,17 @@ export function blocksInRequest(prompt: string): BlockId[] {
 
 export type BlocksCheck = { drawn: BlockId[]; missing: BlockId[] };
 
+/** "File_storage" and "APIGateway" as separate words. */
+function inWords(label: string): string {
+  return label
+    .replace(/_+/g, " ")
+    .replace(/([a-z\d])([A-Z])/g, "$1 $2")
+    .replace(/([A-Z])([A-Z][a-z])/g, "$1 $2");
+}
+
 export function checkBlocks(picked: readonly BlockId[], labels: readonly string[]): BlocksCheck {
-  const drawn = picked.filter((id) => labels.some((label) => ALSO[id].test(label)));
+  const names = labels.flatMap((label) => [label, inWords(label)]);
+  const drawn = picked.filter((id) => names.some((name) => ALSO[id].test(name)));
   return { drawn, missing: picked.filter((id) => !drawn.includes(id)) };
 }
 

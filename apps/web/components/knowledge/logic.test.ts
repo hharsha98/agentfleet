@@ -17,6 +17,7 @@ import {
   parseBlocks,
   parseSearchResponse,
   startFragment,
+  endFragment,
   previewLines,
   queryTerms,
   readingTime,
@@ -228,6 +229,12 @@ test("boldPieces and startFragment", () => {
   assert.equal(startFragment("ng date, the difference"), "… date, the difference");
   assert.equal(startFragment("The start"), "The start");
   assert.equal(startFragment("# Heading"), "# Heading");
+});
+
+test("a passage never ends in half a word", () => {
+  assert.equal(endFragment("Nobody needs to send a request.\n\nMembersh"), "Nobody needs to send a request. …");
+  assert.equal(endFragment("Refunds take 5 days."), "Refunds take 5 days.");
+  assert.equal(endFragment("Kettle"), "Kettle");
 });
 
 test("scoreFit lifts the label one step when the text shares the question's words", () => {

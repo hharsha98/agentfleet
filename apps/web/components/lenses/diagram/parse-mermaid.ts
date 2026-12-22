@@ -79,8 +79,9 @@ const OTHER_KINDS = new Set([
   "architecture-beta",
 ]);
 
+// A line of styling. "Click --> Page" is no styling: there the word names a part.
 const IGNORED_START =
-  /^(classDef|class|style|click|linkStyle|accTitle|accDescr|direction|title|%%)\b/i;
+  /^(classDef|class|style|click|linkStyle|accTitle|accDescr|direction|title)\b(?!\s*(?:[-=]{2}|-[.>]|\u2192|[[({&]))/i;
 
 // -- Text helpers -----------------------------------------------------------
 
@@ -109,6 +110,11 @@ export function cleanLabel(raw: string): string {
     .filter((l, i, all) => l || (i > 0 && i < all.length - 1))
     .join("\n");
   return s.trim();
+}
+
+/** `API_gateway` is a name for the computer. People read "API gateway". */
+function readableId(id: string): string {
+  return id.replace(/_+/g, " ").trim() || id;
 }
 
 /** Remove `%%` comments (not inside quotes) from one line. */
@@ -145,7 +151,8 @@ function splitStatements(line: string): string[] {
 
 // -- Node references --------------------------------------------------------
 
-const ID_RE = /^[\w\u00C0-\uFFFF]+(?:-[\w\u00C0-\uFFFF]+)*/;
+// Letters of every script, but no dashes and arrows (U+2000 to U+2BFF).
+const ID_RE = /^[\w\u00C0-\u1FFF\u2C00-\uFFFF]+(?:-[\w\u00C0-\u1FFF\u2C00-\uFFFF]+)*/;
 
 const OPENERS: { open: string; close: string; shape: Shape }[] = [
   { open: "(((", close: ")))", shape: "circle" },
@@ -163,6 +170,17 @@ const OPENERS: { open: string; close: string; shape: Shape }[] = [
   { open: "{", close: "}", shape: "diamond" },
   { open: ">", close: "]", shape: "flag" },
 ];
+
+/** Where a label ends. "Backend (Python)" may hold brackets of its own, so they are counted. */
+function closingAt(body: string, close: string): number {
+  let depth = 0;
+  for (let i = 0; i < body.length; i++) {
+    if (depth === 0 && body.startsWith(close, i)) return i;
+    if ("([{".includes(body[i])) depth++;
+    else if (")]}".includes(body[i])) depth = Math.max(0, depth - 1);
+  }
+  return body.indexOf(close);
+}
 
 type NodeRef = { id: string; label?: string; shape?: Shape; end: number };
 
@@ -185,7 +203,7 @@ function readNode(text: string, pos: number): NodeRef | null {
       const q = body.indexOf('"', 1);
       if (q >= 0) closeAt = body.indexOf(o.close, q + 1);
     } else {
-      closeAt = body.indexOf(o.close);
+      closeAt = closingAt(body, o.close);
     }
     if (closeAt < 0) continue;
     label = cleanLabel(body.slice(0, closeAt));
@@ -203,8 +221,9 @@ function readNode(text: string, pos: number): NodeRef | null {
 
 type LinkRead = { style: EdgeStyle; arrow: boolean; label?: string; end: number };
 
-const LINK_WITH_TEXT = /^(?:--|==|-\.)\s+(.+?)\s+(?:-->|==>|\.->|---|===|\.-)(?!>)/;
-const LINK_SIMPLE = /^(?:<)?(?:-{2,}>|={2,}>|-\.+->|-{3,}|={3,}|-\.+-|~{3,}|--[xo](?=\s))/;
+// Language models slip: "A -> B", "A --text--> B", "A -->|text|> B". The meaning is clear, so all of them count.
+const LINK_WITH_TEXT = /^(?:--|==|-\.)(?![-=.>]|[xo]\s)\s*(.+?)\s*(?:-->|==>|\.->|---|===|\.-)(?!>)/;
+const LINK_SIMPLE = /^<?(?:[-\u2013\u2014]+>|=+>|-\.+->|\u2192|--[xo](?=\s)|-{2,}|={3,}|-\.+-|~{3,})/;
 
 /** Read a link (with its text) starting at `pos`, skipping spaces first. */
 function readLink(text: string, pos: number): LinkRead | null {
@@ -230,10 +249,10 @@ function readLink(text: string, pos: number): LinkRead | null {
   const op = simple[0];
   if (/^~/.test(op)) return { style: "solid", arrow: false, end: p + op.length, label: "\u0000invisible" };
   const style: EdgeStyle = /=/.test(op) ? "thick" : /\./.test(op) ? "dotted" : "solid";
-  const arrow = op.endsWith(">") || /[xo]$/.test(op);
+  const arrow = /[>xo\u2192]$/.test(op);
   let end = p + op.length;
   let label: string | undefined;
-  const pipe = /^\s*\|([^|]*)\|/.exec(text.slice(end));
+  const pipe = /^\s*\|([^|]*)\|>?/.exec(text.slice(end));
   if (pipe) {
     label = cleanLabel(pipe[1]);
     end += pipe[0].length;
@@ -276,12 +295,12 @@ export function parseMermaid(source: string): ParseResult {
   const touch = (ref: NodeRef) => {
     let node = nodes.get(ref.id);
     if (!node) {
-      node = { id: ref.id, label: ref.id, shape: "rect", group: stack[stack.length - 1] };
+      node = { id: ref.id, label: readableId(ref.id), shape: "rect", group: stack[stack.length - 1] };
       nodes.set(ref.id, node);
     }
     if (ref.shape) {
       node.shape = ref.shape;
-      node.label = ref.label || ref.id;
+      node.label = ref.label || readableId(ref.id);
       defined.add(ref.id);
     }
   };
@@ -304,7 +323,10 @@ export function parseMermaid(source: string): ParseResult {
         } else {
           label = cleanLabel(spec);
           id = `sg_${groups.length + 1}`;
-          if (/^[\w\u00C0-\uFFFF-]+$/.test(spec)) id = spec;
+          if (/^[\w\u00C0-\uFFFF-]+$/.test(spec)) {
+            id = spec;
+            label = readableId(spec);
+          }
         }
         groups.push({ id, label: label || id, parent: stack[stack.length - 1] });
         stack.push(id);
@@ -343,8 +365,11 @@ export function parseMermaid(source: string): ParseResult {
         const link = readLink(stmt, pos);
         chain.push({ ids, link: link ?? undefined });
         if (!link) {
-          while (stmt[pos] === " ") pos++;
-          if (pos < stmt.length) ok = false;
+          // "A --> B: text" writes the text of the link behind it.
+          const behind = /^\s*:\s*(.+)$/.exec(stmt.slice(pos));
+          const last = chain[chain.length - 2]?.link;
+          if (behind && last) last.label ??= cleanLabel(behind[1]);
+          else if (stmt.slice(pos).trim()) ok = false;
           break;
         }
         pos = link.end;

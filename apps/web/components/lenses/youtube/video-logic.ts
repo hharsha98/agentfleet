@@ -3,11 +3,15 @@
 // answer, and composing the request. Nothing is invented: a missing length or
 // view count simply stays missing and sorts last.
 
+import { cellUnder, isTableLine, tableRowAt } from "@/components/results/table-row";
 import type { YoutubeVideo } from "@/components/results/youtube";
+import { cutText } from "@/lib/text-cut";
 
-/** "4:30" is 270 seconds, "1:02:03" is 3723. Null when it is not a length. */
+/** "4:30" is 270 seconds, "1:02:03" is 3723, "3 h 9 min" is 11340. Null when it is not a length. */
 export function lengthSeconds(length?: string): number | null {
   if (!length) return null;
+  const words = /^(?:(\d+) h)?\s*(?:(\d+) min)?$/.exec(length.trim());
+  if (words && (words[1] || words[2])) return Number(words[1] ?? 0) * 3600 + Number(words[2] ?? 0) * 60;
   const m = /^(?:(\d{1,2}):)?(\d{1,2}):(\d{2})$/.exec(length.trim());
   if (!m) return null;
   return Number(m[1] ?? 0) * 3600 + Number(m[2]) * 60 + Number(m[3]);
@@ -58,17 +62,25 @@ function plain(s: string): string {
 }
 
 const ITEM_START = /^\s*(?:\d+[.)]|[-*\u2022])\s/;
+const MAX_REASON = 220;
+
+function short(reason: string): string {
+  return reason.length <= MAX_REASON ? reason : `${cutText(reason, MAX_REASON).replace(/\s+\S*$/, "")} \u2026`;
+}
 
 /** The sentence in the answer that says what the video teaches or who it is for. */
 export function reasonFor(answer: string, video: YoutubeVideo): string | undefined {
   const lines = answer.split("\n");
   const at = lines.findIndex((l) => l.includes(video.id));
   if (at < 0) return undefined;
+  const cell = cellUnder(tableRowAt(lines, at), /teach|learn|what|why|about|summary|cover|best for|description|notes?/i);
+  if (cell) return short(plain(cell));
   let start = at;
   while (start > 0 && lines[start].trim() && !ITEM_START.test(lines[start])) start--;
   let end = at;
   while (end + 1 < lines.length && lines[end + 1].trim() && !ITEM_START.test(lines[end + 1])) end++;
-  const text = plain(lines.slice(start, end + 1).join(" ").replace(ITEM_START, ""));
+  const own = isTableLine(lines[at]) ? lines[at] : lines.slice(start, end + 1).join(" ");
+  const text = plain(own.replace(ITEM_START, ""));
   const title = plain(video.title);
   const rest = text.replace(title, " ").replace(video.channel ? new RegExp(video.channel.replace(/[.*+?^${}()|[\]\\]/g, "\\$&"), "g") : /$^/, " ");
   const cleaned = rest
@@ -80,8 +92,7 @@ export function reasonFor(answer: string, video: YoutubeVideo): string | undefin
     .map((s) => s.replace(/^[\s,;:|\-\u2014\u2013()]+|[\s,;:|\-\u2014\u2013()]+$/g, ""))
     .filter((s) => s.length >= 18 && !/^\d[\d:,.]*\s*(views?)?$/i.test(s) && !/\bviews\b/i.test(s));
   const best = sentences.sort((a, b) => b.length - a.length)[0];
-  if (!best) return undefined;
-  return best.length > 220 ? `${best.slice(0, 217).trimEnd()}...` : best;
+  return best ? short(best) : undefined;
 }
 
 // -- The bench --------------------------------------------------------------
