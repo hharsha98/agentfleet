@@ -6,7 +6,7 @@
 
 import { useMemo, useState } from "react";
 
-import { CopyButton, DownloadButton, Segmented } from "@/components/kit";
+import { CopyButton, DownloadButton, ScrollBox, Segmented } from "@/components/kit";
 import { Icon } from "@/components/landing/icons";
 
 import type { LensProps } from "../types";
@@ -32,7 +32,7 @@ const KIND_LABEL: Record<ChartKind, string> = { bar: "Bars", line: "Line", donut
 
 function DataTable({ table }: { table: TableData }) {
   return (
-    <div className="w-0 min-w-full overflow-x-auto rounded-xl border border-hairline">
+    <ScrollBox label="The rows" className="w-0 min-w-full rounded-xl border border-hairline">
       <table className="w-full min-w-[20rem] border-collapse text-sm">
         <thead>
           <tr className="bg-white/[0.04] text-left text-muted">
@@ -55,7 +55,7 @@ function DataTable({ table }: { table: TableData }) {
           ))}
         </tbody>
       </table>
-    </div>
+    </ScrollBox>
   );
 }
 

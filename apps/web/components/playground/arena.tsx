@@ -10,6 +10,7 @@ import { useEffect, useRef, useState } from "react";
 import { Button, TextInput, Toggle } from "@/components/kit";
 import { Icon } from "@/components/landing/icons";
 import { LitButton, Stage, type StageNode, type StageState } from "@/components/room";
+import { useMedia } from "@/lib/use-media";
 
 import { clockText, modelFace, type DuelVerdict } from "./duel-logic";
 import type { AgentChoice } from "./task-panel";
@@ -245,6 +246,8 @@ export function Arena({
   canSurprise: boolean;
 }) {
   const running = phase === "running";
+  // On a phone the start button sits under the models, so they stand higher: a long name may take two lines.
+  const y = useMedia("(max-width: 639px)") ? 30 : 40;
   const nodes: StageNode[] = [
     {
       id: "a",
@@ -252,7 +255,7 @@ export function Arena({
       icon: hidden ? "eye" : "sparkle",
       hue: "blue",
       x: 18,
-      y: 40,
+      y,
       size: "lg",
       state: a.state,
       caption: hidden
@@ -265,7 +268,7 @@ export function Arena({
       icon: hidden ? "eye" : "sparkle",
       hue: "violet",
       x: 82,
-      y: 40,
+      y,
       size: "lg",
       state: b.state,
       caption: hidden

@@ -17,7 +17,7 @@ import { AGENT_VISUALS, hueForSlug } from "@/components/agent-visual";
 import { Icon, type Hue, type IconName } from "@/components/landing/icons";
 import { tapWords, useTouch } from "@/lib/touch";
 
-import { linkGeometry, linkTooShort, type Point } from "./stage-layout";
+import { linkGeometry, linkTooShort, NAME_LIMIT, nameRoom, STAGE_SIZES, stageScale, type Point } from "./stage-layout";
 
 export type StageState = "idle" | "active" | "done" | "failed" | "waiting" | "dim";
 
@@ -40,6 +40,10 @@ export type StageNode = {
   caption?: string;
   /** A short text on the tile's corner, for example a count. */
   badge?: string;
+  /** The widest its name may get, in percent of the picture. Without it only the edges count. */
+  nameWidth?: number;
+  /** Keep the name on one line and end it with "…" when there is no room. */
+  oneLine?: boolean;
   href?: string;
 };
 
@@ -73,13 +77,8 @@ export type StageProps = {
   footer?: ReactNode;
 };
 
-// Three tile scales, picked from the stage's own width: a phone-sized stage
-// gets one size smaller, a wide one gets bigger tiles so it never looks empty.
-const SIZES = {
-  small: { tile: { sm: 34, md: 40, lg: 54 }, icon: { sm: 16, md: 19, lg: 26 } },
-  normal: { tile: { sm: 40, md: 54, lg: 78 }, icon: { sm: 18, md: 24, lg: 34 } },
-  roomy: { tile: { sm: 46, md: 62, lg: 88 }, icon: { sm: 20, md: 27, lg: 38 } },
-} as const;
+/** A finger needs this much, also where the tile is drawn smaller. */
+const FINGER = 44;
 const RADIUS = { sm: 13, md: 16, lg: 24 } as const;
 
 const STATE_TEXT: Record<StageState, string> = {
@@ -125,6 +124,8 @@ type NodeViewProps = {
   dim: number;
   iconPx: number;
   compact: boolean;
+  /** The room the name has, in pixels. Null until the picture is measured. */
+  room: number | null;
   hideLabel: boolean;
   selected: boolean;
   selectable: boolean;
@@ -139,6 +140,7 @@ function NodeView({
   dim,
   iconPx,
   compact,
+  room,
   hideLabel,
   selected,
   selectable,
@@ -171,8 +173,10 @@ function NodeView({
     onFocus: () => onHover(node.id),
     onBlur: () => onHover(null),
   };
+  const widest = size === "lg" ? NAME_LIMIT.lg : compact ? NAME_LIMIT.phone : NAME_LIMIT.md;
   const inner = (
     <>
+      {dim < FINGER ? <span aria-hidden className="absolute" style={{ inset: (dim - FINGER) / 2 }} /> : null}
       <span className="stage-tile relative flex items-center justify-center" style={tileStyle} data-state={state}>
         {state === "active" ? (
           <span
@@ -207,10 +211,10 @@ function NodeView({
       {hideLabel ? null : (
         <span
           aria-hidden
-          className={`stage-label pointer-events-none absolute left-1/2 top-full mt-2 w-max -translate-x-1/2 px-1.5 py-0.5 text-center leading-tight text-foreground ${
-            node.size === "lg" ? "max-w-[13rem]" : compact ? "max-w-[5.25rem]" : "max-w-[8.5rem]"
-          } ${compact ? "text-[12px]" : "text-[13px]"
-          }`}
+          className={`stage-label pointer-events-none absolute left-1/2 top-full mt-2 w-max -translate-x-1/2 overflow-hidden text-ellipsis px-1.5 py-0.5 text-center leading-tight text-foreground ${
+            compact ? "text-[12px]" : "text-[13px]"
+          } ${node.oneLine ? "whitespace-nowrap" : ""}`}
+          style={{ maxWidth: room === null ? widest : Math.min(widest, room) }}
         >
           {node.label}
         </span>
@@ -350,7 +354,7 @@ export function Stage({
   }, [tilt]);
 
   const compact = box.w > 0 && box.w < 480;
-  const scale = compact ? SIZES.small : box.w >= 880 ? SIZES.roomy : SIZES.normal;
+  const scale = STAGE_SIZES[stageScale(box.w)];
   const sizes = scale.tile;
   const icons = scale.icon;
   const controlled = selectedId !== undefined;
@@ -487,6 +491,7 @@ export function Stage({
               dim={sizes[node.size ?? "md"]}
               iconPx={icons[node.size ?? "md"]}
               compact={compact}
+              room={box.w > 0 ? nameRoom(node.x, box.w, node.nameWidth) : null}
               hideLabel={hideLabels || node.quiet === true}
               selected={selected === node.id}
               selectable={Boolean(onSelect)}

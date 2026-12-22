@@ -4,6 +4,7 @@ import ReactMarkdown from "react-markdown";
 import type { Components } from "react-markdown";
 import remarkGfm from "remark-gfm";
 
+import { ScrollBox } from "@/components/kit/scroll-box";
 import { ChartBlock, CodeBlock, MermaidBlock, OnItsWay, ShownAbove } from "@/components/results/doc-blocks";
 import { readFences } from "@/components/results/fences";
 import { extractHeadings } from "@/components/results/markdown-toc";
@@ -66,16 +67,19 @@ const components: Components = {
       {...props}
     />
   ),
-  pre: ({ node: _node, ...props }) => (
-    <pre
-      className="my-2 overflow-x-auto rounded border border-hairline bg-surface-2 p-2 font-mono text-xs leading-relaxed [&>code]:bg-transparent [&>code]:p-0 [&>code]:text-xs"
-      {...props}
-    />
+  pre: ({ children }) => (
+    <ScrollBox
+      as="pre"
+      label="Code"
+      className="my-2 rounded border border-hairline bg-surface-2 p-2 font-mono text-xs leading-relaxed [&>code]:bg-transparent [&>code]:p-0 [&>code]:text-xs"
+    >
+      {children}
+    </ScrollBox>
   ),
   table: ({ node: _node, ...props }) => (
-    <div className="my-2 overflow-x-auto">
+    <ScrollBox label="Table" className="my-2">
       <table className="border-collapse text-xs" {...props} />
-    </div>
+    </ScrollBox>
   ),
   th: ({ node: _node, ...props }) => (
     <th className="border border-hairline px-2 py-1 text-left font-semibold" {...props} />
@@ -230,9 +234,9 @@ const documentComponents: Components = {
   ),
   pre: DocumentPre,
   table: ({ node: _node, ...props }) => (
-    <div className="my-6 overflow-x-auto rounded-xl border border-hairline">
+    <ScrollBox label="Table" className="my-6 rounded-xl border border-hairline">
       <table className="w-full border-collapse text-[15px]" {...props} />
-    </div>
+    </ScrollBox>
   ),
   thead: ({ node: _node, ...props }) => <thead className="bg-white/[0.04]" {...props} />,
   th: ({ node: _node, ...props }) => (

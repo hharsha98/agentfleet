@@ -6,7 +6,7 @@
 
 import { useMemo, useState } from "react";
 
-import { Chip, CopyButton } from "@/components/kit";
+import { Chip, CopyButton, ScrollBox } from "@/components/kit";
 
 import { capitalFirst } from "../shared/sentence";
 import type { LensProps } from "../types";
@@ -86,7 +86,7 @@ export function ReviewLens({ run }: LensProps) {
       {code && marks.size > 0 ? (
         <div className="min-w-0 rounded-xl border border-hairline bg-[#0d0d13]">
           <p className="border-b border-hairline px-4 py-2.5 text-[13px] text-muted">Your code. Tap a dot to jump to its finding.</p>
-          <div className="w-0 min-w-full overflow-x-auto py-2 font-mono text-[13px] leading-[22px]">
+          <ScrollBox label="Your code" className="w-0 min-w-full py-2 font-mono text-[13px] leading-[22px]">
             {code.map((text, idx) => {
               const n = idx + 1;
               const sev = marks.get(n);
@@ -115,7 +115,7 @@ export function ReviewLens({ run }: LensProps) {
                 </div>
               );
             })}
-          </div>
+          </ScrollBox>
         </div>
       ) : null}
 

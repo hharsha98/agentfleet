@@ -87,8 +87,8 @@ export function TeamPicture() {
   const pos = useMemo(
     () =>
       waves([["goal"], ["planner"], ["research", "writer", "check"], ["result"]], {
-        from: 10,
-        to: 90,
+        from: 12,
+        to: 88,
         top: 15,
         bottom: 75,
       }),

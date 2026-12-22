@@ -6,7 +6,7 @@
 
 import { useEffect, useRef, useState } from "react";
 
-import { Button } from "@/components/kit";
+import { Button, ScrollBox } from "@/components/kit";
 import { apiFetch } from "@/lib/api";
 
 import { BenchSection, RequestFold, RunBar } from "../shared/bench-parts";
@@ -80,7 +80,7 @@ function TablePeek({ tables }: { tables: DemoTable[] }) {
         {t.rowCount ? ` ${t.rowCount.toLocaleString("en-US")} rows` : ""}
         {t.minDate && t.maxDate ? `, from ${t.minDate} to ${t.maxDate}.` : "."}
       </p>
-      <div className="w-0 min-w-full overflow-x-auto rounded-xl border border-hairline">
+      <ScrollBox label="Sample rows" className="w-0 min-w-full rounded-xl border border-hairline">
         <table className="w-full min-w-[26rem] border-collapse text-[13px]">
           <thead>
             <tr className="bg-white/[0.04] text-left text-muted">
@@ -103,7 +103,7 @@ function TablePeek({ tables }: { tables: DemoTable[] }) {
             ))}
           </tbody>
         </table>
-      </div>
+      </ScrollBox>
       <dl className="grid gap-x-4 gap-y-1 text-[13px] sm:grid-cols-2">
         {t.columns.map((c) => (
           <div key={c.name} className="flex gap-2">

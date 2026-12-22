@@ -16,9 +16,7 @@ import type { LinkedHighlight } from "@/components/results/use-linked-highlight"
 import { getsFor, type Skill } from "@/lib/studio-copy";
 
 import type { Recording, RunState } from "./run-state";
-import { buildStage, chipUrlFor, stepChips, spokenDuration, storyItems, summaryLine, type ToolInfo } from "./stage-model";
-
-const STAGE_HEIGHT = "clamp(300px, 34vw, 390px)";
+import { buildStage, spokenDuration, storyItems, summaryLine, type ToolInfo } from "./stage-model";
 
 export function LiveStage({
   agent,
@@ -45,7 +43,7 @@ export function LiveStage({
   onWatch: () => void;
   /** The opening of a recorded answer, shown as the sample result. */
   excerpt: string | null;
-  /** Phones: fewer source chips around each tool. */
+  /** Phones: smaller tiles, and the sources stand below the picture. */
   compact: boolean;
   /** Sits right under the stage, before the story (the error panel). */
   afterStage?: ReactNode;
@@ -67,24 +65,15 @@ export function LiveStage({
     skills,
     run,
     idleCaption,
-    chipsPerTool: 3,
-    maxChips: 8,
     compact,
   });
 
-  // A source card under the stage points at its chip while it is hovered.
-  const hovered = model.nodes.find((n) => {
-    if (!n.id.startsWith("src:")) return false;
-    const url = chipUrlFor(run, tools, n.id);
-    return url !== null && link.sourceActive(url);
-  });
-  const selectedId = hovered?.id ?? pinned;
-  const chipRow = compact
-    ? run.steps.flatMap(stepChips).filter((c, i, all) => all.findIndex((o) => o.key === c.key) === i).slice(0, 8)
-    : [];
+  // A source card under the stage points at its tile while it is hovered.
+  const hovered = Object.keys(model.pages).find((id) => model.pages[id].some((url) => link.sourceActive(url)));
+  const selectedId = hovered ?? pinned;
 
   function press(id: string) {
-    const url = id.startsWith("src:") ? chipUrlFor(run, tools, id) : null;
+    const url = model.pages[id]?.[0];
     if (url) {
       window.open(url, "_blank", "noopener,noreferrer");
       return;
@@ -136,7 +125,7 @@ export function LiveStage({
             nodes={model.nodes}
             links={model.links}
             caption={model.caption}
-            height={STAGE_HEIGHT}
+            height={model.height}
             rings={compact ? 1 : 2}
             selectedId={selectedId}
             onSelect={press}
@@ -151,9 +140,9 @@ export function LiveStage({
 
           {afterStage ? <div className="mt-6">{afterStage}</div> : null}
 
-          {compact && chipRow.length > 0 ? (
+          {model.below.length > 0 ? (
             <ul className="mt-3 flex list-none flex-wrap gap-2 p-0" aria-label="Sources it found">
-              {chipRow.map((c) => (
+              {model.below.map((c) => (
                 <li key={c.key}>
                   {c.url ? (
                     <a href={c.url} target="_blank" rel="noopener noreferrer" className="kit-focus inline-flex min-h-10 items-center gap-1.5 rounded-full border border-hue-green/30 bg-hue-green/10 px-3 text-[13px] text-foreground">

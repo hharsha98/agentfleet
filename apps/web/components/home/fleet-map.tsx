@@ -94,7 +94,7 @@ function PhoneRows() {
       {MAP_GROUPS.map((g) => (
         <section key={g.id} aria-label={g.label}>
           <h3 className="mb-3 px-1 text-sm font-medium text-muted">{g.label}</h3>
-          <ul className="room-noscrollbar -mx-4 my-0 flex list-none snap-x gap-3 overflow-x-auto px-4 pb-2">
+          <ul className="room-noscrollbar -mx-4 my-0 flex list-none snap-x scroll-px-4 gap-3 overflow-x-auto px-4 pb-2">
             {g.rooms.map((id) => {
               const room = roomById(id);
               return (

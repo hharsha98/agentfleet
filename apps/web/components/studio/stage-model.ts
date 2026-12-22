@@ -6,9 +6,11 @@
 import type { IconName } from "@/components/landing/icons";
 import type { StageLink, StageNode, StageState } from "@/components/room/stage";
 import type { StoryItem } from "@/components/room/story";
+import { urlKey } from "@/components/results/source-match";
 import type { Skill } from "@/lib/studio-copy";
 
 import type { Recording, RunState, Step } from "./run-state";
+import { planStage } from "./stage-places";
 import { extractSources, formatDuration, hostOf, isNotConnected, toolKind, toPastTense } from "./tool-meta";
 
 // -- The tools an agent can use ------------------------------------------------------------------
@@ -84,7 +86,7 @@ function clip(text: string, max: number): string {
   return t.length > max ? `${t.slice(0, max - 1).trimEnd()}…` : t;
 }
 
-/** What a finished tool step brought back, as small chips. */
+/** What a finished tool step brought back, piece by piece. */
 export function stepChips(step: Step): Chip[] {
   if (step.kind !== "tool" || step.status !== "done") return [];
   const data = step.data;
@@ -143,12 +145,49 @@ export function stepChips(step: Step): Chip[] {
   return [];
 }
 
+/** One website, video channel, file or table a run used. Several pages of one website are one source. */
+export type FoundSource = Chip & {
+  /** Every page of it, in the order they came up. The first one opens on a press. */
+  urls: string[];
+};
+
+function sourceKey(c: Chip): string {
+  return c.url ? `site:${c.label.toLowerCase()}` : c.key;
+}
+
+export function foundSources(run: RunState): FoundSource[] {
+  const out = new Map<string, FoundSource>();
+  for (const step of run.steps) {
+    for (const c of stepChips(step)) {
+      const key = sourceKey(c);
+      const known = out.get(key);
+      if (!known) out.set(key, { ...c, key, urls: c.url ? [c.url] : [] });
+      else if (c.url && !known.urls.some((u) => urlKey(u) === urlKey(c.url as string))) known.urls.push(c.url);
+    }
+  }
+  return [...out.values()].map((s) => {
+    if (s.urls.length < 2) return s;
+    const what = s.icon === "play" ? "videos" : "pages";
+    return { ...s, caption: clip(`${s.urls.length} ${what} from ${s.label}. The first: ${s.caption}`, 150) };
+  });
+}
+
 // -- The stage ------------------------------------------------------------------------------------
 
-export type StageModel = { nodes: StageNode[]; links: StageLink[]; caption: string };
+export type StageModel = {
+  nodes: StageNode[];
+  links: StageLink[];
+  caption: string;
+  /** CSS height of the picture. More tools need more rows. */
+  height: string;
+  /** The addresses behind each source tile, by tile id. */
+  pages: Record<string, string[]>;
+  /** What was found but has no room in the picture: it stands in a row below. */
+  below: FoundSource[];
+};
 
 const AGENT_ID = "agent";
-
+const MAX_BELOW = 8;
 
 function toolState(tile: ToolInfo, steps: Step[]): StageState {
   const mine = steps.filter((s) => s.kind === "tool" && s.tool && tile.raw.includes(s.tool));
@@ -177,16 +216,12 @@ export function buildStage(args: {
   skills: Skill[];
   run: RunState;
   idleCaption: string;
-  /** How many source chips to show next to each tool. */
-  chipsPerTool?: number;
-  maxChips?: number;
-  /** A phone: the agent on top, its tools in a row below, and no chips on the stage. */
+  /** A phone: smaller tiles, and the sources stand below the picture. */
   compact?: boolean;
 }): StageModel {
   const { agent, tools, skills, run, idleCaption } = args;
-  const compact = args.compact ?? false;
-  const perTool = compact ? 0 : (args.chipsPerTool ?? 3);
-  const maxChips = args.maxChips ?? 7;
+  const hasTools = tools.length > 0;
+  const plan = planStage(hasTools ? tools.length : skills.length, { compact: args.compact ?? false, sources: hasTools });
   const active = run.status === "running";
   const runningTool = run.steps.some((s) => s.kind === "tool" && s.status === "running");
 
@@ -199,129 +234,91 @@ export function buildStage(args: {
           ? "active"
           : "idle";
 
-  const hasTools = tools.length > 0;
-  const surround = hasTools ? tools.length : skills.length;
-  // A small tree: the agent on top, what it can use in a row below, and what
-  // each tool found underneath that tool. Orbits looked nicer but their
-  // labels and source chips collided whenever the stage was not very wide.
-  // With a single tool the two stand side by side instead.
-  const pair = surround === 1;
-  const agentX = pair ? 30 : 50;
-  const agentY = pair ? 42 : compact ? 23 : 26;
-  const places: { x: number; y: number }[] = pair
-    ? [{ x: 70, y: 42 }]
-    : Array.from({ length: surround }, (_, i) => ({
-        x: compact ? 20 + (60 * i) / (surround - 1) : 15 + (70 * i) / (surround - 1),
-        y: surround > 3 ? (i % 2 === 0 ? (compact ? 62 : 52) : compact ? 80 : 64) : compact ? 66 : 56,
-      }));
-
   const nodes: StageNode[] = [
     {
       id: AGENT_ID,
       label: agent.name,
       agentSlug: agent.slug,
-      x: agentX,
-      y: agentY,
+      ...plan.agent,
       size: "lg",
+      oneLine: true,
       state: agentState,
       caption: `${agent.name} reads your request, decides what it needs and writes the answer.`,
     },
   ];
   const links: StageLink[] = [];
+  const pages: Record<string, string[]> = {};
 
-  if (hasTools) {
-    tools.forEach((tile, i) => {
-      const state = toolState(tile, run.steps);
-      nodes.push({
-        id: `tool:${tile.id}`,
-        label: tile.label,
-        icon: tile.icon,
-        x: places[i].x,
-        y: places[i].y,
-        size: "md",
-        state,
-        caption: tile.caption,
-      });
-      links.push({
-        from: AGENT_ID,
-        to: `tool:${tile.id}`,
-        state: state === "active" ? "active" : state === "done" ? "done" : "idle",
-        bend: i % 2 === 0 ? 6 : -6,
-      });
-    });
-
-    // Chips: what each finished tool brought back, pushed outward from the agent.
-    let chipCount = 0;
-    tools.forEach((tile, ti) => {
-      const origin = places[ti];
-      const found: Chip[] = [];
-      const seen = new Set<string>();
-      for (const s of run.steps) {
-        if (!s.tool || !tile.raw.includes(s.tool)) continue;
-        for (const c of stepChips(s)) {
-          if (!seen.has(c.key)) {
-            seen.add(c.key);
-            found.push(c);
-          }
-        }
-      }
-      const shown = found.slice(0, Math.min(perTool, Math.max(0, maxChips - chipCount)));
-      shown.forEach((c, ci) => {
-        const x = Math.min(90, Math.max(11, origin.x + (ci - (shown.length - 1) / 2) * 17));
-        const y = Math.min(86, origin.y + 28);
-        const id = `src:${tile.id}:${ci}`;
-        nodes.push({
-          id,
-          label: c.label,
-          icon: c.icon,
-          hue: "green",
-          x,
-          y,
-          size: "sm",
-          state: "done",
-          caption: c.caption,
-        });
-        links.push({ from: `tool:${tile.id}`, to: id, state: "done" });
-        chipCount += 1;
-      });
-    });
-  } else {
+  if (!hasTools) {
     skills.forEach((s, i) => {
       nodes.push({
         id: `skill:${i}`,
         label: s.label,
         icon: (["list-checks", "layers", "shield"] as const)[i % 3],
-        x: places[i].x,
-        y: places[i].y,
+        ...plan.items[i],
         size: "md",
         state: "idle",
         caption: s.caption,
       });
       links.push({ from: AGENT_ID, to: `skill:${i}`, state: run.status === "done" ? "done" : "idle", bend: i % 2 === 0 ? 6 : -6 });
     });
+    return { nodes, links, caption: stageCaption(run, idleCaption), height: plan.height, pages, below: [] };
   }
 
-  return { nodes, links, caption: stageCaption(run, idleCaption) };
-}
+  tools.forEach((tile, i) => {
+    const state = toolState(tile, run.steps);
+    nodes.push({
+      id: `tool:${tile.id}`,
+      label: tile.label,
+      icon: tile.icon,
+      ...plan.items[i],
+      size: "md",
+      state,
+      caption: tile.caption,
+    });
+    links.push({
+      from: AGENT_ID,
+      to: `tool:${tile.id}`,
+      state: state === "active" ? "active" : state === "done" ? "done" : "idle",
+      bend: i % 2 === 0 ? 6 : -6,
+    });
+  });
 
-/** The address behind a source chip node id, for opening it. */
-export function chipUrlFor(run: RunState, tools: ToolInfo[], nodeId: string): string | null {
-  const m = /^src:([^:]+):(\d+)$/.exec(nodeId);
-  if (!m) return null;
-  const tile = tools.find((t) => t.id === m[1]);
-  if (!tile) return null;
-  const found: Chip[] = [];
-  const seen = new Set<string>();
-  for (const s of run.steps) {
-    if (!s.tool || !tile.raw.includes(s.tool)) continue;
-    for (const c of stepChips(s)) {
-      if (!seen.has(c.key)) {
-        seen.add(c.key);
-        found.push(c);
+  const sources = foundSources(run);
+  if (plan.slots.length === 0) {
+    return { nodes, links, caption: stageCaption(run, idleCaption), height: plan.height, pages, below: sources.slice(0, MAX_BELOW) };
+  }
+
+  // The steps are read in the order they happened. A new source takes the free
+  // place nearest to the tool that brought it and keeps it, so nothing jumps
+  // while a run goes on. A later tool that uses the same source gets a line to it.
+  const byKey = new Map(sources.map((s) => [s.key, s]));
+  const placed = new Map<string, string>();
+  const free = [...plan.slots];
+  const filled = tools.map(() => 0);
+  for (const step of run.steps) {
+    const ti = tools.findIndex((t) => step.tool !== undefined && t.raw.includes(step.tool));
+    if (ti < 0) continue;
+    for (const c of stepChips(step)) {
+      const key = sourceKey(c);
+      const source = byKey.get(key);
+      if (!source) continue;
+      let id = placed.get(key);
+      if (id === undefined) {
+        if (filled[ti] >= plan.perTool || free.length === 0) continue;
+        const near = free.reduce((a, b) => (Math.abs(b.x - plan.items[ti].x) < Math.abs(a.x - plan.items[ti].x) ? b : a));
+        free.splice(free.indexOf(near), 1);
+        filled[ti] += 1;
+        id = `src:${placed.size}`;
+        placed.set(key, id);
+        pages[id] = source.urls;
+        nodes.push({ id, label: source.label, icon: source.icon, hue: "green", ...near, size: "sm", oneLine: true, state: "done", caption: source.caption });
       }
+      const from = `tool:${tools[ti].id}`;
+      if (!links.some((l) => l.from === from && l.to === id)) links.push({ from, to: id, state: "done" });
     }
   }
-  return found[Number(m[2])]?.url ?? null;
+  return { nodes, links, caption: stageCaption(run, idleCaption), height: plan.height, pages, below: [] };
 }
 
 // -- The story --------------------------------------------------------------------------------------

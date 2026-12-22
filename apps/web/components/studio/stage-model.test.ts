@@ -6,9 +6,9 @@ import type { ChatFrame } from "@/lib/chat-stream";
 import { applyFrame, beginRun, IDLE_RUN, type RunState } from "./run-state";
 import {
   buildStage,
-  chipUrlFor,
   describeTools,
   excerptOf,
+  foundSources,
   spokenDuration,
   stageCaption,
   stepChips,
@@ -80,27 +80,72 @@ test("a finished tool turns done and its sources pop out beside it", () => {
   ]);
   const m = buildStage({ agent: { slug: "x", name: "X" }, tools, skills, run, idleCaption: "" });
   assert.equal(m.nodes.find((n) => n.id === "tool:web")?.state, "done");
-  const chips = m.nodes.filter((n) => n.id.startsWith("src:web"));
+  const chips = m.nodes.filter((n) => n.id.startsWith("src:"));
   assert.deepEqual(chips.map((c) => c.label), ["heise.de", "acea.auto"]);
   assert.equal(m.nodes[0].state, "active");
-  assert.equal(chipUrlFor(run, tools, "src:web:1"), "https://acea.auto/b");
+  assert.deepEqual(chips.map((c) => m.pages[c.id]), [["https://www.heise.de/a"], ["https://acea.auto/b"]]);
   for (const n of m.nodes) {
     assert.ok(n.x >= 0 && n.x <= 100 && n.y >= 0 && n.y <= 100, `${n.id} off stage`);
   }
 });
 
-test("chips are capped per tool and overall", () => {
-  const many = {
-    kind: "links" as const,
-    items: Array.from({ length: 9 }, (_, i) => ({ title: `T${i}`, url: `https://s${i}.example.org/` })),
-  };
+const found = (...urls: string[]) => ({ kind: "links" as const, items: urls.map((url) => ({ title: `About ${url}`, url })) });
+const page = (url: string): ChatFrame[] => [
+  { type: "tool_call", name: "fetch_url", arguments: { url } },
+  { type: "tool_result", name: "fetch_url", preview: "The text of the page" },
+];
+const three = describeTools(["web_search", "fetch_url", "search_documents"]);
+const stageOf = (run: RunState, extra: Partial<Parameters<typeof buildStage>[0]> = {}) =>
+  buildStage({ agent: { slug: "x", name: "X" }, tools: three, skills, run, idleCaption: "", ...extra });
+const sites = (m: ReturnType<typeof buildStage>) => m.nodes.filter((n) => n.id.startsWith("src:"));
+
+test("a page that was found and then opened is one tile with a line from both tools", () => {
   const run = play([
     { type: "tool_call", name: "web_search", arguments: {} },
-    { type: "tool_result", name: "web_search", preview: "", data: many },
-    { type: "done" },
+    { type: "tool_result", name: "web_search", preview: "", data: found("https://a.org/1", "https://b.org/1") },
+    ...page("https://www.a.org/1/"),
   ]);
-  const m = buildStage({ agent: { slug: "x", name: "X" }, tools, skills, run, idleCaption: "", chipsPerTool: 2 });
-  assert.equal(m.nodes.filter((n) => n.id.startsWith("src:")).length, 2);
+  const m = stageOf(run);
+  assert.deepEqual(sites(m).map((n) => n.label), ["a.org", "b.org"]);
+  assert.deepEqual(m.links.filter((l) => l.to === sites(m)[0].id).map((l) => l.from), ["tool:web", "tool:page"]);
+});
+
+test("several pages of one website share a tile and the words say how many", () => {
+  const run = play([
+    { type: "tool_call", name: "web_search", arguments: {} },
+    { type: "tool_result", name: "web_search", preview: "", data: found("https://a.org/1", "https://a.org/2", "https://b.org/1") },
+  ]);
+  const all = foundSources(run);
+  assert.deepEqual(all.map((s) => [s.label, s.urls.length]), [["a.org", 2], ["b.org", 1]]);
+  assert.match(all[0].caption, /^2 pages from a\.org\. The first: About/);
+  assert.equal(sites(stageOf(run)).length, 2);
+});
+
+test("each tool gets its share of the places, and a tile never moves later", () => {
+  const search: ChatFrame[] = [
+    { type: "tool_call", name: "web_search", arguments: {} },
+    { type: "tool_result", name: "web_search", preview: "", data: found(...Array.from({ length: 9 }, (_, i) => `https://s${i}.org/`)) },
+  ];
+  const early = sites(stageOf(play(search)));
+  assert.equal(early.length, 2);
+  const late = sites(stageOf(play([...search, ...page("https://new.org/"), ...page("https://s7.org/")])));
+  assert.deepEqual(late.map((n) => n.label), ["s0.org", "s1.org", "new.org", "s7.org"]);
+  assert.deepEqual(late.slice(0, 2).map((n) => n.x), early.map((n) => n.x));
+  assert.equal(new Set(late.map((n) => n.x)).size, 4);
+});
+
+test("on a phone and with many tools the finds stand below the picture instead", () => {
+  const run = play([
+    { type: "tool_call", name: "web_search", arguments: {} },
+    { type: "tool_result", name: "web_search", preview: "", data: links },
+  ]);
+  const phone = stageOf(run, { compact: true });
+  assert.equal(sites(phone).length, 0);
+  assert.deepEqual(phone.below.map((s) => s.label), ["heise.de", "acea.auto"]);
+  const many = stageOf(run, { tools: describeTools(["web_search", "fetch_url", "search_documents", "sql_query"]) });
+  assert.equal(sites(many).length, 0);
+  assert.equal(many.below.length, 2);
+  assert.deepEqual(stageOf(run).below, []);
 });
 
 test("an agent without tools shows its skills and keeps them calm", () => {

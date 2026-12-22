@@ -6,7 +6,7 @@
 
 import { useMemo, useRef, useState } from "react";
 
-import { Toggle } from "@/components/kit";
+import { ScrollBox, Toggle } from "@/components/kit";
 import { Icon } from "@/components/landing/icons";
 import { LitButton, RoomPanel } from "@/components/room";
 
@@ -209,7 +209,7 @@ function EmailDetail({
         <div className="mt-6">
           <h4 className="text-sm font-medium text-foreground">Why it was marked this way</h4>
           <p className="mt-1 text-[13px] text-muted">Each mark comes from yes or no questions about the reply.</p>
-          <div className="mt-3 overflow-x-auto">
+          <ScrollBox label="Question by question" className="mt-3">
             <table className="w-full min-w-[420px] text-left text-sm">
               <thead>
                 <tr className="text-[13px] text-muted">
@@ -238,7 +238,7 @@ function EmailDetail({
                 ))}
               </tbody>
             </table>
-          </div>
+          </ScrollBox>
           {newResult?.judge?.note ? (
             <p className="mt-3 text-[13px] leading-snug text-muted">
               A short AI judgement of tone and clarity said: {newResult.judge.note}

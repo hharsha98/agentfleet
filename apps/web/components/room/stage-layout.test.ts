@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 
-import { column, linkGeometry, linkTooShort, orbit, row, waves } from "./stage-layout";
+import { column, linkGeometry, linkTooShort, nameRoom, orbit, row, stageScale, waves } from "./stage-layout";
 
 test("orbit starts at 12 o'clock and spreads evenly", () => {
   const pts = orbit(4, { cx: 50, cy: 50, rx: 30, ry: 30 });
@@ -52,4 +52,23 @@ test("a bent link uses a curve and keeps its ends off the tiles", () => {
 test("tiles that nearly touch have no room for a link", () => {
   assert.equal(linkTooShort({ x: 0, y: 0 }, { x: 30, y: 0 }, 20, 20), true);
   assert.equal(linkTooShort({ x: 0, y: 0 }, { x: 120, y: 0 }, 20, 20), false);
+});
+
+test("a name gets less room the closer its tile stands to the edge", () => {
+  assert.equal(nameRoom(50, 400), 392);
+  assert.equal(nameRoom(90, 358), 63);
+  assert.equal(nameRoom(10, 358), nameRoom(90, 358));
+  assert.equal(nameRoom(99, 300), 52, "never narrower than a short word");
+});
+
+test("a name also stops before its neighbour's place", () => {
+  assert.equal(nameRoom(31, 720, 19), 130);
+  assert.equal(nameRoom(50, 720, 100), 712);
+});
+
+test("the tile size follows the width of the picture", () => {
+  assert.equal(stageScale(0), "normal", "not measured yet");
+  assert.equal(stageScale(342), "small");
+  assert.equal(stageScale(480), "normal");
+  assert.equal(stageScale(880), "roomy");
 });

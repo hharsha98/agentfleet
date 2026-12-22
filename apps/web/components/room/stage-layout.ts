@@ -19,6 +19,32 @@ export function orbit(
   });
 }
 
+// Three tile scales, picked from the stage's own width: a phone-sized stage
+// gets one size smaller, a wide one gets bigger tiles so it never looks empty.
+export const STAGE_SIZES = {
+  small: { tile: { sm: 34, md: 40, lg: 54 }, icon: { sm: 16, md: 19, lg: 26 } },
+  normal: { tile: { sm: 40, md: 54, lg: 78 }, icon: { sm: 18, md: 24, lg: 34 } },
+  roomy: { tile: { sm: 46, md: 62, lg: 88 }, icon: { sm: 20, md: 27, lg: 38 } },
+} as const;
+
+/** A width of 0 means "not measured yet". */
+export function stageScale(width: number): keyof typeof STAGE_SIZES {
+  if (width > 0 && width < 480) return "small";
+  return width >= 880 ? "roomy" : "normal";
+}
+
+/** The widest a name gets anywhere, in pixels. */
+export const NAME_LIMIT = { lg: 208, md: 136, phone: 84 } as const;
+
+/**
+ * How wide the name of the tile at `x` percent may get, in pixels: it stays
+ * inside the picture and, when `share` percent is given, off its neighbour.
+ */
+export function nameRoom(x: number, width: number, share = 100): number {
+  const toEdge = (Math.min(x, 100 - x) / 100) * width;
+  return Math.max(52, Math.floor(Math.min(2 * toEdge - 8, share < 100 ? (share / 100) * width - 6 : Infinity)));
+}
+
 /** Tiles in a horizontal line. One tile sits in the middle of the span. */
 export function row(count: number, opts: { y?: number; from?: number; to?: number } = {}): Point[] {
   const { y = 50, from = 12, to = 88 } = opts;

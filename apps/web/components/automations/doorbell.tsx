@@ -14,6 +14,7 @@ import {
 import {
   Button,
   CopyButton,
+  ScrollBox,
   Skeleton,
   TextArea,
   TextInput,
@@ -542,9 +543,9 @@ function DoorbellRow({
               </code>
               .
             </p>
-            <pre className="overflow-x-auto rounded-lg border border-hairline bg-surface-0/50 px-3 py-2 font-mono text-xs leading-relaxed text-foreground">
+            <ScrollBox as="pre" label="Example call" className="rounded-lg border border-hairline bg-surface-0/50 px-3 py-2 font-mono text-xs leading-relaxed text-foreground">
               {curl}
-            </pre>
+            </ScrollBox>
             <CopyButton text={curl} label="Copy example" />
           </div>
         </details>

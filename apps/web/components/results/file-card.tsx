@@ -3,7 +3,7 @@
 // Code or a document inside a chat answer: its first lines, a copy button and
 // "Open" for all of it. While it is being written, the newest lines show.
 
-import { Button, CopyButton } from "@/components/kit";
+import { Button, CopyButton, ScrollBox } from "@/components/kit";
 import { cx } from "@/components/kit/kit-logic";
 import { Icon } from "@/components/landing/icons";
 import { MessageMarkdown } from "@/components/message-markdown";
@@ -40,9 +40,9 @@ export function FileCard({ file, writing = false, onOpen }: { file: MessageFile;
           <MessageMarkdown text={preview} />
         </div>
       ) : (
-        <pre className={cx("m-0 overflow-x-auto px-4 py-3 font-mono text-[13px] leading-relaxed text-foreground/95", fade)}>
+        <ScrollBox as="pre" label="The file" className={cx("m-0 px-4 py-3 font-mono text-[13px] leading-relaxed text-foreground/95", fade)}>
           <code>{preview}</code>
-        </pre>
+        </ScrollBox>
       )}
     </figure>
   );
