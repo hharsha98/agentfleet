@@ -66,6 +66,16 @@ def test_filter_relevant_rows_drops_weak_matches() -> None:
     assert len(filter_relevant_rows(rows, 0.0)) == 3
 
 
+def test_shared_word_share_counts_the_words_that_carry_the_question() -> None:
+    from app.tools import shared_word_share
+
+    note = "The harbour ferry leaves at nine."
+    assert shared_word_share("When does the ferry leave?", note) == 1.0
+    assert shared_word_share("When does the ferry sink?", note) == 0.5
+    assert shared_word_share("What is the capital of Peru?", note) == 0.0
+    assert shared_word_share("Who was there?", note) == 0.0  # only filler words
+
+
 def test_fetch_errors_are_plain_english() -> None:
     import httpx
 

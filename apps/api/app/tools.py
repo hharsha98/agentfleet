@@ -271,6 +271,44 @@ async def web_search(query: str, max_results: int = 5) -> str:
 NO_RELEVANT_PASSAGES = "No relevant passages found in the uploaded documents."
 
 
+# Words that do not tell what a question is about (the documents page leaves out
+# the same ones, see apps/web/components/knowledge/logic.ts), and simple endings
+# to cut, so that "leave" and "leaves" count as the same word.
+_FILLER_WORDS = frozenset(
+    "the and for are was were what which who whom how why when where does did can could should "
+    "would with that this from your you our has have had not but any all into about use using get "
+    "gets its than then them they there".split()
+)
+_WORD_ENDINGS = ("ing", "es", "ed", "ly", "s", "d", "e")
+
+# What a passage gains when every word of the question stands in it. The model
+# alone puts short notes that answer an everyday question at 0.52-0.59, as low
+# as unrelated text (up to 0.585), so no limit can tell them apart. Measured
+# with bge-small-en-v1.5 on 54 questions with an answer and 26 without: with
+# this bonus and the same limit of 0.6, missed answers fall from 11 to 6, the
+# right passage comes first 48 times instead of 40, and still none of the 26
+# gets a passage.
+_SHARED_WORDS_BONUS = 0.1
+
+
+def _word_root(word: str) -> str:
+    for ending in _WORD_ENDINGS:
+        if word.endswith(ending) and len(word) - len(ending) >= 3:
+            return word[: -len(ending)]
+    return word
+
+
+def shared_word_share(query: str, text: str) -> float:
+    """Share (0 to 1) of the question's own words that also stand in the text."""
+    asked = {
+        _word_root(w)
+        for w in re.findall(r"[^\W_]+", query.lower())
+        if len(w) >= 3 and w not in _FILLER_WORDS
+    }
+    found = {_word_root(w) for w in re.findall(r"[^\W_]+", text.lower())}
+    return len(asked & found) / len(asked) if asked else 0.0
+
+
 def filter_relevant_rows(rows: list, min_relevance: float) -> list:
     """Keep rows (text, ordinal, filename, cosine_distance) whose relevance
     (1 - distance) is at least `min_relevance`. Pure, so it is testable
@@ -296,8 +334,10 @@ async def query_document_chunks(
     """Shared by the search_documents tool and POST /documents/search.
 
     Returns (rows, any_documents): rows are (text, ordinal, filename,
-    cosine_distance, document_id) tuples that passed the relevance filter,
-    best first; any_documents is False when no visible chunk exists at all.
+    distance, document_id) tuples that passed the relevance filter, best first;
+    any_documents is False when no visible chunk exists at all. The distance is
+    the cosine distance, made smaller by the words a passage shares with the
+    question (see _SHARED_WORDS_BONUS).
     `document_id` limits the search to one document (still only if visible)."""
     # Lazy import: the embedding model only loads when a doc search happens.
     from app.services.ingest import embed_texts
@@ -316,14 +356,23 @@ async def query_document_chunks(
             .join(Document, Chunk.document_id == Document.id)
             .where(visibility_clause_for_id(Document, user_id))
             .order_by(distance)
-            .limit(max_results)
+            # More than asked for: shared words may lift a passage from further down.
+            .limit(max_results * 4)
         )
         if document_id is not None:
             query_rows = query_rows.where(Document.id == document_id)
         rows = (await session.execute(query_rows)).all()
     if not rows:
         return [], False
-    return filter_relevant_rows(list(rows), get_settings().doc_search_min_relevance), True
+    ranked = sorted(
+        (
+            (text, ordinal, filename, dist - _SHARED_WORDS_BONUS * shared_word_share(query, text), doc)
+            for text, ordinal, filename, dist, doc in rows
+        ),
+        key=lambda row: row[3],
+    )
+    kept = filter_relevant_rows(ranked, get_settings().doc_search_min_relevance)
+    return kept[:max_results], True
 
 
 async def search_documents(

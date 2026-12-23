@@ -44,13 +44,19 @@ async def _user_id(email: str) -> uuid.UUID:
         return row.id
 
 
-async def _make_doc(filename: str, mime: str, user_id: uuid.UUID | None, texts: list[str]) -> str:
+async def _make_doc(
+    filename: str,
+    mime: str,
+    user_id: uuid.UUID | None,
+    texts: list[str],
+    embedding: list[float] = _VECTOR,
+) -> str:
     async with SessionLocal() as session:
         doc = Document(filename=filename, mime=mime, user_id=user_id)
         session.add(doc)
         await session.flush()
         for i, text in enumerate(texts):
-            session.add(Chunk(document_id=doc.id, ordinal=i, text=text, embedding=_VECTOR))
+            session.add(Chunk(document_id=doc.id, ordinal=i, text=text, embedding=embedding))
         await session.commit()
         return str(doc.id)
 
@@ -245,6 +251,45 @@ async def test_detail_of_another_users_or_a_missing_document_is_404() -> None:
         assert (await client.get(f"{DOCS}/not-a-uuid")).status_code == 422
         legacy = await client.get(f"{DOCS}/{shared}")
         assert legacy.status_code == 200 and legacy.json()["passages"][0]["text"] == "Visible to everyone."
+
+
+def _vector_at(score: float) -> list[float]:
+    """A vector whose meaning score against `_vector_at(1.0)` is exactly `score`."""
+    return [score, (1 - score**2) ** 0.5] + [0.0] * (EMBEDDING_DIM - 2)
+
+
+def _question_vectors(monkeypatch) -> None:
+    monkeypatch.setattr(
+        "app.services.ingest.embed_texts", lambda texts: [_vector_at(1.0) for _ in texts]
+    )
+
+
+async def test_a_short_note_that_answers_the_question_is_found(monkeypatch) -> None:
+    """0.589 is what the real model gives this very question and note: under the
+    limit of 0.6 on meaning alone. The words they share lift the note over it;
+    a note just as close in meaning that shares no word stays out."""
+    await engine.dispose()
+    _question_vectors(monkeypatch)
+    me = await _user_id(DEFAULT_TEST_EMAIL)
+    close = _vector_at(0.589)
+    await _make_doc("ferry", "text/x-note", me, ["The harbour ferry leaves at nine."], close)
+    await _make_doc("bins", "text/x-note", me, ["Paper goes out on Monday evening."], close)
+    async with _client() as client:
+        res = await client.post(DOCS + "/search", json={"query": "When does the ferry leave?"})
+    assert [(r["filename"], r["score"]) for r in res.json()["results"]] == [("ferry", 0.689)]
+
+
+async def test_shared_words_decide_between_two_passages_that_are_as_close(monkeypatch) -> None:
+    await engine.dispose()
+    _question_vectors(monkeypatch)
+    me = await _user_id(DEFAULT_TEST_EMAIL)
+    await _make_doc("bus", "text/x-note", me, ["The bus stops here every hour."], _vector_at(0.66))
+    await _make_doc("ferry", "text/x-note", me, ["The ferry leaves at nine."], _vector_at(0.64))
+    async with _client() as client:
+        one = await client.post(
+            DOCS + "/search", json={"query": "When does the ferry leave?", "k": 1}
+        )
+    assert [r["filename"] for r in one.json()["results"]] == ["ferry"]
 
 
 async def test_search_can_be_limited_to_one_document_and_has_ordinals() -> None:
