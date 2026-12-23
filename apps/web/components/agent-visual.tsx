@@ -20,7 +20,7 @@ const HUES: Hue[] = ["blue", "violet", "cyan", "amber", "green", "red"];
 // colour and its pattern must be two readings of one identity, and a second
 // hash function would let them drift. Unchanged arithmetic (`* 31 + charCode`,
 // coerced to int32 each step), so every existing slug keeps the exact hue it
-// had — agent-board.tsx and workflow/nodes.tsx import hueForSlug separately
+// had — other files import hueForSlug separately
 // and would visibly disagree with the tile if this shifted by one.
 function hashSlug(slug: string): number {
   let hash = 0;

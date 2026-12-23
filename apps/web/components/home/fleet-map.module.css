@@ -1,0 +1,10 @@
+/* The stage fades a tile with an opacity rule on the tile's wrapper, but the
+   entrance animation keeps that wrapper at full opacity. So the map fades the
+   parts inside it instead. */
+.map :global(.stage-node[data-state="dim"]) :global(.stage-tile),
+.map :global(.stage-node[data-state="dim"]) :global(.stage-label) {
+  opacity: 0.3;
+}
+.map :global(.stage-label) {
+  transition: opacity var(--dur-base) var(--ease-out);
+}

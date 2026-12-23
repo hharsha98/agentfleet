@@ -7,25 +7,27 @@ import { test, expect } from "@playwright/test";
 
 test("sending a message streams an assistant reply and shows a usage line", async ({ page }) => {
   await page.goto("/chat");
-  await page.getByRole("button", { name: "Creative Writer" }).click();
+  await page.getByRole("button", { name: "Switch", exact: true }).click();
+  await page.getByRole("dialog").getByRole("button", { name: /Creative Writer/ }).click();
 
   await page.getByPlaceholder(/^Message /).fill("Reply with exactly the word OK.");
-  await page.getByRole("button", { name: "Send" }).click();
+  await page.getByRole("button", { name: "Send", exact: true }).click();
 
-  const messageList = page.locator("div.flex-1.space-y-4.overflow-y-auto");
+  const messageList = page.locator("div.space-y-5.overflow-y-auto");
   const assistantBubble = messageList.locator("> div").last();
 
-  // The usage line (`↑… ↓… tok`) only renders once the stream's "done"
+  // The usage line ("It read 1,215 tokens and wrote 310.") only renders once the stream's "done"
   // event lands, so waiting on it is also our signal streaming finished.
-  await expect(page.getByText(/↑\d+ ↓\d+ tok/)).toBeVisible({ timeout: 60_000 });
+  await expect(page.getByText(/It read [\d,]+ tokens and wrote [\d,]+/)).toBeVisible({ timeout: 60_000 });
   await expect(assistantBubble).not.toBeEmpty();
 });
 
-test("fenced-code replies render an artifact chip that opens the side panel", async ({
+test("code in a reply is a card that opens the file panel", async ({
   page,
 }) => {
   await page.goto("/chat");
-  await page.getByRole("button", { name: "Creative Writer" }).click();
+  await page.getByRole("button", { name: "Switch", exact: true }).click();
+  await page.getByRole("dialog").getByRole("button", { name: /Creative Writer/ }).click();
 
   const prompt = [
     "Reply with exactly three fenced code blocks and no other commentary:",
@@ -36,17 +38,14 @@ test("fenced-code replies render an artifact chip that opens the side panel", as
   ].join("\n");
 
   await page.getByPlaceholder(/^Message /).fill(prompt);
-  await page.getByRole("button", { name: "Send" }).click();
+  await page.getByRole("button", { name: "Send", exact: true }).click();
 
-  await expect(page.getByText(/↑\d+ ↓\d+ tok/)).toBeVisible({ timeout: 60_000 });
+  await expect(page.getByText(/It read [\d,]+ tokens and wrote [\d,]+/)).toBeVisible({ timeout: 60_000 });
 
-  // LLM output isn't guaranteed to produce exactly three fenced blocks, so
-  // this only requires at least one artifact chip to appear — see the
-  // fence-classification rules in lib/artifacts.ts.
-  const artifactChip = page.getByRole("button", { name: /open$/ }).first();
-  await expect(artifactChip).toBeVisible();
-
-  await artifactChip.click();
-  // exact: replies now also have a "Copy answer" button; this is the panel's.
-  await expect(page.getByRole("button", { name: "Copy", exact: true })).toBeVisible();
+  // LLM output isn't guaranteed to produce exactly three fenced blocks, so this
+  // only requires one file card (see components/results/message-parts.ts).
+  await page.getByRole("button", { name: /^Open the / }).first().click();
+  const panel = page.getByRole("dialog");
+  await expect(panel.getByRole("button", { name: "Copy", exact: true })).toBeVisible();
+  await expect(panel.getByRole("button", { name: "Download" })).toBeVisible();
 });

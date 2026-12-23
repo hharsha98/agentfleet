@@ -29,23 +29,9 @@ export function cleanUsage(raw: unknown): Usage | null {
   };
 }
 
-/** "Llama 3.3 70b instruct fp8 fast" from "cloudflare-ai/@cf/meta/llama-3.3-70b-instruct-fp8-fast". */
-export function modelLabel(id: string): string {
-  const last = id.split("/").filter(Boolean).pop() ?? id;
-  const base = last.replace(/:free$/i, "").replace(/[-_]+/g, " ").trim();
-  if (!base) return id;
-  return base.charAt(0).toUpperCase() + base.slice(1);
-}
-
 /** Only an explicit ":free" suffix counts as free. We never guess. */
 export function isFreeModel(id: string): boolean {
   return /:free$/i.test(id);
-}
-
-/** The provider part of an id, for a small caption. Empty when there is none. */
-export function modelProvider(id: string): string {
-  const parts = id.split("/");
-  return parts.length > 1 ? parts[0] : "";
 }
 
 export function formatLatency(ms: number): string {

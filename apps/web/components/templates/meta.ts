@@ -49,34 +49,34 @@ export function lookFor(t: Pick<Template, "slug" | "category">): Look {
 }
 
 export function categoryLabel(category: string): string {
-  const text = category.replace(/[-_]/g, " ").trim();
+  const text = category === "ops" ? "Everyday work" : category.replace(/[-_]/g, " ").trim();
   return text ? text.charAt(0).toUpperCase() + text.slice(1) : "Other";
 }
 
 const EXAMPLES: Record<string, [string, string]> = {
   "seo-auditor": [
-    "Audit the SEO of https://example.com/pricing and list the top 5 fixes.",
-    "Compare our blog post about EV charging costs with the top 3 search results and show what is missing.",
+    "Check https://www.python.org/about/ and list the five most useful fixes so more people find it on Google.",
+    "What should a page about EV charging costs contain to be found on Google? Look at the top results and give me a checklist.",
   ],
   "meeting-summarizer": [
-    "Turn these meeting notes into decisions, action items with owners, and open questions: [paste notes]",
-    "Write a five-line recap of this call for people who missed it: [paste transcript]",
+    "Turn these notes into decisions, to-dos with owners, and open questions: Launch moves to 14 January. Sam sends the new price list by Wednesday. Priya books the venue. Nobody knows yet who pays for the demo hardware.",
+    "Write a three-line recap for people who missed it: Good this month: releases are faster. Bad: reviews come too late. We try one review hour every day at 11 for two weeks.",
   ],
   "bug-triager": [
     "Triage this bug: the app crashes when saving a draft on Android 14 after the latest update.",
-    "Sort these five bug reports by severity and say who should look at each: [paste reports]",
+    "Sort these by how bad they are and say who should look at each: 1) The login button is cut off on small phones. 2) Invoices show the wrong tax. 3) There is a typo in the menu.",
   ],
   "cold-email-writer": [
-    "Write a short cold email to the head of operations at a mid-size EV charging company about a fleet analytics tool.",
-    "Write three subject lines and a 90-word email for a founder I met at a conference.",
+    "Write a short first email to the head of operations at an EV charging company about a tool that predicts busy chargers.",
+    "Write three subject lines and a 90-word email to a founder I met at a conference last week.",
   ],
   "sql-explainer": [
     "Explain this query in plain English: SELECT region, SUM(total) FROM orders GROUP BY region;",
-    "Find what is wrong with this query and suggest a faster version: [paste query]",
+    "What is slow about this query, and what is a faster version? SELECT * FROM orders WHERE YEAR(created_at) = 2026;",
   ],
   "competitor-snapshot": [
-    "Give me a one-page snapshot of a well-known EV charging network: what they offer and how they price it.",
-    "Compare two competitors in EV charging: pricing, strengths and weaknesses.",
+    "Give me a one-page snapshot of the EV charging network Ionity: what they offer and how they price it.",
+    "Compare Ionity and Fastned: prices, strengths and weaknesses.",
   ],
 };
 
@@ -112,4 +112,51 @@ export function parseInstall(status: number, body: unknown, templateSlug: string
     return { kind: "exists", agentSlug: slug, message: "Already in your fleet" };
   }
   return { kind: "error", message: detailText(detail, `Could not add this template (error ${status})`) };
+}
+
+/** A short, made-up example answer, shown with a "Sample" label. Nothing here is a real run. */
+const SAMPLES: Record<string, { question: string; answer: string }> = {
+  "seo-auditor": {
+    question: "Audit the SEO of our pricing page.",
+    answer:
+      "Three quick wins: the page title is 78 characters and gets cut off in search, two images have no description text, and nothing links to the pricing page from the blog.",
+  },
+  "meeting-summarizer": {
+    question: "Summarise these notes from Monday's call.",
+    answer:
+      "Decided: launch moves to 14 Jan. Actions: Sam sends the new price list by Wednesday, Priya books the venue. Still open: who pays for the demo hardware.",
+  },
+  "bug-triager": {
+    question: "The app crashes when saving a draft on Android 14.",
+    answer:
+      "Severity: high, it loses the user's work. Likely area: the save step after the last update. Suggested owner: the mobile team. Ask for the crash log and the phone model.",
+  },
+  "cold-email-writer": {
+    question: "A first email to an operations lead at a charging network.",
+    answer:
+      "Subject: One idea for your busiest chargers. Hi Maria, I noticed your sites fill up on Friday evenings. We help teams spot that a week early. Worth a 15 minute call?",
+  },
+  "sql-explainer": {
+    question: "Explain: SELECT region, SUM(total) FROM orders GROUP BY region;",
+    answer: "It adds up the order totals for each region and gives one row per region, so you can see which region sells the most.",
+  },
+  "competitor-snapshot": {
+    question: "Give me a snapshot of a large charging network.",
+    answer:
+      "They run mostly fast chargers along motorways, charge a higher price per kWh without a plan, and are strongest on coverage and weakest on price for everyday users.",
+  },
+};
+
+export function sampleFor(t: Pick<Template, "slug" | "name">): { question: string; answer: string } {
+  return (
+    SAMPLES[t.slug] ?? {
+      question: examplesFor(t)[0],
+      answer: `${t.name} replies with a short, structured answer you can edit. Add it to your fleet to see a real one.`,
+    }
+  );
+}
+
+/** Tools that need an account or key before they work. */
+export function needsSetup(tool: string): boolean {
+  return /slack|github|gmail|email|calendar|mcp|jira|notion/i.test(tool);
 }

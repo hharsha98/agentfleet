@@ -81,6 +81,8 @@ from app.services.checkpointer import get_checkpointer
 from app.services.guardrails import wrap_tool_output
 from app.services.mcp_client import McpToolbox
 from app.services.prompt_context import with_today
+from app.services.skipped_tool import recover_tool_call
+from app.services.tool_data import structured
 from app.tools import run_tool, specs_for
 
 logger = logging.getLogger(__name__)
@@ -247,6 +249,7 @@ def _build_graph(
     checkpointer,
     user_id: uuid.UUID | None = None,
     run_state: dict | None = None,
+    tool_specs: list[dict] | None = None,
 ):
     """Compile a fresh StateGraph for one chat turn. The model and
     mcp_toolbox are per-request (bound to this agent's config and this
@@ -267,6 +270,31 @@ def _build_graph(
 
     run_state = run_state if run_state is not None else {}
     total = len(models)
+    tool_names = {s["function"]["name"] for s in tool_specs or []}
+
+    def rescue_skipped_call(response):
+        """A reply that only WROTE a tool call (SQL in a code block, a call as
+        JSON text) becomes the real call, once per turn. The text that announced
+        it is not part of the answer: the stream is told to drop it."""
+        text = response.content
+        if getattr(response, "tool_calls", None) or run_state.get("rescued") or not tool_names:
+            return response
+        rescue = recover_tool_call(
+            text if isinstance(text, str) else "",
+            tool_names,
+            {e["name"] for e in tool_log},
+        )
+        if rescue is None:
+            return response
+        run_state["rescued"] = True
+        get_stream_writer()({"sse_type": "reset_answer"})
+        call = {
+            "name": rescue["name"],
+            "args": rescue["arguments"],
+            "id": f"rescued-{uuid.uuid4().hex[:12]}",
+            "type": "tool_call",
+        }
+        return AIMessage(content="", tool_calls=[call])
 
     async def call_model(state: MessagesState) -> dict:
         if total == 1:
@@ -274,7 +302,7 @@ def _build_graph(
             name, model = models[0]
             response = await model.ainvoke(state["messages"])
             run_state["model"] = name
-            return {"messages": [response]}
+            return {"messages": [rescue_skipped_call(response)]}
 
         # Start from the model that answered last (sticky), then try the
         # others in order, wrapping around.
@@ -300,7 +328,7 @@ def _build_graph(
                 continue
             run_state["model"] = name
             run_state["index"] = idx
-            return {"messages": [response]}
+            return {"messages": [rescue_skipped_call(response)]}
         raise AllModelsBusyError(total)
 
     async def call_tools(state: MessagesState) -> dict:
@@ -322,11 +350,16 @@ def _build_graph(
             guarded, flags = wrap_tool_output(result)
             if flags:
                 writer({"sse_type": "guardrail", "tool": name, "flags": flags})
-            tool_log.append({"name": name, "arguments": args, "result_preview": guarded[:500]})
+            # Complete data only for output the injection check passed.
+            data = None if flags else structured(name, result, args)
+            extra = {"data": data} if data else {}
+            tool_log.append(
+                {"name": name, "arguments": args, "result_preview": guarded[:500], **extra}
+            )
             findings_texts.append(
                 f"[{name} {json.dumps(args, ensure_ascii=False)}]\n{guarded[:2000]}"
             )
-            writer({"sse_type": "tool_result", "name": name, "preview": guarded[:300]})
+            writer({"sse_type": "tool_result", "name": name, "preview": guarded[:300], **extra})
             tool_messages.append(ToolMessage(content=guarded[:4000], tool_call_id=call_id))
         return {"messages": tool_messages}
 
@@ -547,6 +580,7 @@ async def stream_chat_graph(
                 checkpointer,
                 conversation.user_id,
                 run_state,
+                tool_specs,
             )
             # THREAD-ID TRAP: this runtime already loads the full
             # conversation history from the messages table and re-seeds it
@@ -594,8 +628,13 @@ async def stream_chat_graph(
                                     "type": "tool_result",
                                     "name": payload["name"],
                                     "preview": payload["preview"],
+                                    **({"data": payload["data"]} if payload.get("data") else {}),
                                 }
                             )
+                        elif sse_type == "reset_answer":
+                            if parts:
+                                parts.clear()
+                                yield _sse({"type": "reset_answer"})
                         elif sse_type == "guardrail":
                             yield _sse(
                                 {

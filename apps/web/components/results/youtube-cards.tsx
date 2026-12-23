@@ -56,7 +56,7 @@ function VideoCard({ video, link }: { video: YoutubeVideo; link: LinkedHighlight
         ) : null}
       </span>
       <span className="block p-3">
-        <span className="line-clamp-2 block break-words text-sm font-medium leading-snug text-foreground">
+        <span className="line-clamp-2 break-words text-sm font-medium leading-snug text-foreground">
           {video.title}
         </span>
         {meta.length > 0 ? (
@@ -83,7 +83,7 @@ export function YoutubeCards({ videos, link }: { videos: YoutubeVideo[]; link: L
       <p className="mb-2 text-xs font-medium text-muted">
         Videos found <span className="tabular-nums">({videos.length})</span>
       </p>
-      <ul className="m-0 grid list-none grid-cols-1 gap-3 p-0 sm:grid-cols-2 xl:grid-cols-3">
+      <ul className="grid list-none grid-cols-1 gap-3 p-0 sm:grid-cols-2 xl:grid-cols-3">
         {videos.map((v) => (
           <li key={v.id} className="min-w-0">
             <VideoCard video={v} link={link} />

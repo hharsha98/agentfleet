@@ -18,7 +18,7 @@ export function Chip({ selected = false, className, children, type = "button", .
       type={type}
       aria-pressed={selected}
       className={cx(
-        "kit-t kit-focus kit-press inline-flex h-10 items-center gap-1.5 rounded-full border px-3.5 text-sm sm:h-8 sm:px-3 sm:text-[13px]",
+        "kit-t kit-focus kit-press inline-flex min-h-10 items-center gap-1.5 rounded-[20px] border px-3.5 py-1.5 text-left text-sm leading-snug sm:min-h-8 sm:px-3 sm:py-1 sm:text-[13px]",
         "disabled:cursor-not-allowed disabled:opacity-45",
         selected
           ? "border-accent bg-accent/15 text-foreground"

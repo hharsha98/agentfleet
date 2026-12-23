@@ -1,12 +1,12 @@
 "use client";
 
-import Link from "next/link";
 import { useCallback, useEffect, useMemo, useState } from "react";
+import { useRouter } from "next/navigation";
 
-import { Panel } from "@/components/dash/panel";
 import { Icon } from "@/components/landing/icons";
-import { Button, Chip, Skeleton, useToast } from "@/components/kit";
-import { PageHeader } from "@/components/page-header";
+import { Button, Chip, LinkButton, Skeleton, useToast } from "@/components/kit";
+import { EmptyRoom, Room, RoomHeader } from "@/components/room";
+import { FleetStage } from "@/components/templates/fleet-stage";
 import { TemplateCard, type InstallStatus } from "@/components/templates/template-card";
 import { TemplateDrawer } from "@/components/templates/template-drawer";
 import { categoryLabel, cleanTemplates, parseInstall, type Template } from "@/components/templates/meta";
@@ -19,6 +19,7 @@ const IDLE: InstallStatus = { phase: "idle" };
 
 export default function TemplatesPage() {
   const { toast } = useToast();
+  const router = useRouter();
   // null = still loading, [] = loaded and empty.
   const [templates, setTemplates] = useState<Template[] | null>(null);
   const [error, setError] = useState<string | null>(null);
@@ -70,7 +71,8 @@ export default function TemplatesPage() {
     return IDLE;
   }
 
-  async function install(slug: string) {
+  /** Returns the address name of the agent, or null when it could not be added. */
+  async function install(slug: string, quiet = false): Promise<string | null> {
     setStatus((s) => ({ ...s, [slug]: { phase: "busy" } }));
     const name = templates?.find((t) => t.slug === slug)?.name ?? "Template";
     try {
@@ -79,21 +81,25 @@ export default function TemplatesPage() {
       const outcome = parseInstall(res.status, body, slug);
       if (outcome.kind === "ok") {
         setStatus((s) => ({ ...s, [slug]: { phase: "added", how: "new", agentSlug: outcome.agentSlug } }));
+        if (quiet) return outcome.agentSlug;
         toast({
           title: "Added to your fleet",
           description: name,
           tone: "success",
-          action: { label: "Open studio", href: `/agents/${outcome.agentSlug}` },
+          action: { label: "Open it", href: `/agents/${outcome.agentSlug}` },
         });
         void loadOwned();
+        return outcome.agentSlug;
       } else if (outcome.kind === "exists") {
         setStatus((s) => ({ ...s, [slug]: { phase: "added", how: "already", agentSlug: outcome.agentSlug } }));
+        if (quiet) return outcome.agentSlug;
         toast({
           title: "Already in your fleet",
           description: name,
           tone: "info",
-          action: { label: "Open studio", href: `/agents/${outcome.agentSlug}` },
+          action: { label: "Open it", href: `/agents/${outcome.agentSlug}` },
         });
+        return outcome.agentSlug;
       } else {
         setStatus((s) => ({ ...s, [slug]: { phase: "error", message: outcome.message } }));
       }
@@ -103,6 +109,14 @@ export default function TemplatesPage() {
         [slug]: { phase: "error", message: "Could not reach the server. Check your connection and try again." },
       }));
     }
+    return null;
+  }
+
+  /** One click from a sample job to the agent with that job filled in. */
+  async function tryTask(slug: string, task: string) {
+    const now = statusFor(slug);
+    const agentSlug = now.phase === "added" ? (now.agentSlug ?? slug) : await install(slug, true);
+    if (agentSlug) router.push(`/agents/${encodeURIComponent(agentSlug)}?prompt=${encodeURIComponent(task)}`);
   }
 
   const categories = useMemo(() => {
@@ -114,31 +128,43 @@ export default function TemplatesPage() {
   const shown = (templates ?? []).filter((t) => category === "all" || t.category === category);
   const previewed = templates?.find((t) => t.slug === previewSlug) ?? null;
   const inFleet = (templates ?? []).filter((t) => statusFor(t.slug).phase === "added").length;
+  const allAdded = templates !== null && templates.length > 0 && inFleet === templates.length;
 
   return (
-    <main className="mx-auto w-full max-w-6xl flex-1 px-4 py-8 sm:px-6">
-      <PageHeader
-        icon={<Icon name="sparkle" />}
-        hue="green"
-        title="Template gallery"
-        description="Starter agents you can add to your fleet in one click, then change into your own."
-      />
-
-      <Panel
-        title="Pick a starter"
-        description="Install makes a copy that is yours to edit. The template itself never changes."
-        className="mt-6"
-        delay={40}
-        hue="green"
+    <Room id="templates">
+      <RoomHeader
+        lead={
+          allAdded
+            ? "All of them are in your fleet. Press Try this on any card to give it a first job, or open one to change it until it is yours."
+            : "Six ready-made agents, each good at one job. Add one to your fleet, then change it until it is yours."
+        }
+        actions={
+          <LinkButton href="/agents?new=1" variant="secondary" icon="plus">
+            Or build your own
+          </LinkButton>
+        }
+        tour={{
+          id: "templates",
+          steps: [
+            { target: "shelf", title: "The shelf", body: "Each card is one ready-made agent. Open its box to see what it does." },
+            { target: "shelf", title: "Add it", body: "One click copies it into your fleet. The original never changes." },
+          ],
+        }}
       >
+        {templates === null || templates.length > 0 ? (
+          <FleetStage templates={templates ?? []} statusFor={statusFor} onOpen={setPreviewSlug} />
+        ) : null}
+      </RoomHeader>
+
+      <div data-tour="shelf" className="mt-14">
         {templates === null && !error ? (
-          <div aria-busy="true" className="grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-3">
+          <div aria-busy="true" className="grid grid-cols-1 gap-5 sm:grid-cols-2 lg:grid-cols-3">
             {[0, 1, 2].map((i) => (
-              <Skeleton key={i} className="h-56 w-full rounded-xl" />
+              <Skeleton key={i} className="h-[360px] w-full rounded-3xl" />
             ))}
           </div>
         ) : templates === null ? (
-          <div role="alert" className="flex flex-col items-start gap-3 rounded-xl border border-hue-red/35 bg-hue-red/10 p-4">
+          <div role="alert" className="flex flex-col items-start gap-3 rounded-2xl border border-hue-red/35 bg-hue-red/10 p-5">
             <p className="flex items-start gap-2 text-sm text-danger-soft">
               <Icon name="alert-triangle" className="mt-0.5 h-4 w-4 shrink-0" />
               {error}
@@ -147,60 +173,61 @@ export default function TemplatesPage() {
                 setError(null);
                 void load();
               }}>
-              Retry
+              Try again
             </Button>
           </div>
         ) : templates.length === 0 ? (
-          <div className="flex flex-col items-center gap-2 rounded-xl border border-dashed border-white/15 px-4 py-10 text-center">
-            <p className="text-sm font-semibold">No templates available</p>
-            <p className="max-w-sm text-[13px] text-muted">
-              The gallery is empty right now. You can still build an agent yourself: a name, a prompt and a few tools.
-            </p>
-            <Link href="/agents" className="mt-1 text-sm font-medium text-[var(--accent-soft)] hover:underline">
-              Build an agent from scratch
-            </Link>
-          </div>
+          <EmptyRoom
+            picture="templates"
+            title="The shelf is empty for now"
+            body="You can still build an agent yourself: a name, a few words about the job and a few tools."
+            action={<LinkButton href="/agents?new=1" icon="plus">Build an agent</LinkButton>}
+          />
         ) : (
           <>
-            <div className="flex flex-wrap items-center justify-between gap-3">
-              <div role="group" aria-label="Filter by category" className="flex flex-wrap gap-2">
-                <Chip selected={category === "all"} onClick={() => setCategory("all")}>
-                  All <span className="tabular-nums">{templates.length}</span>
-                </Chip>
-                {categories.map(([c, n]) => (
-                  <Chip key={c} selected={category === c} onClick={() => setCategory(c)}>
-                    {categoryLabel(c)} <span className="tabular-nums">{n}</span>
+            {categories.length > 1 && templates.length > 6 ? (
+              <div className="mb-6 flex flex-wrap items-center justify-between gap-3">
+                <div role="group" aria-label="Filter by job" className="flex flex-wrap gap-2">
+                  <Chip selected={category === "all"} onClick={() => setCategory("all")}>
+                    All <span className="tabular-nums">{templates.length}</span>
                   </Chip>
-                ))}
+                  {categories.map(([c, n]) => (
+                    <Chip key={c} selected={category === c} onClick={() => setCategory(c)}>
+                      {categoryLabel(c)} <span className="tabular-nums">{n}</span>
+                    </Chip>
+                  ))}
+                </div>
               </div>
-              {ownedSlugs !== null || inFleet > 0 ? (
-                <p className="text-[13px] text-muted" aria-live="polite">
-                  <span className="tabular-nums">{inFleet}</span> of <span className="tabular-nums">{templates.length}</span>{" "}
-                  in your fleet
-                </p>
-              ) : null}
-            </div>
-            <ul className="mt-4 grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-3">
+            ) : null}
+            {ownedSlugs !== null || inFleet > 0 ? (
+              <p className="mb-5 text-[13px] text-muted" aria-live="polite">
+                <span className="tabular-nums">{inFleet}</span> of <span className="tabular-nums">{templates.length}</span> in your fleet
+              </p>
+            ) : null}
+            <ul className="grid list-none grid-cols-1 gap-5 p-0 sm:grid-cols-2 lg:grid-cols-3">
               {shown.map((t) => (
                 <TemplateCard
                   key={t.slug}
                   template={t}
                   status={statusFor(t.slug)}
                   onInstall={(slug) => void install(slug)}
-                  onPreview={setPreviewSlug}
+                  onOpen={setPreviewSlug}
+                  onTry={(slug, task) => void tryTask(slug, task)}
+                  allAdded={allAdded}
                 />
               ))}
             </ul>
           </>
         )}
-      </Panel>
+      </div>
 
       <TemplateDrawer
         template={previewed}
         status={previewed ? statusFor(previewed.slug) : IDLE}
         onClose={() => setPreviewSlug(null)}
         onInstall={(slug) => void install(slug)}
+        onTry={(slug, task) => void tryTask(slug, task)}
       />
-    </main>
+    </Room>
   );
 }

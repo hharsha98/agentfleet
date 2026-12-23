@@ -4,6 +4,9 @@
 // node. Every field the server may omit is optional here; unknown frame types
 // are dropped so a newer backend never breaks an older page.
 
+import { parseToolData, type ToolData } from "./tool-data";
+import { plainError } from "@/lib/plain-error";
+
 export type ChatUsage = {
   tokens_in?: number;
   tokens_out?: number;
@@ -14,7 +17,9 @@ export type ChatUsage = {
 export type ChatFrame =
   | { type: "token"; content: string }
   | { type: "tool_call"; name: string; arguments: Record<string, unknown> }
-  | { type: "tool_result"; name: string; preview: string }
+  | { type: "tool_result"; name: string; preview: string; data?: ToolData }
+  /** The text written so far only announced a tool call: throw it away. */
+  | { type: "reset_answer" }
   | { type: "guardrail"; tool: string; flags: unknown }
   | {
       type: "notice";
@@ -50,20 +55,28 @@ export function normalizeFrame(raw: unknown): ChatFrame | null {
       return { type: "tool_call", name: str(d.name, "tool"), arguments: args };
     }
     case "tool_result":
-      return { type: "tool_result", name: str(d.name, "tool"), preview: str(d.preview) };
+      const data = parseToolData(d.data);
+      return {
+        type: "tool_result",
+        name: str(d.name, "tool"),
+        preview: str(d.preview),
+        ...(data ? { data } : {}),
+      };
+    case "reset_answer":
+      return { type: "reset_answer" };
     case "guardrail":
       return { type: "guardrail", tool: str(d.tool), flags: d.flags };
     case "notice":
       return {
         type: "notice",
         kind: str(d.kind, "notice"),
-        message: str(d.message),
+        message: plainError(str(d.message)),
         attempt: num(d.attempt),
         of: num(d.of),
         model_label: typeof d.model_label === "string" ? d.model_label : undefined,
       };
     case "error":
-      return { type: "error", message: str(d.message, "Something went wrong.") };
+      return { type: "error", message: plainError(str(d.message, "Something went wrong.")) };
     case "done": {
       const usage =
         d.usage && typeof d.usage === "object" ? (d.usage as ChatUsage) : undefined;

@@ -145,7 +145,7 @@ BUILTIN: list[dict] = [
     },
     {
         "slug": "meeting-notes",
-        "name": "Meeting Notes → CRM",
+        "name": "Meeting Notes to CRM",
         "description": "Extracts structured notes from a pasted transcript and files them to the CRM.",
         "system_prompt": (
             "You turn pasted meeting or call notes into structured CRM notes. You work on TEXT "

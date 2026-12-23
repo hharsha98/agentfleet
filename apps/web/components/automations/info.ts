@@ -31,7 +31,7 @@ export function scheduleInfoLines(info: ScheduleInfo | null | undefined): string
   if (running) {
     lines.push(`Schedules start on their own. The server checks for due schedules ${everyText(info.checks_every_seconds)}.`);
   } else if (info.runner === "off") {
-    lines.push("On this server, schedules don't start on their own yet. Use Run now to start one.");
+    lines.push("This copy does not start jobs by itself. Press Run now to see one work.");
   } else {
     return [NEUTRAL_LINE];
   }
@@ -42,4 +42,17 @@ export function scheduleInfoLines(info: ScheduleInfo | null | undefined): string
     lines.push(line);
   }
   return lines;
+}
+
+/** The ONE line of small print that matters for this server: scheduler off, or the shared daily cap. */
+export function relevantInfoLine(info: ScheduleInfo | null | undefined): string | null {
+  if (!info || typeof info !== "object") return null;
+  if (info.runner === "off") return scheduleInfoLines(info)[0] ?? null;
+  const lines = scheduleInfoLines(info);
+  return lines.length > 1 ? lines[1] : null;
+}
+
+/** True when this server does not start jobs by itself. */
+export function runnerIsOff(info: ScheduleInfo | null | undefined): boolean {
+  return !!info && info.runner === "off";
 }

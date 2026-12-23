@@ -1,0 +1,26 @@
+/* The panel's words change with a short fade and lift. Transform and opacity only. */
+@keyframes swap {
+  from {
+    opacity: 0;
+    transform: translateY(8px);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0);
+  }
+}
+
+.swap {
+  animation: swap 240ms var(--ease-out, cubic-bezier(0.23, 1, 0.32, 1)) both;
+}
+
+.swapPicture {
+  animation: swap 320ms var(--ease-out, cubic-bezier(0.23, 1, 0.32, 1)) both;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .swap,
+  .swapPicture {
+    animation: none;
+  }
+}

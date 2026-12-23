@@ -3,7 +3,6 @@
 import { StatusPill } from "@/components/kit";
 import { Icon } from "@/components/landing/icons";
 import { Term } from "@/components/term";
-import type { Task } from "@/components/workflow/types";
 
 // Same amber the kit uses for its "sample" pill, for the two states the kit
 // has no word for: needs a human, and done but not clean.
@@ -47,32 +46,5 @@ export function RunStatusPill({
       );
     default:
       return <StatusPill status="idle" label={status.replaceAll("_", " ") || "Unknown"} />;
-  }
-}
-
-/** One pill per task status, same vocabulary as the board columns. */
-export function TaskStatusPill({ status }: { status: Task["status"] }) {
-  switch (status) {
-    case "todo":
-      return <StatusPill status="queued" label="To do" />;
-    case "in_progress":
-      return <StatusPill status="running" label="In progress" />;
-    case "review":
-      return (
-        <span className={AMBER_PILL}>
-          <Icon name="lock" className="h-3.5 w-3.5" />
-          Needs approval
-        </span>
-      );
-    case "done":
-      return <StatusPill status="done" />;
-    case "failed":
-      return <StatusPill status="failed" />;
-    case "skipped":
-      return <StatusPill status="not-run" label="Skipped" />;
-    case "superseded":
-      return <StatusPill status="idle" label="Replanned" />;
-    default:
-      return <StatusPill status="idle" label={String(status)} />;
   }
 }

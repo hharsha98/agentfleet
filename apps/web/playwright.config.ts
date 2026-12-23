@@ -17,6 +17,10 @@
 //     project from the run rather than skipping test-by-test), e.g.
 //     `npm run e2e:fast`.
 //
+// Another local copy can be tested with E2E_BASE_URL (web) and E2E_API_URL
+// (API), plus its own AUTH_SECRET in the environment. E2E_CHROMIUM may point
+// to an installed Chromium instead of the build Playwright downloads.
+//
 // See e2e/README.md for prerequisites and commands.
 
 import { defineConfig, devices } from "@playwright/test";
@@ -35,7 +39,9 @@ export default defineConfig({
   // signed-out assertions.
   globalSetup: "./e2e/auth.setup.ts",
   use: {
-    baseURL: "http://localhost:3002",
+    baseURL: process.env.E2E_BASE_URL ?? "http://localhost:3002",
+    // An installed Chromium can stand in for the exact build Playwright wants.
+    launchOptions: { executablePath: process.env.E2E_CHROMIUM || undefined },
     trace: "retain-on-failure",
     storageState: "./e2e/.auth/state.json",
   },

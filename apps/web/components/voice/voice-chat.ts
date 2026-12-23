@@ -2,6 +2,7 @@
 // flow as components/chat-ui.tsx: create a conversation on the first turn,
 // then POST each message and read the streaming frames.
 import { apiFetch } from "@/lib/api";
+import { SPOKEN_NOTE } from "@/lib/asked-text";
 import { friendlyError, readChatStream, type ChatFrame } from "@/lib/chat-stream";
 
 import type { VoiceErrorKind } from "./speech-logic";
@@ -17,10 +18,6 @@ export class VoiceChatError extends Error {
 function kindForStatus(status: number | null): VoiceErrorKind {
   return status === 429 || status === 503 ? "busy" : "failed";
 }
-
-// The agent's answer is read aloud, so ask for something short and spoken.
-// The transcript on screen shows only what you actually said.
-const SPOKEN_HINT = " (I am talking to you out loud, so please answer briefly, in plain spoken sentences.)";
 
 export type AskHandlers = {
   onToken: (textSoFar: string) => void;
@@ -67,7 +64,7 @@ export async function askAgent(opts: {
     const res = await apiFetch(`/api/v1/conversations/${convId}/messages`, {
       method: "POST",
       headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({ content: spoken ? text + SPOKEN_HINT : text }),
+      body: JSON.stringify({ content: spoken ? text + SPOKEN_NOTE : text }),
       signal,
     });
     if (!res.ok || !res.body) {

@@ -8,5 +8,6 @@ export * from "./toast";
 export * from "./drawer";
 export * from "./status";
 export * from "./result-actions";
+export * from "./scroll-box";
 export * from "./skeleton";
 export * from "./kbd";

@@ -32,7 +32,7 @@ export function NextChips({
       {followUps.length > 0 && onFollowUp ? (
         <div>
           <p className="text-xs font-medium text-muted">Try this next</p>
-          <ul className="m-0 mt-2 flex list-none flex-wrap gap-2 p-0">
+          <ul className="mt-2 flex list-none flex-wrap gap-2 p-0">
             {followUps.map((f) => (
               <li key={f}>
                 <button type="button" disabled={disabled} onClick={() => onFollowUp(f)} className={chip}>
@@ -46,7 +46,7 @@ export function NextChips({
       {handoffs.length > 0 ? (
         <div>
           <p className="text-xs font-medium text-muted">Hand this to another agent</p>
-          <ul className="m-0 mt-2 grid list-none grid-cols-1 gap-2 p-0 sm:grid-cols-2">
+          <ul className="mt-2 grid list-none grid-cols-1 gap-2 p-0 sm:grid-cols-2">
             {handoffs.map((h) => (
               <li key={h.slug + h.label} className="min-w-0">
                 <Link

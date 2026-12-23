@@ -1,6 +1,6 @@
 "use client";
 
-import { useState, type ReactNode } from "react";
+import { useEffect, useState, type ReactNode } from "react";
 
 import { Icon, type IconName } from "@/components/landing/icons";
 import {
@@ -28,6 +28,31 @@ import {
   useToast,
   type Status,
 } from "@/components/kit";
+import {
+  EmptyRoom,
+  LitButton,
+  LitCard,
+  LitLink,
+  Meter,
+  OverflowMenu,
+  RecordedTag,
+  Ring,
+  RoomHeader,
+  RoomPreview,
+  RoomSection,
+  RoomTabPanel,
+  RoomTabs,
+  Stage,
+  Story,
+  TourButton,
+  orbit,
+  useRoomTab,
+  waves,
+  type StageLink,
+  type StageNode,
+  type StoryItem,
+} from "@/components/room";
+import { HUE_CLASS, ROOMS, type RoomId } from "@/lib/rooms";
 
 // Reference page for the kit. Not linked from the nav. Every component, in
 // every state, fully interactive. Sample values below are labelled as samples.
@@ -60,6 +85,316 @@ function Row({ label, children }: { label: string; children: ReactNode }) {
     <div>
       <p className="mb-2 text-xs font-medium text-muted">{label}</p>
       <div className="flex flex-wrap items-center gap-3">{children}</div>
+    </div>
+  );
+}
+
+
+// --- Rooms showcase ---------------------------------------------------------
+
+const ROOM_HUES = ["accent", "blue", "violet", "cyan", "amber", "green", "red"] as const;
+type RoomHue = (typeof ROOM_HUES)[number];
+
+function useRoomLight(hue: RoomHue) {
+  useEffect(() => {
+    const root = document.documentElement;
+    root.dataset.room = hue;
+    return () => {
+      delete root.dataset.room;
+    };
+  }, [hue]);
+}
+
+const ARCHITECT_NODES: StageNode[] = (() => {
+  const spots = orbit(4, { rx: 33, ry: 31, startDeg: -60 });
+  const tools: Array<[string, string, StageNode["icon"], string]> = [
+    ["web", "Live web", "globe", "Looks things up on the live web."],
+    ["db", "Your data", "database", "Reads the tables you connect."],
+    ["code", "Code", "code", "Writes and checks small programs."],
+    ["docs", "Documents", "file-text", "Quotes from the files you upload."],
+  ];
+  return [
+    {
+      id: "hub",
+      label: "System Architect",
+      agentSlug: "system-architect",
+      x: 50,
+      y: 50,
+      size: "lg",
+      state: "active",
+      caption: "System Architect plans the design and picks the right tool for each part.",
+    },
+    ...tools.map(
+      ([id, label, icon, caption], i): StageNode => ({
+        id,
+        label,
+        icon,
+        x: spots[i].x,
+        y: spots[i].y,
+        size: "md",
+        state: id === "web" ? "active" : id === "docs" ? "dim" : "idle",
+        caption,
+      }),
+    ),
+  ];
+})();
+
+const ARCHITECT_LINKS: StageLink[] = [
+  { from: "hub", to: "web", state: "active" },
+  { from: "hub", to: "db", state: "idle" },
+  { from: "hub", to: "code", state: "idle" },
+  { from: "hub", to: "docs", state: "idle" },
+];
+
+const PLAN_NODES: StageNode[] = (() => {
+  const pos = waves([["plan"], ["r1", "r2", "r3"], ["write"], ["check"]], { top: 18, bottom: 78 });
+  const mk = (id: string, label: string, slug: string, state: StageNode["state"], caption: string, size: StageNode["size"] = "md"): StageNode => ({
+    id,
+    label,
+    agentSlug: slug,
+    x: pos[id].x,
+    y: pos[id].y,
+    state,
+    size,
+    caption,
+  });
+  return [
+    mk("plan", "Planner", "orchestrator", "done", "The planner split the goal into three searches."),
+    mk("r1", "Deep Research", "deep-research", "done", "Found nine sources and kept the four that agree."),
+    mk("r2", "Market Intelligence", "market-intelligence", "active", "Reading price pages right now.", "md"),
+    mk("r3", "Patent Scout", "patent-scout", "failed", "Could not open one site. Try again, or skip this search."),
+    mk("write", "Creative Writer", "creative-writer", "waiting", "Waiting for you to approve the outline."),
+    mk("check", "Fact Checker", "fact-checker", "dim", "Starts after the draft is ready."),
+  ];
+})();
+
+const PLAN_LINKS: StageLink[] = [
+  { from: "plan", to: "r1", state: "done" },
+  { from: "plan", to: "r2", state: "done" },
+  { from: "plan", to: "r3", state: "done" },
+  { from: "r1", to: "write", state: "done" },
+  { from: "r2", to: "write", state: "active" },
+  { from: "r3", to: "write", state: "idle" },
+  { from: "write", to: "check", state: "idle" },
+];
+
+const LOOP_NODES: StageNode[] = (() => {
+  const spots = orbit(4, { rx: 26, ry: 30, startDeg: -90 });
+  const labels: Array<[string, string, StageNode["icon"], StageNode["state"], string]> = [
+    ["try", "Try", "play", "done", "The agent tries the task."],
+    ["mark", "Get marked", "list-checks", "active", "A second model marks the answer against the rules."],
+    ["learn", "Learn", "sparkle", "idle", "The notes from the marks become new instructions."],
+    ["again", "Repeat", "refresh", "idle", "Try again with the better instructions."],
+  ];
+  return labels.map(([id, label, icon, state, caption], i) => ({
+    id,
+    label,
+    icon,
+    x: spots[i].x,
+    y: spots[i].y,
+    size: "md" as const,
+    state,
+    caption,
+  }));
+})();
+
+const LOOP_LINKS: StageLink[] = [
+  { from: "try", to: "mark", state: "done", bend: 18 },
+  { from: "mark", to: "learn", state: "active", bend: 18 },
+  { from: "learn", to: "again", state: "idle", bend: 18 },
+  { from: "again", to: "try", state: "idle", bend: 18 },
+];
+
+const STORY_ITEMS: StoryItem[] = [
+  { id: "1", text: "The planner split your goal into three searches.", agentSlug: "orchestrator", tone: "done", at: "4 minutes ago" },
+  { id: "2", text: "Deep Research found nine sources and kept the four that agree.", agentSlug: "deep-research", tone: "done", at: "3 minutes ago", detail: "Two of the sources were older than a year, so they were left out." },
+  { id: "3", text: "Patent Scout could not open one website.", agentSlug: "patent-scout", tone: "warn", at: "3 minutes ago" },
+  { id: "4", text: "Market Intelligence compared prices on four pages.", agentSlug: "market-intelligence", tone: "done", at: "2 minutes ago" },
+  { id: "5", text: "Creative Writer drafted the outline.", agentSlug: "creative-writer", tone: "done", at: "2 minutes ago" },
+  { id: "6", text: "Fact Checker flagged one number it could not confirm.", agentSlug: "fact-checker", tone: "fail", at: "1 minute ago" },
+  { id: "7", text: "Creative Writer is rewriting the second paragraph.", agentSlug: "creative-writer", tone: "live", at: "now" },
+];
+
+function RoomsShowcase() {
+  const [hue, setHue] = useState<RoomHue>("violet");
+  useRoomLight(hue);
+  const [selected, setSelected] = useState<string | null>("hub");
+  const [tab, setTab] = useRoomTab(["one", "two", "three"], "one", "kit-tab");
+  const [pressed, setPressed] = useState(false);
+
+  return (
+    <div className={`${HUE_CLASS[hue]} flex flex-col gap-2`}>
+      <section aria-labelledby="k-rooms" className="rounded-2xl border border-hairline bg-surface-1/60 p-4 sm:p-5">
+        <h2 id="k-rooms" className="text-base font-semibold text-foreground">Rooms</h2>
+        <p className="mt-1 max-w-2xl text-[13px] leading-snug text-muted">
+          The shared parts every page is built from. Switch the colour to judge all seven lights, here and in the
+          background.
+        </p>
+        <div role="group" aria-label="Room colour" className="mt-4 flex flex-wrap gap-2">
+          {ROOM_HUES.map((h) => (
+            <LitButton
+              key={h}
+              hue={h}
+              selected={hue === h}
+              onClick={() => setHue(h)}
+              className="flex h-10 items-center gap-2 px-3 text-sm text-foreground"
+            >
+              <span aria-hidden className="h-3 w-3 rounded-full" style={{ background: "var(--room)" }} />
+              {h === "accent" ? "Home" : h[0].toUpperCase() + h.slice(1)}
+            </LitButton>
+          ))}
+        </div>
+      </section>
+
+      <div className="mt-8">
+        <RoomHeader
+          title="Chain agents together."
+          soft="Run the chain in one click."
+          lead="This is the header every room has: a serif title, one plain sentence, one main button and a tour. The stage on the right is live."
+          actions={<Button iconRight="arrow-right">Open the room</Button>}
+          tour={{
+            id: "kit-rooms",
+            steps: [
+              { target: "kit-stage", title: "The stage", body: "A live picture of what this room does. Point at a tile and the line below explains it." },
+              { target: "kit-story", title: "The story", body: "The same run told as plain sentences, newest at the bottom." },
+              { target: "kit-previews", title: "The pictures", body: "One small picture per room. Hover a card to see it play." },
+              { target: "missing-on-purpose", title: "Skipped", body: "This part is not on the page, so the tour skips it." },
+            ],
+          }}
+        >
+          <div data-tour="kit-stage">
+            <Stage
+              nodes={ARCHITECT_NODES.map((n) => ({ ...n, state: selected === n.id && n.id !== "hub" ? "active" : n.state }))}
+              links={ARCHITECT_LINKS}
+              rings={2}
+              selectedId={selected}
+              onSelect={setSelected}
+              ariaLabel="System Architect and its four tools"
+              caption="Point at a tile to see what it does."
+              footer={<RecordedTag capturedAt="2026-12-09T10:00:00Z" durationMs={14600} />}
+            />
+          </div>
+        </RoomHeader>
+      </div>
+
+      <RoomSection title="Stage as a plan" hint="Left to right in waves. Every state at once: done, working, failed, waiting and not started.">
+        <Stage
+          nodes={PLAN_NODES}
+          links={PLAN_LINKS}
+          ariaLabel="A plan in four waves"
+          caption="A recorded plan. Point at a tile for its part of the story."
+          height="clamp(400px, 38vw, 420px)"
+          footer={<RecordedTag kind="sample" />}
+        />
+      </RoomSection>
+
+      <RoomSection title="Stage as a loop" hint="Four steps that feed each other, with bent links.">
+        <Stage
+          nodes={LOOP_NODES}
+          links={LOOP_LINKS}
+          ariaLabel="The improvement loop"
+          caption="Try, get marked, learn, repeat."
+          height="clamp(320px, 38vw, 380px)"
+          tilt={false}
+        />
+      </RoomSection>
+
+      <RoomSection title="Story" hint="The run as plain sentences. Only the newest line of a live run shimmers.">
+        <div data-tour="kit-story" className="room-panel p-5 sm:p-6">
+          <Story items={STORY_ITEMS} ariaLabel="What happened in this run" max={5} />
+        </div>
+      </RoomSection>
+
+      <RoomSection title="Room pictures" hint="One per room. They rest still and play while the card is hovered or focused.">
+        <ul data-tour="kit-previews" className="grid grid-cols-2 gap-3 sm:grid-cols-3 lg:grid-cols-5">
+          {ROOMS.map((r) => (
+            <li key={r.id}>
+              <LitLink href={r.href} hue={r.hue} className="flex flex-col items-center px-3 pb-3 pt-4 text-center">
+                <RoomPreview room={r.id as RoomId} className="h-24 w-full max-w-[170px]" />
+                <span className="mt-2 text-sm font-medium text-foreground">{r.label}</span>
+                <span className="mt-0.5 text-[13px] leading-snug text-muted">{r.blurb}</span>
+              </LitLink>
+            </li>
+          ))}
+        </ul>
+      </RoomSection>
+
+      <RoomSection title="Rings, meters and tags">
+        <div className="room-panel grid gap-8 p-6 sm:grid-cols-2 lg:grid-cols-4">
+          <Ring value={92} label="Exam score" sublabel="23 of 25 questions" />
+          <Ring value={null} label="Safety test" sublabel="Not run yet" />
+          <div className="flex flex-col justify-center gap-5 sm:col-span-2">
+            <Meter value={1240} max={5000} label="Tokens used today" />
+            <Meter value={4700} max={5000} label="Close to the limit" hue="amber" />
+            <div className="flex flex-wrap gap-2">
+              <RecordedTag capturedAt="2026-12-09T10:00:00Z" durationMs={14600} />
+              <RecordedTag kind="sample" />
+            </div>
+          </div>
+        </div>
+      </RoomSection>
+
+      <RoomSection title="Tabs, lit cards and menus">
+        <div className="room-panel p-5 sm:p-6">
+          <RoomTabs
+            ariaLabel="Example tabs"
+            value={tab}
+            onChange={setTab}
+            tabs={[
+              { id: "one", label: "Overview", icon: "layers" },
+              { id: "two", label: "History", icon: "history", count: 12 },
+              { id: "three", label: "Settings", icon: "sliders" },
+            ]}
+          />
+          <RoomTabPanel id="one" active={tab === "one"}>
+            <div className="grid gap-3 sm:grid-cols-3">
+              <LitCard className="p-4">
+                <p className="text-sm font-medium text-foreground">A card that catches the light</p>
+                <p className="mt-1 text-[13px] text-muted">Move the pointer over it.</p>
+              </LitCard>
+              <LitButton selected={pressed} onClick={() => setPressed((v) => !v)} className="p-4">
+                <p className="text-sm font-medium text-foreground">A selectable card</p>
+                <p className="mt-1 text-[13px] text-muted">{pressed ? "Selected." : "Press to select."}</p>
+              </LitButton>
+              <LitLink href="/agents" hue="amber" className="p-4">
+                <p className="text-sm font-medium text-foreground">A link with its own colour</p>
+                <p className="mt-1 text-[13px] text-muted">Opens the Agents room.</p>
+              </LitLink>
+            </div>
+          </RoomTabPanel>
+          <RoomTabPanel id="two" active={tab === "two"}>
+            <p className="text-sm text-muted">Only the open tab is on the page. The tab is kept in the address.</p>
+          </RoomTabPanel>
+          <RoomTabPanel id="three" active={tab === "three"}>
+            <div className="flex items-center gap-3">
+              <p className="text-sm text-muted">Rare actions live behind three dots.</p>
+              <OverflowMenu
+                label="More actions"
+                items={[
+                  { label: "Copy link", icon: "link", hint: "Share this view", onSelect: () => {} },
+                  { label: "Open the Agents room", icon: "bot", href: "/agents" },
+                  { label: "Delete this run", icon: "trash", tone: "danger", hint: "This cannot be undone", onSelect: () => {} },
+                ]}
+              />
+            </div>
+          </RoomTabPanel>
+        </div>
+      </RoomSection>
+
+      <RoomSection title="Empty room" hint="A picture, one sentence and one action. Never a blank box.">
+        <div className="grid gap-4 sm:grid-cols-2">
+          <EmptyRoom picture="missions" title="No missions yet" body="Give the fleet a goal and the plan shows up here." action={<Button iconRight="arrow-right">Start a mission</Button>} />
+          <EmptyRoom icon="file-text" title="Nothing to read yet" body="Upload a file and your agents can quote from it." action={<Button variant="secondary" icon="upload">Add a file</Button>} />
+        </div>
+      </RoomSection>
+
+      <div className="mt-6 flex items-center gap-3">
+        <TourButton
+          id="kit-rooms-2"
+          steps={[{ target: "kit-stage", title: "A second tour button", body: "Each tour remembers on its own whether you have seen it." }]}
+        />
+        <span className="text-[13px] text-muted">The small dot on a tour button shows only the first time.</span>
+      </div>
     </div>
   );
 }
@@ -99,6 +434,8 @@ export default function KitPage() {
           &quot;sample&quot; are made up for the demo.
         </p>
       </header>
+
+      <RoomsShowcase />
 
       <Section id="k-buttons" title="Buttons" note="Four looks, three sizes. Loading keeps the button the same width.">
         <Row label="Primary">

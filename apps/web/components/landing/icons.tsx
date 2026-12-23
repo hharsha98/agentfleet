@@ -1,5 +1,4 @@
-// Shared hue-tinted icon infrastructure for the landing page. Extracted out
-// of feature-grid.tsx (UI-3) so ops-layer, deep-dives, how-it-works, and
+// Shared hue-tinted icon infrastructure for the landing page, so ops-layer, deep-dives, how-it-works, and
 // automations-security can all reuse the same Icon switch + IconTile without
 // duplicating the hue class map in five places. No icon package dependency —
 // every glyph below is a hand-inlined, Lucide-style 24x24 stroke path.
@@ -123,7 +122,24 @@ export type IconName =
   | "webhook"
   | "zap"
   | "layers"
-  | "target";
+  | "target"
+  // Rooms additions (components/room)
+  | "home"
+  | "compass"
+  | "pause"
+  // Lenses additions (components/lenses)
+  | "smartphone"
+  | "credit-card"
+  | "bell"
+  | "folder"
+  | "inbox"
+  | "gauge-dial"
+  | "pencil"
+  | "maximize"
+  | "minimize"
+  | "fleet"
+  | "undo"
+  | "redo";
 
 export function Icon({
   name,
@@ -692,6 +708,110 @@ export function Icon({
           <circle cx="12" cy="12" r="8.25" />
           <circle cx="12" cy="12" r="4.5" />
           <circle cx="12" cy="12" r="0.6" fill="currentColor" stroke="none" />
+        </svg>
+      );
+    case "home":
+      return (
+        <svg {...common}>
+          <path d="M4 11.5 12 4l8 7.5" />
+          <path d="M6 10v9.5a1 1 0 0 0 1 1h3.5v-6h3v6H17a1 1 0 0 0 1-1V10" />
+        </svg>
+      );
+    case "compass":
+      return (
+        <svg {...common}>
+          <circle cx="12" cy="12" r="8.25" />
+          <path d="m15.6 8.4-1.9 5.3-5.3 1.9 1.9-5.3 5.3-1.9Z" />
+        </svg>
+      );
+    case "pause":
+      return (
+        <svg {...common}>
+          <path d="M9 6.5v11M15 6.5v11" />
+        </svg>
+      );
+    case "smartphone":
+      return (
+        <svg {...common}>
+          <rect x="7" y="2.75" width="10" height="18.5" rx="2.25" />
+          <path d="M10.5 18.25h3" />
+        </svg>
+      );
+    case "credit-card":
+      return (
+        <svg {...common}>
+          <rect x="3" y="5.5" width="18" height="13" rx="2.25" />
+          <path d="M3 10h18M6.5 14.5h3.5" />
+        </svg>
+      );
+    case "bell":
+      return (
+        <svg {...common}>
+          <path d="M6 16.5V11a6 6 0 0 1 12 0v5.5l1.5 1.5h-15L6 16.5Z" />
+          <path d="M10 20.25a2.2 2.2 0 0 0 4 0" />
+        </svg>
+      );
+    case "folder":
+      return (
+        <svg {...common}>
+          <path d="M3 7.25a1.75 1.75 0 0 1 1.75-1.75h4.1l2 2.25h8.4A1.75 1.75 0 0 1 21 9.5v8.25a1.75 1.75 0 0 1-1.75 1.75H4.75A1.75 1.75 0 0 1 3 17.75V7.25Z" />
+        </svg>
+      );
+    case "inbox":
+      return (
+        <svg {...common}>
+          <path d="M3.5 13.5 6 5.5h12l2.5 8" />
+          <path d="M3.5 13.5V18a1 1 0 0 0 1 1h15a1 1 0 0 0 1-1v-4.5h-5.25a3.25 3.25 0 0 1-6.5 0H3.5Z" />
+        </svg>
+      );
+    case "gauge-dial":
+      return (
+        <svg {...common}>
+          <path d="M4.25 17.5a8.25 8.25 0 1 1 15.5 0" />
+          <path d="m12 14 3.5-5" />
+          <circle cx="12" cy="14.25" r="1.25" />
+        </svg>
+      );
+    case "pencil":
+      return (
+        <svg {...common}>
+          <path d="m4 20 1-4.25L16.25 4.5a1.9 1.9 0 0 1 2.7 0l.55.55a1.9 1.9 0 0 1 0 2.7L8.25 19 4 20Z" />
+          <path d="m14.5 6.25 3.25 3.25" />
+        </svg>
+      );
+    case "undo":
+      return (
+        <svg {...common}>
+          <path d="M9 14 4 9l5-5" />
+          <path d="M4 9h10.5a5.5 5.5 0 0 1 0 11H11" />
+        </svg>
+      );
+    case "redo":
+      return (
+        <svg {...common}>
+          <path d="m15 14 5-5-5-5" />
+          <path d="M20 9H9.5a5.5 5.5 0 0 0 0 11H13" />
+        </svg>
+      );
+    case "maximize":
+      return (
+        <svg {...common}>
+          <path d="M4 9V4h5M20 9V4h-5M4 15v5h5M20 15v5h-5" />
+        </svg>
+      );
+    case "minimize":
+      return (
+        <svg {...common}>
+          <path d="M9 4v5H4M15 4v5h5M9 20v-5H4M15 20v-5h5" />
+        </svg>
+      );
+    case "fleet":
+      return (
+        <svg {...common}>
+          <circle cx="12" cy="4.75" r="2.25" fill="currentColor" stroke="none" />
+          <circle cx="4.75" cy="18.5" r="2.25" />
+          <circle cx="19.25" cy="18.5" r="2.25" />
+          <path d="M10.74 7.14 6.01 16.11M13.26 7.14l4.73 8.97" />
         </svg>
       );
     default:

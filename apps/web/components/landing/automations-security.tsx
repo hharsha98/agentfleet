@@ -1,40 +1,35 @@
-import Link from "next/link";
+import { LitLink } from "@/components/room/lit";
 
 import { Icon, IconTile } from "./icons";
 import { Reveal } from "./reveal";
 
-// Facts backing this section's copy (kept honest, no invented numbers):
-// - Scheduled runs: apps/api/app/routes/schedules.py + services/scheduler.py
-//   (is_due/poll_due_schedules), arq cron polls every minute (docs/PRODUCTION_PLAN.md
-//   "Phase 10 I (scheduled runs half) DONE").
-// - Webhooks: Webhook model, hash-only secret, /api/v1/webhooks CRUD +
-//   /api/v1/hooks/{id} bearer-auth trigger (docs/PRODUCTION_PLAN.md "Phase 10 I
-//   FULLY DONE (schedules + webhooks)").
-// - Google SSO: Auth.js v5 (docs/DEMO.md: "Auth is Google OAuth via Auth.js v5").
-// - Rate limiting: slowapi, per-user/per-IP, 3 routes (ARCHITECTURE.md "Rate
-//   limiting (Phase 12 C)").
-// - Readiness probes: apps/api/app/main.py has GET /health and GET /health/ready.
+// Facts behind this section's words (nothing here is invented):
+// - "Checks for due jobs every minute": the worker's cron job polls schedules
+//   at second 0 of every minute (apps/api/app/worker.py, services/scheduler.py).
+// - "Every Monday at 9, or whenever another app sends a message": schedules
+//   (routes/schedules.py) and webhooks (routes/webhooks.py, routes/hooks.py).
+// - Sign-in: Google (Auth.js) and the shared demo login, see app/signin/page.tsx.
+// - "Per-visitor limits": slowapi per user, else per IP (apps/api/app/ratelimit.py),
+//   plus daily budgets (routes/budgets.py).
+// - "Everybody sees only their own work": every request is scoped to its own user.
 
 function CronVignette() {
   return (
-    <div className="flex items-center gap-3 rounded-lg border border-hairline bg-surface-1 p-3 text-xs text-muted">
-      <span className="relative flex h-6 w-6 shrink-0 items-center justify-center rounded-full border border-hue-blue/30">
-        <span className="animate-pulse-node absolute inset-0 rounded-full bg-hue-blue/15" />
-        <span className="relative h-2 w-[1.5px] -translate-y-1 bg-hue-blue" />
+    <div className="flex items-center gap-3 border-t border-hairline pt-4 text-xs text-muted">
+      <span className="relative flex h-6 w-6 shrink-0 items-center justify-center rounded-full border border-hue-amber/30">
+        <span className="animate-pulse-node absolute inset-0 rounded-full bg-hue-amber/15" />
+        <span className="relative h-2 w-[1.5px] -translate-y-1 bg-hue-amber" />
       </span>
-      <span>Checks for due schedules every minute</span>
+      <span>Checks for due jobs every minute</span>
     </div>
   );
 }
 
-function ShieldVignette() {
+function DoorVignette() {
   return (
-    <div className="flex items-center gap-2 rounded-lg border border-hairline bg-surface-1 p-3 text-xs text-muted">
-      <Icon name="check" className="h-3.5 w-3.5 shrink-0 text-hue-green" />
-      <span>
-        Google SSO, rate limits and a{" "}
-        <span className="font-mono">/health/ready</span> probe
-      </span>
+    <div className="flex items-start gap-2 border-t border-hairline pt-4 text-xs text-muted">
+      <Icon name="check" className="mt-0.5 h-3.5 w-3.5 shrink-0 text-hue-green" />
+      <span>Google sign-in, per-visitor limits, private data stays with its owner</span>
     </div>
   );
 }
@@ -43,52 +38,52 @@ export function AutomationsSecurity() {
   return (
     <section className="mx-auto max-w-6xl px-6 py-24">
       <div className="grid grid-cols-1 gap-4 md:grid-cols-2">
-        <Reveal className="rounded-xl border border-hairline">
-          <Link
+        <Reveal className="h-full">
+          <LitLink
             href="/automations"
-            aria-label="Open automations"
-            className="flex cursor-pointer flex-col gap-4 rounded-xl p-6 transition-opacity duration-200 hover:opacity-90 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent"
+            hue="amber"
+            aria-label="Open Automations"
+            className="flex h-full cursor-pointer flex-col gap-4 p-6"
           >
             <div className="flex items-center gap-3">
-              <IconTile icon="clock" hue="blue" />
-              <span className="text-[13px] font-medium text-hue-blue">
-                Automations
-              </span>
+              <IconTile icon="clock" hue="amber" />
+              <span className="text-[13px] font-medium text-hue-amber">Automations</span>
             </div>
-            <h3 className="font-medium tracking-tight text-foreground">
-              Runs while you sleep
+            <h3 className="text-lg font-medium tracking-tight text-foreground">
+              Works while you sleep
             </h3>
             <p className="text-sm text-muted">
-              Schedule a goal on a cron and it runs unattended, or trigger a
-              run from an inbound webhook. Both live on one Automations
-              screen, next to the runs they create.
+              Every Monday at 9, or whenever another app sends a message. The
+              result waits for you in the morning.
             </p>
-            <CronVignette />
-          </Link>
+            <div className="mt-auto">
+              <CronVignette />
+            </div>
+          </LitLink>
         </Reveal>
 
-        <Reveal delay={80} className="rounded-xl border border-hairline">
-          <Link
-            href="/changelog"
-            aria-label="View security changelog"
-            className="flex cursor-pointer flex-col gap-4 rounded-xl p-6 transition-opacity duration-200 hover:opacity-90 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent"
+        <Reveal delay={40} className="h-full">
+          <LitLink
+            href="/signin"
+            hue="green"
+            aria-label="See the sign-in page"
+            className="flex h-full cursor-pointer flex-col gap-4 p-6"
           >
             <div className="flex items-center gap-3">
               <IconTile icon="shield" hue="green" />
-              <span className="text-[13px] font-medium text-hue-green">
-                Security
-              </span>
+              <span className="text-[13px] font-medium text-hue-green">Security</span>
             </div>
-            <h3 className="font-medium tracking-tight text-foreground">
-              Secure by default
+            <h3 className="text-lg font-medium tracking-tight text-foreground">
+              One door, and it is locked
             </h3>
             <p className="text-sm text-muted">
-              Google SSO for sign-in, every request scoped to its own user,
-              and rate limits on chat, uploads, and the public API. A
-              readiness probe checks the database before traffic is routed in.
+              Sign in with Google or try the shared demo. Everybody sees only
+              their own work, and nobody can use it all up.
             </p>
-            <ShieldVignette />
-          </Link>
+            <div className="mt-auto">
+              <DoorVignette />
+            </div>
+          </LitLink>
         </Reveal>
       </div>
     </section>

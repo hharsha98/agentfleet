@@ -7,7 +7,7 @@ import { Icon } from "@/components/landing/icons";
 import { MicButton } from "@/components/mic-button";
 
 import { failureText, listModels, updateAgent } from "./agents-api";
-import { McpEditor, ModelChoice, ToolCards } from "./builder-ui";
+import { DrawerIntro, McpEditor, ModelChoice, ToolCards } from "./builder-ui";
 import { PROMPT_MAX, type Agent, type McpServer } from "./builder-logic";
 
 // Edit a custom agent, or look at a built-in one (read-only). Built-in roster
@@ -18,12 +18,15 @@ export function AgentEditDrawer({
   toolNames,
   onClose,
   onSaved,
+  onCopy,
 }: {
   agent: Agent;
   sandbox: Agent | undefined;
   toolNames: string[];
   onClose: () => void;
   onSaved: () => void;
+  /** Open the workshop with this agent as the starting point. */
+  onCopy?: () => void;
 }) {
   const { toast } = useToast();
   const readOnly = agent.is_builtin;
@@ -87,20 +90,21 @@ export function AgentEditDrawer({
     <Drawer
       open
       onClose={onClose}
-      className="sm:w-[34rem]!"
+      className="room-hue-amber sm:w-[34rem]!"
       title={readOnly ? "Built-in agent (read-only)" : "Edit agent"}
-      description={
-        readOnly
-          ? sandbox
-            ? `Roster agents cannot be changed. Use ${sandbox.name} or New agent to publish versions and attach MCP servers.`
-            : "Roster agents cannot be changed. Use New agent to publish versions and attach MCP servers."
-          : `Short address: /agents/${agent.slug}`
-      }
+      description={readOnly ? agent.name : `Short address: /agents/${agent.slug}`}
       footer={
         readOnly ? (
-          <Button variant="secondary" onClick={onClose}>
-            Close
-          </Button>
+          <>
+            <Button variant="secondary" onClick={onClose}>
+              Close
+            </Button>
+            {onCopy ? (
+              <Button icon="layers" onClick={onCopy}>
+                Make a copy to change
+              </Button>
+            ) : null}
+          </>
         ) : (
           <>
             <Button variant="secondary" disabled={busy} onClick={onClose}>
@@ -113,6 +117,11 @@ export function AgentEditDrawer({
         )
       }
     >
+      <DrawerIntro icon={readOnly ? "eye" : "sliders"}>
+        {readOnly
+          ? `This is how ${agent.name} is set up. Built-in agents cannot be changed, but a copy can.${sandbox ? ` You can also try changes on ${sandbox.name}.` : ""}`
+          : `Change how ${agent.name} works, then save. Saved changes count for its next answer.`}
+      </DrawerIntro>
       <fieldset disabled={readOnly} className="min-w-0 space-y-5 border-0 p-0">
         <Field label="Name" required>
           <TextInput value={name} onChange={(e) => setName(e.target.value)} autoComplete="off" />
@@ -154,8 +163,8 @@ export function AgentEditDrawer({
         </div>
 
         <Field
-          label="Creativity"
-          hint="Lower is steadier, good for facts and sorting. Higher is more inventive, good for drafting."
+          label="Careful to creative"
+          hint="Careful is steadier, good for facts and sorting. Creative is more inventive, good for drafting."
         >
           <Slider
             min={0}
@@ -167,12 +176,13 @@ export function AgentEditDrawer({
             disabled={readOnly}
           />
         </Field>
-
-        <div>
-          <p className="mb-2 text-sm font-medium text-foreground">MCP servers</p>
-          <McpEditor servers={mcp} onChange={setMcp} disabled={readOnly} />
-        </div>
       </fieldset>
+
+      {/* Outside the fieldset, which would also switch off the explanation behind the words "MCP server". */}
+      <div className="mt-5">
+        <p className="mb-2 text-sm font-medium text-foreground">MCP servers</p>
+        <McpEditor servers={mcp} onChange={setMcp} disabled={readOnly} />
+      </div>
 
       {error ? (
         <p role="alert" className="mt-4 flex items-start gap-2 text-sm text-danger-soft">

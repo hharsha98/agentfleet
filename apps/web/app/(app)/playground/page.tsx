@@ -1,514 +1,476 @@
 "use client";
 
-import { useCallback, useEffect, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 
-import { Panel } from "@/components/dash/panel";
+import { BUSY_TEXT, detailText } from "@/components/dash/format";
 import { useNow } from "@/components/dash/use-now";
-import { BUSY_TEXT, detailText, limitMessage } from "@/components/dash/format";
-import { Icon } from "@/components/landing/icons";
-import { Button, ChoiceGrid, Field, Segmented, TextArea, TextInput, useToast } from "@/components/kit";
-import { MicButton } from "@/components/mic-button";
-import { PageHeader } from "@/components/page-header";
-import { CompareBars } from "@/components/playground/compare-bars";
-import { cleanUsage, type Usage } from "@/components/playground/compare";
-import { PRESETS } from "@/components/playground/presets";
-import { EMPTY_RUN, ResultPanel, type VariantRun } from "@/components/playground/result-panel";
-import { SavedExperiments, cleanExperiments, type ExperimentSummary } from "@/components/playground/saved-experiments";
-import { VariantPicker, type AgentOption } from "@/components/playground/variant-picker";
+import { Button, useToast } from "@/components/kit";
+import { Arena, ModelChooser } from "@/components/playground/arena";
+import { cleanUsage } from "@/components/playground/compare";
+import { DuelMetrics } from "@/components/playground/duel-metrics";
+import {
+  addVote,
+  duelTitle,
+  duelVerdict,
+  EMPTY_SCORE,
+  finishedFirst,
+  isLongAnswer,
+  laneAnswered,
+  laneElapsedMs,
+  modelFace,
+  otherThan,
+  parseScore,
+  pickTwo,
+  SCORE_KEY,
+  type Lane,
+  type LengthChoice,
+  type Score,
+  type Vote,
+} from "@/components/playground/duel-logic";
+import { DuelLane } from "@/components/playground/lane";
+import { TASKS } from "@/components/playground/presets";
+import { SavedDuels, cleanSaved, type SavedDuel } from "@/components/playground/saved-duels";
+import { TaskPanel, type AgentChoice } from "@/components/playground/task-panel";
+import { useDuel, type DuelRecord } from "@/components/playground/use-duel";
+import { VotePanel } from "@/components/playground/vote-panel";
+import { Room, RoomHeader, RoomTabPanel, RoomTabs, useRoomTab } from "@/components/room";
 import { apiFetch } from "@/lib/api";
 
-type Side = "a" | "b";
-type Config = { model: string; temperature: number };
-type Pick = "" | "a" | "b" | "tie";
+const TABS = ["duel", "saved"] as const;
+const OFFLINE_NOTE = "The service is not answering. On the hosted demo it may be waking up (10 to 20 seconds). Try again in a moment.";
 
-const OFFLINE_NOTE =
-  "The service is not answering. On the hosted demo it may be waking up (10 to 20 seconds). Try again in a moment.";
+type AgentRow = AgentChoice & { model: string };
 
-function cleanAgents(data: unknown): AgentOption[] {
+function cleanAgents(data: unknown): AgentRow[] {
   if (!Array.isArray(data)) return [];
   return data
     .filter((a) => a && typeof a.id === "string" && typeof a.model === "string")
     .map((a) => ({
-      id: a.id,
-      slug: typeof a.slug === "string" ? a.slug : "",
+      id: a.id as string,
       name: typeof a.name === "string" ? a.name : "Agent",
-      model: a.model,
+      model: a.model as string,
       system_prompt: typeof a.system_prompt === "string" ? a.system_prompt : "",
     }));
-}
-
-/** Plain words for a failed run call. */
-function runErrorText(status: number, body: unknown, retryAfter?: string | null): string {
-  const limit = limitMessage(status, (body as { detail?: unknown } | null)?.detail, retryAfter);
-  if (limit) return limit;
-  if (status === 429) return BUSY_TEXT;
-  const detail = detailText((body as { detail?: unknown } | null)?.detail, "");
-  if (status === 502) return `The model could not answer.${detail ? ` ${detail.slice(0, 240)}` : ""}`;
-  return detail || `The request failed (error ${status}).`;
 }
 
 export default function PlaygroundPage() {
   const { toast } = useToast();
   const now = useNow(60_000);
+  const [tab, setTab] = useRoomTab(TABS, "duel");
+  const { state, now: clock, running, start, retry, open, reset } = useDuel();
 
-  const [presetId, setPresetId] = useState<string | null>(null);
-  const [systemPrompt, setSystemPrompt] = useState("");
-  const [systemOpen, setSystemOpen] = useState(false);
-  const [userMessage, setUserMessage] = useState("");
-  const [cfgA, setCfgA] = useState<Config>({ model: "", temperature: 0.7 });
-  const [cfgB, setCfgB] = useState<Config>({ model: "", temperature: 0.9 });
-  const [runA, setRunA] = useState<VariantRun>(EMPTY_RUN);
-  const [runB, setRunB] = useState<VariantRun>(EMPTY_RUN);
-  // Local only: the experiments API has no field for a winner, so this is not saved.
-  const [pick, setPick] = useState<Pick>("");
-  const [saveTitle, setSaveTitle] = useState("");
-  const [saving, setSaving] = useState(false);
+  // The first ready task is already picked, so one press starts a duel.
+  const [task, setTask] = useState(TASKS[0].message);
+  const [taskId, setTaskId] = useState<string | null>(TASKS[0].id);
+  const [system, setSystem] = useState("");
+  const [temperature, setTemperature] = useState(0.7);
+  const [length, setLength] = useState<LengthChoice>("medium");
+  const [modelA, setModelA] = useState("");
+  const [modelB, setModelB] = useState("");
+  const [blind, setBlind] = useState(false);
+  const [choosing, setChoosing] = useState<"a" | "b" | null>(null);
+  const [expanded, setExpanded] = useState(false);
 
   const [models, setModels] = useState<string[]>([]);
-  const [agents, setAgents] = useState<AgentOption[]>([]);
-  const [experiments, setExperiments] = useState<ExperimentSummary[] | null>(null);
-  const [expError, setExpError] = useState<string | null>(null);
+  const [agents, setAgents] = useState<AgentRow[]>([]);
+  const [saved, setSaved] = useState<SavedDuel[] | null>(null);
+  const [savedError, setSavedError] = useState<string | null>(null);
   const [openingId, setOpeningId] = useState<string | null>(null);
 
-  const loadExperiments = useCallback(async () => {
+  const [vote, setVote] = useState<Vote | null>(null);
+  const [score, setScore] = useState<Score>(EMPTY_SCORE);
+  const [saveTitle, setSaveTitle] = useState("");
+  const [saving, setSaving] = useState(false);
+  const [wasSaved, setWasSaved] = useState(false);
+  const duelTop = useRef<HTMLDivElement>(null);
+
+  const loadSaved = useCallback(async () => {
     try {
       const res = await apiFetch("/api/v1/playground/experiments");
       if (res.ok) {
-        setExperiments(cleanExperiments(await res.json().catch(() => [])));
-        setExpError(null);
+        setSaved(cleanSaved(await res.json().catch(() => [])));
+        setSavedError(null);
       } else {
-        setExpError(res.status === 429 ? BUSY_TEXT : OFFLINE_NOTE);
+        setSavedError(res.status === 429 ? BUSY_TEXT : OFFLINE_NOTE);
       }
     } catch {
-      setExpError(OFFLINE_NOTE);
+      setSavedError(OFFLINE_NOTE);
     }
   }, []);
 
+  // Fetch-on-mount idiom: state is only set after the awaited requests resolve.
   useEffect(() => {
-    // Fetch-on-mount idiom: state is only set after the awaited requests resolve.
-    async function loadLists() {
-      try {
-        const [modelsRes, agentsRes] = await Promise.all([
-          apiFetch("/api/v1/playground/models"),
-          apiFetch("/api/v1/agents"),
-        ]);
-        if (modelsRes.ok) {
-          const body = await modelsRes.json().catch(() => null);
-          const list: string[] = Array.isArray(body?.models)
-            ? body.models.filter((m: unknown): m is string => typeof m === "string")
-            : [];
-          setModels(list);
-          // Start with two real choices so Run both works straight away.
-          setCfgA((c) => (c.model ? c : { ...c, model: list[0] ?? "" }));
-          setCfgB((c) => (c.model ? c : { ...c, model: list[1] ?? list[0] ?? "" }));
-        }
-        if (agentsRes.ok) setAgents(cleanAgents(await agentsRes.json().catch(() => [])));
-      } catch {
-        /* the model boxes stay usable by typing; the experiments list shows its own error */
-      }
+    const url = new URL(window.location.href);
+    const given = url.searchParams.get("prompt");
+    if (given) {
+      url.searchParams.delete("prompt");
+      window.history.replaceState(window.history.state, "", url);
+      // eslint-disable-next-line react-hooks/set-state-in-effect
+      setTask(given.slice(0, 8000));
+      setTaskId(null);
     }
-    void loadLists();
-    // eslint-disable-next-line react-hooks/set-state-in-effect
-    void loadExperiments();
-  }, [loadExperiments]);
-
-  const runVariant = useCallback(async (side: Side, cfg: Config, system: string, message: string) => {
-    const set = side === "a" ? setRunA : setRunB;
-    set({ output: "", usage: null, error: null, loading: true, startedAt: Date.now() });
     try {
-      const res = await apiFetch("/api/v1/playground/run", {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({
-          system_prompt: system,
-          user_message: message,
-          model: cfg.model,
-          temperature: cfg.temperature,
-        }),
-      });
-      const body = await res.json().catch(() => null);
-      if (!res.ok) {
-        set({ output: "", usage: null, error: runErrorText(res.status, body, res.headers.get("Retry-After")), loading: false, startedAt: null });
-        return;
-      }
-      set({
-        output: typeof body?.output === "string" ? body.output : "",
-        usage: cleanUsage(body?.usage),
-        error: null,
-        loading: false,
-        startedAt: null,
-      });
+      setScore(parseScore(window.localStorage.getItem(SCORE_KEY)));
     } catch {
-      set({
-        output: "",
-        usage: null,
-        error: "Could not reach the server. Check your connection and try again.",
-        loading: false,
-        startedAt: null,
-      });
+      /* site data is blocked: start with an empty score */
     }
-  }, []);
+    void (async () => {
+      try {
+        const [m, a] = await Promise.all([apiFetch("/api/v1/playground/models"), apiFetch("/api/v1/agents")]);
+        if (m.ok) {
+          const body = await m.json().catch(() => null);
+          const list: string[] = Array.isArray(body?.models) ? body.models.filter((x: unknown): x is string => typeof x === "string") : [];
+          setModels(list);
+          setModelA((c) => c || list[0] || "");
+          setModelB((c) => c || list[1] || list[0] || "");
+        }
+        if (a.ok) setAgents(cleanAgents(await a.json().catch(() => [])));
+      } catch {
+        /* the model cards explain what to do when the list is empty */
+      }
+    })();
+    void loadSaved();
+  }, [loadSaved]);
 
-  const busy = runA.loading || runB.loading;
-  const canRun = userMessage.trim().length > 0 && cfgA.model.trim().length > 0 && cfgB.model.trim().length > 0;
+  const record = state.record;
+  const voted = vote !== null;
+  const blindHidden = Boolean(record?.blind) && !voted;
+  const laneModels: [string, string] = record ? record.models : [modelA, modelB];
+  const first = finishedFirst(state.a, state.b);
+  const bothAnswered = laneAnswered(state.a) && laneAnswered(state.b);
+  const anyLong = isLongAnswer(state.a.output) || isLongAnswer(state.b.output);
+  const sameModel = modelA !== "" && modelA === modelB;
+  const canStart = task.trim().length > 0 && modelA !== "" && modelB !== "" && !sameModel;
 
-  // Fired in parallel: each variant tracks its own loading and error, so one
-  // failure never blocks or clears the other result.
-  function runBoth() {
-    if (!canRun || busy) return;
-    setPick("");
-    void runVariant("a", cfgA, systemPrompt, userMessage);
-    void runVariant("b", cfgB, systemPrompt, userMessage);
+  const hint = !task.trim()
+    ? "Pick a task below first."
+    : sameModel
+      ? "Choose two different models."
+      : modelA === "" || modelB === ""
+        ? "Choose a model for each side."
+        : "Both models start at the same moment.";
+
+  function pickTask(id: string) {
+    const t = TASKS.find((x) => x.id === id);
+    if (!t) return;
+    setTaskId(id);
+    setTask(t.message);
+    if (t.system) setSystem(t.system);
   }
 
-  function choosePreset(id: string) {
-    const p = PRESETS.find((x) => x.id === id);
-    if (!p) return;
-    setPresetId(id);
-    setSystemPrompt(p.system);
-    setUserMessage(p.message);
+  function setModel(side: "a" | "b", model: string) {
+    if (side === "a") {
+      setModelA(model);
+      if (model === modelB) setModelB(otherThan(models, model));
+    } else {
+      setModelB(model);
+      if (model === modelA) setModelA(otherThan(models, model));
+    }
+    if (record) reset();
+    setVote(null);
+    setWasSaved(false);
   }
 
-  function loadFromAgent(side: Side, agentId: string) {
-    const agent = agents.find((a) => a.id === agentId);
-    if (!agent) return;
-    setSystemPrompt(agent.system_prompt);
-    setPresetId(null);
-    (side === "a" ? setCfgA : setCfgB)((c) => ({ ...c, model: agent.model }));
+  function surprise() {
+    const pair = pickTwo(models, [modelA, modelB]);
+    if (!pair) return;
+    setModelA(pair[0]);
+    setModelB(pair[1]);
+    if (record) reset();
+    setVote(null);
   }
 
-  function swapSides() {
-    setCfgA(cfgB);
-    setCfgB(cfgA);
-    setRunA(runB);
-    setRunB(runA);
-    setPick((p) => (p === "a" ? "b" : p === "b" ? "a" : p));
+  function startDuel() {
+    if (!canStart || running) return;
+    setVote(null);
+    setWasSaved(false);
+    setSaveTitle("");
+    setChoosing(null);
+    setExpanded(false);
+    start({ task, system, temperature, length }, modelA, modelB, blind);
+    setTab("duel");
+    window.setTimeout(() => duelTop.current?.scrollIntoView({ behavior: window.matchMedia("(prefers-reduced-motion: reduce)").matches ? "auto" : "smooth", block: "start" }), 80);
   }
 
-  const bothDone = !!runA.output && !!runA.usage && !runA.error && !!runB.output && !!runB.usage && !runB.error;
-  const defaultTitle = userMessage.trim().slice(0, 60) || "Untitled experiment";
+  function castVote(v: Vote) {
+    if (vote || !record) return;
+    setVote(v);
+    const next = addVote(score, v, record.models[0], record.models[1]);
+    setScore(next);
+    try {
+      window.localStorage.setItem(SCORE_KEY, JSON.stringify(next));
+    } catch {
+      /* the score just does not stick */
+    }
+  }
 
-  async function saveExperiment() {
-    if (!bothDone || !runA.usage || !runB.usage || saving) return;
+  const laneWith = useMemo(
+    () => (lane: Lane): Lane => (laneAnswered(lane) ? { ...lane, usage: { ...lane.usage, latency_ms: laneElapsedMs(lane, 0) || lane.usage.latency_ms } } : lane),
+    [],
+  );
+
+  async function saveDuel() {
+    if (!record || !bothAnswered || !state.a.usage || !state.b.usage || saving) return;
     setSaving(true);
     try {
+      const ua = laneWith(state.a).usage!;
+      const ub = laneWith(state.b).usage!;
       const res = await apiFetch("/api/v1/playground/experiments", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({
-          title: saveTitle.trim() || defaultTitle,
-          system_prompt: systemPrompt,
-          user_message: userMessage,
-          variant_a: { model: cfgA.model, temperature: cfgA.temperature, output: runA.output, usage: runA.usage },
-          variant_b: { model: cfgB.model, temperature: cfgB.temperature, output: runB.output, usage: runB.usage },
+          title: duelTitle(record.setup.task, saveTitle),
+          system_prompt: record.setup.system,
+          user_message: record.setup.task,
+          variant_a: { model: record.models[0], temperature: record.setup.temperature, output: state.a.output, usage: ua },
+          variant_b: { model: record.models[1], temperature: record.setup.temperature, output: state.b.output, usage: ub },
         }),
       });
       if (res.ok) {
-        setSaveTitle("");
-        toast({ title: "Experiment saved", description: "Find it under Saved experiments.", tone: "success" });
-        void loadExperiments();
+        setWasSaved(true);
+        toast({ title: "Duel saved", description: "Find it under Saved duels.", tone: "success" });
+        void loadSaved();
       } else {
         const body = await res.json().catch(() => null);
-        toast({
-          title: "Could not save",
-          description: res.status === 429 ? BUSY_TEXT : detailText(body?.detail, `Error ${res.status}`),
-          tone: "error",
-        });
+        toast({ title: "Could not save", description: res.status === 429 ? BUSY_TEXT : detailText(body?.detail, "Please try again."), tone: "error" });
       }
     } catch {
-      toast({ title: "Could not save", description: "Could not reach the server.", tone: "error" });
+      toast({ title: "Could not save", description: "We could not reach the server.", tone: "error" });
     } finally {
       setSaving(false);
     }
   }
 
-  async function openExperiment(id: string) {
+  async function openSaved(id: string) {
     if (openingId) return;
     setOpeningId(id);
     try {
       const res = await apiFetch(`/api/v1/playground/experiments/${encodeURIComponent(id)}`);
       if (!res.ok) {
-        toast({
-          title: "Could not open it",
-          description: res.status === 429 ? BUSY_TEXT : "The experiment could not be loaded.",
-          tone: "error",
-        });
+        toast({ title: "Could not open it", description: res.status === 429 ? BUSY_TEXT : "That duel could not be loaded.", tone: "error" });
         return;
       }
       const body = await res.json();
-      const fill = (v: { model?: unknown; temperature?: unknown; output?: unknown; usage?: unknown } | undefined) => ({
-        cfg: {
-          model: typeof v?.model === "string" ? v.model : "",
-          temperature: typeof v?.temperature === "number" ? v.temperature : 0.7,
-        } as Config,
-        run: {
+      const lane = (v: { output?: unknown; usage?: unknown } | undefined): Lane => {
+        const usage = cleanUsage(v?.usage);
+        const t0 = Date.now();
+        return {
+          status: "done",
           output: typeof v?.output === "string" ? v.output : "",
-          usage: cleanUsage(v?.usage) as Usage | null,
+          usage,
           error: null,
-          loading: false,
-          startedAt: null,
-        } as VariantRun,
-      });
-      const a = fill(body?.variant_a);
-      const b = fill(body?.variant_b);
-      setSystemPrompt(typeof body?.system_prompt === "string" ? body.system_prompt : "");
-      setUserMessage(typeof body?.user_message === "string" ? body.user_message : "");
-      setPresetId(null);
-      setCfgA(a.cfg);
-      setCfgB(b.cfg);
-      setRunA(a.run);
-      setRunB(b.run);
-      setPick("");
-      toast({ title: "Experiment reopened", description: typeof body?.title === "string" ? body.title : undefined, tone: "info" });
-      window.scrollTo({ top: 0, behavior: "smooth" });
+          startedAt: t0 - (usage?.latency_ms ?? 0),
+          endedAt: t0,
+        };
+      };
+      const va = body?.variant_a;
+      const vb = body?.variant_b;
+      const rec: DuelRecord = {
+        setup: {
+          task: typeof body?.user_message === "string" ? body.user_message : "",
+          system: typeof body?.system_prompt === "string" ? body.system_prompt : "",
+          temperature: typeof va?.temperature === "number" ? va.temperature : 0.7,
+          length,
+        },
+        models: [typeof va?.model === "string" ? va.model : "", typeof vb?.model === "string" ? vb.model : ""],
+        blind: false,
+      };
+      setTask(rec.setup.task);
+      setSystem(rec.setup.system);
+      setTemperature(rec.setup.temperature);
+      setTaskId(null);
+      setModelA(rec.models[0]);
+      setModelB(rec.models[1]);
+      setVote(null);
+      setWasSaved(true);
+      open(rec, lane(va), lane(vb));
+      setTab("duel");
+      toast({ title: "Duel reopened", description: typeof body?.title === "string" ? body.title : undefined, tone: "info" });
     } catch {
-      toast({ title: "Could not open it", description: "Could not reach the server.", tone: "error" });
+      toast({ title: "Could not open it", description: "We could not reach the server.", tone: "error" });
     } finally {
       setOpeningId(null);
     }
   }
 
-  const reason = !userMessage.trim()
-    ? "Pick a task or write a message."
-    : !cfgA.model.trim() || !cfgB.model.trim()
-      ? "Pick a model for both A and B."
-      : "";
+  function swapSides() {
+    if (!record || blindHidden) return;
+    const rec: DuelRecord = { ...record, models: [record.models[1], record.models[0]] };
+    setModelA(rec.models[0]);
+    setModelB(rec.models[1]);
+    open(rec, state.b, state.a);
+  }
+
+  const arenaState = (lane: Lane) => (lane.status === "running" ? "active" : lane.status === "done" ? "done" : lane.status === "error" ? "failed" : "idle");
+  const shownTask = record ? record.setup.task : task;
+  const taskTitle = TASKS.find((t) => t.message === shownTask)?.title ?? (shownTask.trim() ? "Your own task" : "No task yet");
+  const laneName = (i: 0 | 1) => (blindHidden ? `Model ${i === 0 ? "A" : "B"}` : modelFace(laneModels[i]).name);
 
   return (
-    <main className="mx-auto w-full max-w-5xl flex-1 px-4 py-8 sm:px-6">
-      <PageHeader
-        icon={<Icon name="git-branch" />}
-        hue="cyan"
-        title="Prompt Playground"
-        description="Give two models the same task and see which answers better, faster and cheaper."
+    <Room id="playground">
+      <RoomHeader
+        lead="Give two AI models the same task. See who answers faster, who writes better and who costs less."
+        tour={{
+          id: "playground",
+          steps: [
+            { target: "arena", title: "Two models", body: "Press a tile to choose its model, then press Start between them." },
+            { target: "task", title: "One task", body: "Pick a ready task or write your own. Both models get exactly the same words." },
+            { target: "vote", title: "You decide", body: "After the duel, say which answer was better. The score stays in this browser." },
+          ],
+        }}
       />
 
-      <datalist id="playground-models">
-        {models.map((m) => (
-          <option key={m} value={m} />
-        ))}
-      </datalist>
-
-      <Panel
-        title="1. Pick a task"
-        description="Start from an example, or write your own below."
-        className="mt-6"
-        delay={40}
-        hue="cyan"
-      >
-        <ChoiceGrid
-          ariaLabel="Example tasks"
-          columns={3}
-          value={presetId}
-          onChange={choosePreset}
-          options={PRESETS.map((p) => ({
-            value: p.id,
-            title: p.title,
-            description: p.description,
-            icon: p.icon,
-            hue: p.hue,
-          }))}
+      <div className="mt-10">
+        <RoomTabs
+          ariaLabel="Playground"
+          value={tab}
+          onChange={setTab}
+          tabs={[
+            { id: "duel", label: "The duel", icon: "git-branch" },
+            { id: "saved", label: "Saved duels", icon: "bookmark", count: saved?.length || undefined },
+          ]}
         />
 
-        <div className="mt-5 space-y-4">
-          <Field label="Your message" hint="Both models get exactly this text.">
-            <div className="relative">
-              <TextArea
-                autoGrow
-                maxHeight={260}
-                value={userMessage}
-                onChange={(e) => {
-                  setUserMessage(e.target.value);
-                  setPresetId(null);
-                }}
-                placeholder="What should both variants respond to?"
-                maxLength={8000}
-                className="pb-10"
+        <RoomTabPanel id="duel" active={tab === "duel"}>
+          <div className="scroll-mt-24 space-y-8" ref={duelTop}>
+            <div>
+              <Arena
+                a={{ model: laneModels[0], state: arenaState(state.a) }}
+                b={{ model: laneModels[1], state: arenaState(state.b) }}
+                blind={blind}
+                hidden={blindHidden}
+                choosing={choosing}
+                onChoose={(s) => !running && setChoosing(s)}
+                onBlind={setBlind}
+                onSurprise={surprise}
+                onStart={startDuel}
+                phase={running ? "running" : record ? "over" : "ready"}
+                taskTitle={taskTitle}
+                elapsedMs={Math.max(laneElapsedMs(state.a, clock), laneElapsedMs(state.b, clock))}
+                verdict={duelVerdict(state.a, state.b, laneName(0), laneName(1))}
+                canStart={canStart}
+                hint={hint}
+                canSurprise={models.length >= 2}
               />
-              <MicButton
-                className="absolute bottom-2 right-2 py-1"
-                onTranscript={(t) => setUserMessage((v) => (v ? `${v} ${t}` : t))}
-              />
-            </div>
-          </Field>
-
-          <details
-            open={systemOpen}
-            onToggle={(e) => setSystemOpen((e.currentTarget as HTMLDetailsElement).open)}
-            className="group rounded-xl border border-hairline bg-surface-0/40"
-          >
-            <summary className="kit-focus flex min-h-11 cursor-pointer list-none items-center gap-2 rounded-xl px-3.5 text-sm font-medium">
-              <Icon name="chevron-right" className="h-4 w-4 text-muted group-open:rotate-90" />
-              System prompt (optional)
-              {systemPrompt.trim() ? (
-                <span className="rounded-full border border-hairline px-2 py-0.5 text-[11px] font-normal text-muted">set</span>
-              ) : null}
-            </summary>
-            <div className="px-3.5 pb-3.5">
-              <Field label="Instructions for both models" hint="Sets the role or the rules, for example: Reply in two sentences.">
-                <div className="relative">
-                  <TextArea
-                    autoGrow
-                    maxHeight={220}
-                    value={systemPrompt}
-                    onChange={(e) => setSystemPrompt(e.target.value)}
-                    placeholder="Optional. Shared by both models."
-                    maxLength={8000}
-                    className="pb-10"
-                  />
-                  <MicButton
-                    className="absolute bottom-2 right-2 py-1"
-                    onTranscript={(t) => setSystemPrompt((v) => (v ? `${v} ${t}` : t))}
-                  />
-                </div>
-              </Field>
-            </div>
-          </details>
-        </div>
-      </Panel>
-
-      <Panel
-        title="2. Pick two models"
-        description="Each side can use a different model and creativity level."
-        className="mt-4"
-        delay={80}
-        hue="cyan"
-      >
-        <div className="grid grid-cols-1 gap-4 md:grid-cols-2">
-          <VariantPicker
-            label="A"
-            model={cfgA.model}
-            temperature={cfgA.temperature}
-            models={models}
-            agents={agents}
-            onModel={(model) => setCfgA((c) => ({ ...c, model }))}
-            onTemperature={(temperature) => setCfgA((c) => ({ ...c, temperature }))}
-            onLoadAgent={(id) => loadFromAgent("a", id)}
-          />
-          <VariantPicker
-            label="B"
-            model={cfgB.model}
-            temperature={cfgB.temperature}
-            models={models}
-            agents={agents}
-            onModel={(model) => setCfgB((c) => ({ ...c, model }))}
-            onTemperature={(temperature) => setCfgB((c) => ({ ...c, temperature }))}
-            onLoadAgent={(id) => loadFromAgent("b", id)}
-          />
-        </div>
-
-        <div className="mt-5 flex flex-wrap items-center gap-3">
-          <Button size="lg" icon="play" loading={busy} disabled={!canRun && !busy} onClick={runBoth}>
-            Run both
-          </Button>
-          <p className="text-[13px] text-muted" aria-live="polite">
-            {reason || "Both calls start at the same time."}
-          </p>
-        </div>
-      </Panel>
-
-      <Panel title="3. Results" description="Real answers from the two models." className="mt-4" delay={120} hue="cyan">
-        <div className="grid grid-cols-1 gap-4 md:grid-cols-2">
-          <ResultPanel
-            label="A"
-            model={cfgA.model}
-            run={runA}
-            picked={pick === "a"}
-            onRetry={() => void runVariant("a", cfgA, systemPrompt, userMessage)}
-          />
-          <ResultPanel
-            label="B"
-            model={cfgB.model}
-            run={runB}
-            picked={pick === "b"}
-            onRetry={() => void runVariant("b", cfgB, systemPrompt, userMessage)}
-          />
-        </div>
-
-        {bothDone && runA.usage && runB.usage ? (
-          <div className="mt-4 space-y-4">
-            <CompareBars a={{ usage: runA.usage, output: runA.output }} b={{ usage: runB.usage, output: runB.output }} />
-
-            <div className="rounded-xl border border-hairline bg-surface-1 p-4 sm:p-5">
-              <h3 className="text-base font-semibold tracking-tight">Which answer is better?</h3>
-              <div className="mt-3 max-w-sm">
-                <Segmented
-                  ariaLabel="Your pick"
-                  value={pick}
-                  onChange={(v) => setPick(v as Pick)}
-                  options={[
-                    { value: "a", label: "A" },
-                    { value: "b", label: "B" },
-                    { value: "tie", label: "Tie" },
-                  ]}
+              {choosing ? (
+                <ModelChooser
+                  side={choosing}
+                  models={models}
+                  value={choosing === "a" ? modelA : modelB}
+                  other={choosing === "a" ? modelB : modelA}
+                  agentModels={agents}
+                  onPick={(m) => setModel(choosing, m)}
+                  onClose={() => setChoosing(null)}
                 />
-              </div>
-              <p className="mt-2 text-xs text-muted">Your pick stays on this page. Saved experiments do not keep it yet.</p>
+              ) : null}
+            </div>
 
-              <div className="mt-4 flex flex-wrap items-end gap-3">
-                <div className="min-w-0 flex-1 sm:max-w-sm">
-                  <Field label="Name this experiment">
-                    <TextInput
-                      value={saveTitle}
-                      onChange={(e) => setSaveTitle(e.target.value)}
-                      placeholder={defaultTitle}
-                      maxLength={200}
-                    />
-                  </Field>
-                </div>
-                <Button variant="secondary" icon="bookmark" loading={saving} onClick={() => void saveExperiment()}>
-                  Save experiment
+            {record ? (
+              <div className="flex flex-wrap items-center gap-x-6 gap-y-3 border-y border-hairline py-4">
+                <p className="min-w-0 flex-1 basis-64 text-sm">
+                  <span className="text-muted">Both were asked: </span>
+                  <span className="text-foreground">{duelTitle(record.setup.task, "")}{record.setup.task.trim().length > duelTitle(record.setup.task, "").length ? "\u2026" : ""}</span>
+                </p>
+                <Button
+                  variant="secondary"
+                  size="sm"
+                  icon="pencil"
+                  disabled={running}
+                  onClick={() => {
+                    reset();
+                    setVote(null);
+                    setWasSaved(false);
+                  }}
+                >
+                  Change the task
                 </Button>
               </div>
-
-              <div className="mt-5 border-t border-hairline pt-4">
-                <p className="text-sm font-medium">Try next</p>
-                <div className="mt-2 flex flex-wrap gap-2">
-                  <Button size="sm" variant="secondary" icon="refresh" onClick={runBoth}>
-                    Run again
-                  </Button>
-                  <Button size="sm" variant="secondary" icon="git-branch" onClick={swapSides}>
-                    Swap A and B
-                  </Button>
-                  <Button
-                    size="sm"
-                    variant="secondary"
-                    icon="sliders"
-                    onClick={() => {
-                      setCfgB((c) => ({ ...c, temperature: 1.4 }));
-                      toast({ title: "B is now more creative", description: "Temperature 1.4. Press Run both to compare.", tone: "info" });
-                    }}
-                  >
-                    Make B more creative
-                  </Button>
-                </div>
+            ) : (
+              <div data-tour="task">
+                <TaskPanel
+                  task={task}
+                  taskId={taskId}
+                  onTask={(t) => {
+                    setTask(t);
+                    setTaskId(null);
+                  }}
+                  onPickTask={pickTask}
+                  system={system}
+                  onSystem={setSystem}
+                  temperature={temperature}
+                  onTemperature={setTemperature}
+                  length={length}
+                  onLength={setLength}
+                  agents={agents}
+                  disabled={running}
+                />
               </div>
-            </div>
-          </div>
-        ) : (runA.output || runB.output) && !busy ? (
-          <p className="mt-4 text-[13px] text-muted">The comparison appears when both models have answered.</p>
-        ) : null}
-      </Panel>
+            )}
 
-      <Panel
-        title="Saved experiments"
-        description="Reopen one to see both prompts, answers and costs again."
-        className="mt-4"
-        delay={160}
-        hue="cyan"
-      >
-        <SavedExperiments
-          experiments={experiments}
-          error={expError}
-          openingId={openingId}
-          now={now}
-          onOpen={(id) => void openExperiment(id)}
-          onRetry={() => {
-            setExpError(null);
-            void loadExperiments();
-          }}
-        />
-      </Panel>
-    </main>
+            {record ? (
+              <div className="grid gap-5 lg:grid-cols-2">
+                <DuelLane side="a" lane={state.a} model={laneModels[0]} hidden={blindHidden} now={clock} first={first === "a"} expanded={expanded} otherOk={state.b.status === "done"} onRetry={() => retry("a")} />
+                <DuelLane side="b" lane={state.b} model={laneModels[1]} hidden={blindHidden} now={clock} first={first === "b"} expanded={expanded} otherOk={state.a.status === "done"} onRetry={() => retry("b")} />
+              </div>
+            ) : null}
+
+            {anyLong && bothAnswered ? (
+              <div className="-mt-4 text-center">
+                <Button variant="ghost" size="sm" icon={expanded ? "minimize" : "maximize"} onClick={() => setExpanded((v) => !v)}>
+                  {expanded ? "Show shorter answers" : "Show the whole answers"}
+                </Button>
+              </div>
+            ) : null}
+
+            {bothAnswered && record ? (
+              <>
+                <DuelMetrics
+                  a={{ usage: laneWith(state.a).usage!, output: state.a.output, model: record.models[0] }}
+                  b={{ usage: laneWith(state.b).usage!, output: state.b.output, model: record.models[1] }}
+                />
+                <VotePanel
+                  vote={vote}
+                  onVote={castVote}
+                  score={score}
+                  models={record.models}
+                  revealed={!blindHidden}
+                  saveTitle={saveTitle}
+                  onSaveTitle={setSaveTitle}
+                  titleHint={duelTitle(record.setup.task, "")}
+                  saving={saving}
+                  saved={wasSaved}
+                  onSave={() => void saveDuel()}
+                  onAgain={() => {
+                    setModelA(record.blind ? modelA : record.models[0]);
+                    setModelB(record.blind ? modelB : record.models[1]);
+                    startDuel();
+                  }}
+                  onSwap={swapSides}
+                  canSave={!blindHidden}
+                  blindHidden={blindHidden}
+                />
+              </>
+            ) : state.a.status === "done" && state.b.status === "error" || state.b.status === "done" && state.a.status === "error" ? (
+              <p className="text-center text-sm text-muted">One side answered and one did not. Try the failed side again to get the comparison.</p>
+            ) : null}
+          </div>
+        </RoomTabPanel>
+
+        <RoomTabPanel id="saved" active={tab === "saved"}>
+          <SavedDuels
+            duels={saved}
+            error={savedError}
+            openingId={openingId}
+            now={now}
+            onOpen={(id) => void openSaved(id)}
+            onRetry={() => {
+              setSavedError(null);
+              void loadSaved();
+            }}
+            onStart={() => setTab("duel")}
+          />
+        </RoomTabPanel>
+      </div>
+    </Room>
   );
 }

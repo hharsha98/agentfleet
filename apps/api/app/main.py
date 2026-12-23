@@ -18,6 +18,7 @@ from app.ratelimit import limiter
 from app.routes.agents import router as agents_router
 from app.routes.budgets import router as budgets_router
 from app.routes.chat import router as chat_router
+from app.routes.demo_data import router as demo_data_router
 from app.routes.documents import router as documents_router
 from app.routes.evals import router as evals_router
 from app.routes.guardrails import router as guardrails_router
@@ -334,6 +335,7 @@ app.include_router(budgets_router, prefix="/api/v1/budgets", tags=["budgets"])
 app.include_router(playground_router, prefix="/api/v1/playground", tags=["playground"])
 app.include_router(voice_router, prefix="/api/v1/voice", tags=["voice"])
 app.include_router(lab_router, prefix="/api/v1/lab", tags=["lab"])
+app.include_router(demo_data_router, prefix="/api/v1/demo-data", tags=["demo-data"])
 
 
 @app.get("/health")

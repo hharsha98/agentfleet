@@ -1,9 +1,9 @@
-// Pure helpers that turn a recorded cycle (GET /api/v1/lab/recorded) into the
+// Pure helpers that turn the recorded cycle (GET /api/v1/lab/recorded) into the
 // same shapes the live page uses, so a replay runs through the same
 // components. A replay never touches the real lab: it only reshapes data.
 
-import { revealedEvents } from "./lab-logic";
-import type { CycleBody, LabState, Playbook, RationaleItem, RecordedBody } from "./types";
+import { eventsUpToBeat, type Beat } from "./lab-story";
+import type { CycleBody, LabCase, LabState, Playbook, RationaleItem, RecordedBody } from "./types";
 
 const EMPTY_SCORES = {
   champion_train: null,
@@ -12,28 +12,28 @@ const EMPTY_SCORES = {
   candidate_heldout: null,
 };
 
-/** Where a replay ends, in recorded milliseconds. */
-export function recordedEndMs(rec: RecordedBody): number {
-  const last = rec.cycle.events.reduce((m, ev) => Math.max(m, ev.elapsed_ms), 0);
-  return Math.max(last, rec.real_duration_ms || 0);
+/** Every test email of a lab state, practice emails first. */
+export function allCases(state: LabState | null | undefined): LabCase[] {
+  return state ? [...state.cases.train, ...state.cases.heldout] : [];
 }
 
 /**
- * The cycle as it looked `pos` recorded-milliseconds into the run. Until the
- * end only the events and the phase are shown; scores, verdict and case
- * results appear when the replay finishes (the recording only stores the
- * final numbers, and we do not invent in-between ones).
+ * The cycle as it looked after `shown` beats of the story. Until the last beat
+ * only the events and the phase are shown; scores, verdict and case results
+ * appear at the very end (the recording stores only the final numbers, and we
+ * do not invent in-between ones).
  */
-export function replayCycleAt(rec: RecordedBody, pos: number, done: boolean): CycleBody {
+export function recordedCycleAt(rec: RecordedBody, beats: Beat[], shown: number): CycleBody {
   const full = rec.cycle;
-  if (done) return { ...full, recorded: true };
-  const events = revealedEvents(full.events, pos, 1);
+  if (shown >= beats.length) return { ...full, recorded: true };
+  const upTo = eventsUpToBeat(beats, shown);
+  const events = full.events.filter((ev) => ev.i <= upTo);
   const last = events[events.length - 1];
   return {
     ...full,
     status: "running",
     phase: last?.phase ?? "baseline",
-    elapsed_ms: pos,
+    elapsed_ms: last?.elapsed_ms ?? 0,
     events,
     candidate_id: null,
     scores: EMPTY_SCORES,
@@ -85,8 +85,8 @@ export function candidateFromRecording(rec: RecordedBody): Playbook | null {
   return null;
 }
 
-/** The lab state to show during a replay (before the end: as recorded before the run). */
-export function replayStateAt(rec: RecordedBody, done: boolean): LabState {
+/** The lab state to show in the replay (before the end: as recorded before the run). */
+export function recordedStateAt(rec: RecordedBody, done: boolean): LabState {
   if (!done) return { ...rec.state_before, active_cycle_id: null };
   if (rec.state_after) return { ...rec.state_after, active_cycle_id: null };
   const candidate = candidateFromRecording(rec);

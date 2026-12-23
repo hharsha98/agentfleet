@@ -31,12 +31,10 @@
 // deep-research, competitor-monitor, fact-checker, creative-writer,
 // sql-analytics, data-analyst, orchestrator, system-architect.
 
-// Mirrors components/workflow/layout.ts's NODE_W + H_GAP / NODE_H + V_GAP so
-// example graphs sit on the same grid "Arrange by wave" would produce — the
-// button stays near-a-no-op on a freshly loaded example rather than visibly
-// jerking everything sideways.
-const COL = 280;
-const ROW = 130;
+// Mirrors COL and ROW in components/workflow/graph-model.ts, so an example
+// sits on the same grid "Tidy up" would produce and nothing jumps on arrival.
+const COL = 352;
+const ROW = 192;
 
 export type ExampleGraphNode = {
   id: string;
@@ -61,9 +59,11 @@ export type WorkflowExample = {
   id: string;
   name: string;
   description: string;
-  /** One-line hint about the SHAPE, shown on the card — this is what makes
-   *  "waves" concrete before the user has drawn anything themselves. */
-  shape: string;
+  /** One plain line on what you get at the end, shown on the card. */
+  promise: string;
+  /** What each step does, in a few plain words ("checks the claim"), by node id.
+   *  The hero machine reads it as "1. Fact Checker checks the claim". */
+  jobs: Record<string, string>;
   graph: ExampleGraph;
 };
 
@@ -73,7 +73,8 @@ export const WORKFLOW_EXAMPLES: WorkflowExample[] = [
     name: "Verified explainer",
     description:
       "Check a claim against live sources, gather the numbers behind it, then write a short explainer that only uses what was verified.",
-    shape: "3 steps in a straight line: 3 waves, one step per wave.",
+    promise: "A short explainer you can post, built only on facts that were checked.",
+    jobs: { verify: "checks the claim", numbers: "gathers the figures", explainer: "writes it up" },
     graph: {
       schema_version: 1,
       nodes: [
@@ -115,8 +116,14 @@ export const WORKFLOW_EXAMPLES: WorkflowExample[] = [
     id: "competitor-teardown",
     name: "Competitor teardown",
     description:
-      "Two research steps run side by side, a third combines them into a positioning brief, and the last one posts a digest to Slack once you approve it.",
-    shape: "Fan-out then fan-in: 2 steps share wave 1, so wave 2 waits for both.",
+      "Two research steps run side by side, a third combines them into a positioning brief, and the last one writes a short Slack digest once you approve it.",
+    promise: "A one-page brief on where a rival is heading, plus a short digest for Slack once you say yes.",
+    jobs: {
+      "recent-moves": "reads the latest news",
+      "ip-filings": "searches their patents",
+      "positioning-brief": "writes the brief",
+      "slack-digest": "writes the Slack digest",
+    },
     graph: {
       schema_version: 1,
       nodes: [
@@ -150,7 +157,7 @@ export const WORKFLOW_EXAMPLES: WorkflowExample[] = [
         {
           id: "slack-digest",
           agent_slug: "competitor-monitor",
-          title: "Post the digest to Slack",
+          title: "Write the Slack digest",
           instruction:
             "Turn the positioning brief above into a five-bullet Slack digest: one short plain-text line per bullet, no markdown headings, most material change first. Then actually call the send_slack tool with it. If the brief found nothing material, still send a one-line note saying so.",
           needs_approval: true,
@@ -169,7 +176,13 @@ export const WORKFLOW_EXAMPLES: WorkflowExample[] = [
     name: "Quarterly sales review",
     description:
       "Three SQL queries run at the same time against the demo sales schema, then one step turns their real numbers into a written review.",
-    shape: "Three-way fan-out into one step: only 2 waves for 4 steps.",
+    promise: "A written review of the quarter, built on real numbers from the sales data.",
+    jobs: {
+      "by-region": "totals sales by region",
+      "top-products": "charts the top products",
+      "customer-mix": "counts customers by plan",
+      review: "writes the review",
+    },
     graph: {
       schema_version: 1,
       nodes: [
@@ -222,7 +235,8 @@ export const WORKFLOW_EXAMPLES: WorkflowExample[] = [
     name: "Architecture decision record",
     description:
       "Survey the real options for a technical choice, design the simplest one that fits, then write it up as a one-page ADR.",
-    shape: "3 steps in a straight line: each one reads the step before it.",
+    promise: "A one-page record of a technical choice and why it was made.",
+    jobs: { survey: "compares the options", design: "picks the simplest one", adr: "writes it up" },
     graph: {
       schema_version: 1,
       nodes: [

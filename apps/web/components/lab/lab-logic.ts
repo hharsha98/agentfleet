@@ -20,16 +20,10 @@ export function formatElapsed(ms: number | null | undefined): string {
   return `${minutes} min ${seconds} s`;
 }
 
-/** "+18.5" / "-4.0" / "0.0". One decimal, always signed except zero. */
+/** "+18.5" / "-4" / "0". Always signed except zero, a decimal only when there is one. */
 export function formatDelta(n: number): string {
   const rounded = Math.round(n * 10) / 10;
-  if (rounded === 0) return "0.0";
-  return `${rounded > 0 ? "+" : ""}${rounded.toFixed(1)}`;
-}
-
-export function formatScore(n: number | null | undefined): string {
-  if (n == null || !Number.isFinite(n)) return "not run";
-  return (Math.round(n * 10) / 10).toFixed(1);
+  return `${rounded > 0 ? "+" : ""}${rounded || 0}`;
 }
 
 /** Difference of two scores, or null when either was never computed. */
@@ -41,59 +35,7 @@ export function scoreDelta(
   return after - before;
 }
 
-export function percentUsed(used: number, max: number): number {
-  if (!max || max <= 0) return 0;
-  return Math.max(0, Math.min(100, (used / max) * 100));
-}
-
 // ---------- phases ----------
-
-export const PHASE_STEPS = [
-  "Team answers",
-  "Evaluator scores",
-  "Coach proposes",
-  "You decide",
-] as const;
-
-/** Which of the four "How it works" steps a backend phase belongs to. */
-export function phaseStep(phase: string | null | undefined): number {
-  switch (phase) {
-    case "baseline":
-    case "team":
-      return 0;
-    case "evaluate":
-    case "retest":
-      return 1;
-    case "coach":
-      return 2;
-    case "decide":
-    case "finished":
-      return 3;
-    default:
-      return -1;
-  }
-}
-
-export function phaseWords(phase: string | null | undefined): string {
-  switch (phase) {
-    case "baseline":
-      return "Measuring how the current playbook does";
-    case "team":
-      return "The team is answering customer emails";
-    case "evaluate":
-      return "The Evaluator is scoring the replies";
-    case "coach":
-      return "The Coach is rewriting the playbook";
-    case "retest":
-      return "Re-testing the new playbook on emails the coach never saw";
-    case "decide":
-      return "Waiting for your decision";
-    case "finished":
-      return "Finished";
-    default:
-      return "Getting ready";
-  }
-}
 
 // ---------- events ----------
 
@@ -113,19 +55,6 @@ export function mergeCycle(prev: CycleBody | null, next: CycleBody): CycleBody {
 }
 
 // ---------- replay ----------
-
-/** Events that should be visible `clockMs` into a replay at `speed`× speed. */
-export function revealedEvents(events: LabEvent[], clockMs: number, speed: number): LabEvent[] {
-  const s = speed > 0 ? speed : 1;
-  return events.filter((ev) => ev.elapsed_ms / s <= clockMs);
-}
-
-/** How long a replay lasts on the wall clock. */
-export function replayTotalMs(events: LabEvent[], realDurationMs: number, speed: number): number {
-  const s = speed > 0 ? speed : 1;
-  const lastEvent = events.reduce((m, ev) => Math.max(m, ev.elapsed_ms), 0);
-  return Math.max(lastEvent, realDurationMs || 0) / s;
-}
 
 // ---------- generations ----------
 
@@ -218,25 +147,6 @@ export function buildChartPoints(generations: Playbook[], cycle: CycleBody | nul
     }
   }
   return points;
-}
-
-export const CHART_MAX = 100;
-
-/** Height in px of a bar for `value` (0..100) in a plot `plotHeight` tall. */
-export function barHeight(value: number, plotHeight: number): number {
-  const clamped = Math.max(0, Math.min(CHART_MAX, value));
-  return (clamped / CHART_MAX) * plotHeight;
-}
-
-/** Y coordinate (from the top) of `value` in a plot that starts at `plotTop`. */
-export function valueY(value: number, plotTop: number, plotHeight: number): number {
-  return plotTop + plotHeight - barHeight(value, plotHeight);
-}
-
-/** The score a candidate has to reach to count as a real gain. */
-export function targetScore(championHeldout: number | null | undefined): number | null {
-  if (championHeldout == null) return null;
-  return Math.min(CHART_MAX, championHeldout + 3);
 }
 
 // ---------- playbook diff ----------
@@ -335,41 +245,10 @@ export function alignDiff(diff: DiffLine[], rationale?: RationaleItem[] | null):
   return rows;
 }
 
-export function countChanges(rows: DiffRow[]): number {
-  return rows.filter((r) => r.left?.kind === "removed" || r.right?.kind === "added").length;
-}
-
-/** Rationale items whose `why` was not shown next to any changed line. */
-export function unmatchedRationale(
-  groups: DiffRow[][],
-  rationale: RationaleItem[] | null | undefined,
-): RationaleItem[] {
-  if (!rationale) return [];
-  const used = new Set<string>();
-  for (const group of groups) {
-    for (const row of group) {
-      if (row.why) used.add(norm(row.why));
-    }
-  }
-  return rationale.filter((item) => item.why && !used.has(norm(item.why)));
-}
-
 // ---------- recorded-run label ----------
 
-/** "9 Dec, 23:10" (24-hour, local time). Falls back to the raw text if unparseable. */
-export function formatCaptured(iso: string | null | undefined): string {
-  if (!iso) return "unknown time";
-  const d = new Date(iso);
-  if (Number.isNaN(d.getTime())) return iso;
-  const day = d.getDate();
-  const month = d.toLocaleString("en-GB", { month: "short" });
-  const hh = String(d.getHours()).padStart(2, "0");
-  const mm = String(d.getMinutes()).padStart(2, "0");
-  return `${day} ${month}, ${hh}:${mm}`;
-}
 
-/** The persistent label above a replay. */
-export function replayLabel(capturedAt: string, realDurationMs: number, speed: number): string {
-  const base = `Recorded run, captured ${formatCaptured(capturedAt)}. The real run took ${formatElapsed(realDurationMs)}.`;
-  return speed > 1 ? `${base} Replayed at ${speed}×.` : base;
+/** How long to wait before asking a running cycle again: slow down after about 10 minutes. */
+export function pollDelayMs(watchedMs: number): number {
+  return watchedMs >= 10 * 60_000 ? 15_000 : 1000;
 }

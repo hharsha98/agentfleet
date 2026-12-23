@@ -1,0 +1,68 @@
+/* Motion for the Documents room. Only transform, opacity and stroke-dashoffset. */
+
+/* Light runs once from a found passage to the question. */
+@keyframes lightRun {
+  from { stroke-dashoffset: 1; opacity: 0; }
+  15% { opacity: 1; }
+  to { stroke-dashoffset: 0; opacity: 1; }
+}
+.run {
+  stroke-dasharray: 1;
+  stroke-dashoffset: 0;
+  animation: lightRun 720ms var(--ease-out) both;
+  animation-delay: var(--d, 0ms);
+}
+
+/* A passage card blinks once when someone jumps to it from an answer mark. */
+@keyframes flash {
+  0% { box-shadow: 0 0 0 0 color-mix(in oklab, var(--room) 70%, transparent); }
+  40% { box-shadow: 0 0 0 4px color-mix(in oklab, var(--room) 45%, transparent); }
+  100% { box-shadow: 0 0 0 0 transparent; }
+}
+.flash { animation: flash 1100ms var(--ease-out) 1; }
+
+/* A document that was just added rings twice, so the eye finds it. */
+@keyframes arrive {
+  0% { opacity: 0.7; transform: scale(1); }
+  100% { opacity: 0; transform: scale(1.9); }
+}
+.arrive {
+  animation: arrive 1400ms var(--ease-out) 2;
+  pointer-events: none;
+}
+
+/* Dots: scale and fade, nothing else. */
+.dot {
+  transform-box: fill-box;
+  transform-origin: center;
+  transition:
+    transform 180ms var(--ease-out),
+    opacity 180ms var(--ease-out);
+}
+
+/* Soft entrance for blocks that appear once. */
+@keyframes rise {
+  from { opacity: 0; transform: translateY(8px); }
+  to { opacity: 1; transform: translateY(0); }
+}
+.rise { animation: rise 320ms var(--ease-out) both; animation-delay: var(--d, 0ms); }
+
+/* The streaming cursor of an answer that is still being written. */
+@keyframes blink {
+  0%, 100% { opacity: 0.2; }
+  50% { opacity: 1; }
+}
+.writing { animation: blink 1s ease-in-out infinite; }
+
+/* How it works: things slide between scenes. */
+.glide {
+  transition:
+    transform 400ms var(--ease-out),
+    opacity 240ms var(--ease-out);
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .run, .flash, .arrive, .rise, .writing { animation: none; opacity: 1; }
+  .arrive { opacity: 0; }
+  .dot, .glide { transition-duration: 0.01ms; }
+}

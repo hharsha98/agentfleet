@@ -12,7 +12,7 @@ from sqlalchemy import func, select
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.auth import current_user
-from app.db import get_session
+from app.db import free_connection, get_session
 from app.models import Agent, EvalCase, EvalRun, User
 from app.ownership import is_visible
 from app.ratelimit import EXPENSIVE_SCOPE, expensive_limit, limiter
@@ -112,6 +112,7 @@ async def run(
 async def run_stream(
     request: Request,
     agent_id: uuid.UUID,
+    session: AsyncSession = Depends(get_session),
     user: User = Depends(current_user),
 ) -> StreamingResponse:
     """Same as POST /run, but streams progress as server-sent events (same
@@ -122,6 +123,7 @@ async def run_stream(
         async for event in stream_eval_events(agent_id, user):
             yield f"data: {json.dumps(event, ensure_ascii=False)}\n\n"
 
+    await free_connection(session)
     return StreamingResponse(
         frames(),
         media_type="text/event-stream",

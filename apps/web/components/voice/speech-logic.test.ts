@@ -3,7 +3,6 @@ import test from "node:test";
 
 import {
   INITIAL_VOICE_STATE,
-  isTap,
   levelFromRms,
   limitForSpeech,
   mapMicError,
@@ -13,7 +12,6 @@ import {
   splitSentences,
   stripForSpeech,
   toolStepText,
-  transcriptToText,
   voiceReducer,
   type VoiceEvent,
   type VoiceState,
@@ -175,20 +173,4 @@ test("voiceReducer: a typed question goes ready > thinking, but not mid-turn", (
   assert.equal(run([{ type: "typed", text: "again" }], s).interim, "hi");
   const listening = run([{ type: "listen" }]);
   assert.equal(run([{ type: "typed", text: "x" }], listening).phase, "listening");
-});
-
-test("isTap: a quick release is a tap, a long hold is not", () => {
-  assert.equal(isTap(1000, 1200), true);
-  assert.equal(isTap(1000, 1600), false);
-});
-
-test("transcriptToText labels each turn", () => {
-  const text = transcriptToText(
-    [
-      { id: 1, role: "you", text: "Hi" },
-      { id: 2, role: "agent", text: "Hello" },
-    ],
-    "Deep Research",
-  );
-  assert.equal(text, "You: Hi\n\nDeep Research: Hello");
 });

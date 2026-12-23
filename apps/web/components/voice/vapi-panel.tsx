@@ -55,6 +55,7 @@ export function VapiPanel() {
   const [callState, setCallState] = useState<CallState>("idle");
   const [error, setError] = useState<string | null>(null);
   const vapiRef = useRef<VapiInstance | null>(null);
+  const aliveRef = useRef(true);
 
   useEffect(() => {
     let cancelled = false;
@@ -75,7 +76,9 @@ export function VapiPanel() {
   // (or switching to Browser voice) mid-call does not leave a dangling mic
   // stream or stale event handlers.
   useEffect(() => {
+    aliveRef.current = true;
     return () => {
+      aliveRef.current = false;
       vapiRef.current?.stop();
     };
   }, []);
@@ -92,6 +95,7 @@ export function VapiPanel() {
     setCallState("connecting");
     try {
       const { default: Vapi } = await import("@vapi-ai/web");
+      if (!aliveRef.current) return; // the visitor left while the call was being set up
       const vapi = new Vapi(config.public_key) as unknown as VapiInstance;
       vapiRef.current = vapi;
 

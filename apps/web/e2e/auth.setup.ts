@@ -33,8 +33,13 @@ const TEST_USER = {
   sub: "e2e@test.local",
 };
 
-/** Reads AUTH_SECRET from the repo root .env. Never logs the value. */
+/**
+ * AUTH_SECRET from the environment, or else from the repo root .env. Never
+ * logs the value. The environment comes first so the suite can also run
+ * against a second local copy with its own secret (see E2E_BASE_URL).
+ */
 function readAuthSecret(): string {
+  if (process.env.AUTH_SECRET) return process.env.AUTH_SECRET;
   // apps/web/e2e/auth.setup.ts -> repo root is three directories up.
   const envPath = path.resolve(__dirname, "../../../.env");
   const raw = readFileSync(envPath, "utf-8");

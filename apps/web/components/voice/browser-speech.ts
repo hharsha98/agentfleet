@@ -248,6 +248,8 @@ export function speakSentences(
   sentences: string[],
   opts: {
     voiceURI: string | null;
+    /** Used when no voice is chosen, so the browser picks a fitting one. */
+    lang?: string;
     rate: number;
     onSentence: (index: number) => void;
     onDone: () => void;
@@ -273,6 +275,8 @@ export function speakSentences(
     if (voice) {
       u.voice = voice;
       u.lang = voice.lang;
+    } else if (opts.lang) {
+      u.lang = opts.lang;
     }
     u.onstart = () => {
       if (!cancelled) opts.onSentence(index);

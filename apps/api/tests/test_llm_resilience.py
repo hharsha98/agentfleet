@@ -10,6 +10,7 @@ behaviour", the playground model list and the plain-English busy message.
 import asyncio
 import time
 from types import SimpleNamespace
+from unittest.mock import AsyncMock
 
 import httpx
 import openai
@@ -607,7 +608,7 @@ async def test_playground_run_is_served_by_the_chain(chain, monkeypatch) -> None
     inner = FakeClient({LLAMA70: [status_error(503)], MISTRAL: [reply("A/B answer")]})
     monkeypatch.setattr(playground, "get_llm_client", lambda: ResilientAsyncOpenAI(inner))
     payload = PlaygroundRunRequest(model="auto/best-chat", user_message="hi")
-    out = await playground.run_playground(_request(), payload, user=None)
+    out = await playground.run_playground(_request(), payload, session=AsyncMock(), user=None)
     assert out["output"] == "A/B answer"
     assert inner.called_models == [LLAMA70, MISTRAL]
 
@@ -622,7 +623,7 @@ async def test_playground_run_all_busy_is_a_plain_503(chain, monkeypatch) -> Non
     monkeypatch.setattr(playground, "get_llm_client", lambda: ResilientAsyncOpenAI(inner))
     payload = PlaygroundRunRequest(model="auto/best-chat", user_message="hi")
     with pytest.raises(HTTPException) as info:
-        await playground.run_playground(_request(), payload, user=None)
+        await playground.run_playground(_request(), payload, session=AsyncMock(), user=None)
     assert info.value.status_code == 503
     assert "busy or out of quota" in info.value.detail
 

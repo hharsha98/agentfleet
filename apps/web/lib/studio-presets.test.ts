@@ -13,20 +13,14 @@ import {
   composeYoutubePrompt,
   defaultFormValues,
   followUpsFor,
-  formSpecSlugs,
   getFormSpec,
   getStudioConfig,
+  hasStudioConfig,
   joinNatural,
   toolWords,
 } from "./studio-presets";
 
 const BUILTIN = Object.keys(AGENT_VISUALS);
-
-test("every built-in agent has its own guided form", () => {
-  for (const slug of BUILTIN) {
-    assert.ok(formSpecSlugs().includes(slug), `missing form for ${slug}`);
-  }
-});
 
 test("default values compose a concrete prompt with no em dashes", () => {
   for (const slug of [...BUILTIN, "my-custom-agent"]) {
@@ -123,6 +117,9 @@ test("follow-ups include the shared extras once", () => {
   const list = followUpsFor("deep-research");
   for (const e of FOLLOW_UP_EXTRAS) assert.equal(list.filter((x) => x === e).length, 1);
   assert.ok(list.length > getStudioConfig("deep-research").followUps.length);
+  // A page that offers rewrites or a table itself does not repeat them.
+  assert.ok(!followUpsFor("creative-writer").includes("Make it shorter"));
+  assert.ok(!followUpsFor("data-analyst").includes("Turn it into a table"));
 });
 
 test("joinNatural and toolWords read like plain English", () => {
@@ -132,4 +129,14 @@ test("joinNatural and toolWords read like plain English", () => {
   assert.equal(joinNatural(["a", "b", "c"]), "a, b and c");
   assert.equal(toolWords("web_search"), "Searches the web");
   assert.equal(toolWords("some_new_tool"), "some new tool");
+});
+
+test("an agent address like constructor is a custom agent, not a JavaScript function", () => {
+  for (const slug of ["constructor", "toString", "__proto__", "hasOwnProperty"]) {
+    assert.equal(hasStudioConfig(slug), false, slug);
+    assert.equal(typeof getStudioConfig(slug).presets.slice, "function", slug);
+    assert.equal(agentGroup(slug), CUSTOM_GROUP, slug);
+    assert.equal(Array.isArray(getFormSpec(slug).fields), true, slug);
+    assert.equal(toolWords(slug), slug.replace(/_/g, " "), slug);
+  }
 });

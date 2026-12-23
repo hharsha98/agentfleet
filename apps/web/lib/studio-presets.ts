@@ -137,9 +137,9 @@ const CONFIGS: Record<string, StudioConfig> = {
       { title: "A warm cold email", prompt: "Write a short, warm email introducing a small team that builds AI assistants for car dealerships. Three sentences and a clear question at the end." },
     ],
     followUps: [
-      "Make it shorter and punchier.",
-      "Give me a more formal version.",
       "Write two alternative openings.",
+      "Give me five headlines for it.",
+      "Turn it into a short social post.",
     ],
     handoffs: [
       { slug: "fact-checker", label: "Check the claims in this text", prompt: "Check the factual claims in this text and tell me which ones are solid: " },
@@ -150,7 +150,7 @@ const CONFIGS: Record<string, StudioConfig> = {
     presets: [
       { title: "Chat support for an EV app", prompt: "Design the architecture for an AI support chat inside an EV charging app with 200,000 users. Include a diagram, the main components and the main risks." },
       { title: "Multi-agent research pipeline", prompt: "Design a small multi-agent pipeline where one agent searches, one reads, and one writes the final report. Show the data flow in a diagram." },
-      { title: "Cut LLM costs", prompt: "Our app calls a large language model for every request. Propose an architecture that cuts cost by at least half without hurting quality." },
+      { title: "Cut AI running costs", prompt: "Our app calls a large language model for every request. Propose an architecture that cuts cost by at least half without hurting quality." },
       { title: "Event-driven order system", prompt: "Design an event-driven order system for a parts supplier with ten European warehouses. Show the services, the events and one failure scenario." },
     ],
     followUps: [
@@ -238,8 +238,8 @@ const CONFIGS: Record<string, StudioConfig> = {
       { title: "Event follow-up", prompt: "I met someone from a European car maker at an AI conference. Draft a friendly follow-up email that suggests a 20-minute call and keeps it under 90 words." },
     ],
     followUps: [
-      "Make it shorter and more direct.",
       "Write a second version with a different opening.",
+      "Suggest three other subject lines.",
       "Add a one-line follow-up for a week later.",
     ],
     handoffs: [
@@ -406,19 +406,23 @@ const CONFIGS: Record<string, StudioConfig> = {
 };
 
 export function getStudioConfig(slug: string): StudioConfig {
-  return CONFIGS[slug] ?? GENERIC;
+  return Object.hasOwn(CONFIGS, slug) ? CONFIGS[slug] : GENERIC;
 }
 
 /** True for the built-in agents that have their own curated content. */
 export function hasStudioConfig(slug: string): boolean {
-  return slug in CONFIGS;
+  return Object.hasOwn(CONFIGS, slug);
 }
 
-/** Two follow-ups every answer can get, on top of the agent's own. */
+/** Two follow-ups most answers can get, on top of the agent's own. */
 export const FOLLOW_UP_EXTRAS = ["Make it shorter", "Turn it into a table"];
+
+/** Their page already offers these: rewrites under a text, a table next to a chart. */
+const NO_EXTRAS = new Set(["creative-writer", "outreach", "resume-builder", "data-analyst", "sql-analytics"]);
 
 export function followUpsFor(slug: string): string[] {
   const own = getStudioConfig(slug).followUps;
+  if (NO_EXTRAS.has(slug)) return own;
   return [...own, ...FOLLOW_UP_EXTRAS.filter((e) => !own.includes(e))];
 }
 
@@ -457,7 +461,7 @@ const GROUP_OF: Record<string, (typeof AGENT_GROUPS)[number]> = {
 
 /** Which rail group an agent belongs to. Unknown slugs are custom agents. */
 export function agentGroup(slug: string): AgentGroup {
-  return GROUP_OF[slug] ?? CUSTOM_GROUP;
+  return Object.hasOwn(GROUP_OF, slug) ? GROUP_OF[slug] : CUSTOM_GROUP;
 }
 
 // -- Guided forms (declarative) -------------------------------------------------------
@@ -814,12 +818,7 @@ const GENERIC_FORM: FormSpec = {
 
 /** The guided form for an agent. Custom agents get a small generic one. */
 export function getFormSpec(slug: string): FormSpec {
-  return FORM_SPECS[slug] ?? GENERIC_FORM;
-}
-
-/** Slugs that have their own curated form (used by tests). */
-export function formSpecSlugs(): string[] {
-  return Object.keys(FORM_SPECS);
+  return Object.hasOwn(FORM_SPECS, slug) ? FORM_SPECS[slug] : GENERIC_FORM;
 }
 
 /** Cards on the Chat start screen: three one-click tasks and one guided form. */
@@ -851,5 +850,5 @@ const TOOL_WORDS: Record<string, string> = {
 };
 
 export function toolWords(tool: string): string {
-  return TOOL_WORDS[tool] ?? tool.replace(/_/g, " ");
+  return Object.hasOwn(TOOL_WORDS, tool) ? TOOL_WORDS[tool] : tool.replace(/_/g, " ");
 }

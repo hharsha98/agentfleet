@@ -185,9 +185,10 @@ class Settings(BaseSettings):
 
     searxng_url: str = "http://localhost:8081"
 
-    # search_documents drops passages whose relevance (1 - cosine distance)
-    # is below this. Measured with bge-small-en-v1.5: unrelated queries score
-    # 0.42-0.58, real questions about a document 0.75-0.81.
+    # search_documents drops passages whose relevance is below this. Relevance is
+    # 1 - cosine distance, plus up to 0.1 for words shared with the question
+    # (_SHARED_WORDS_BONUS in tools.py). Measured with bge-small-en-v1.5: the
+    # best passage for an unrelated question scores 0.42-0.585.
     doc_search_min_relevance: float = 0.6
 
     # New-agent integrations (Phase 10 H): leave blank to disable that

@@ -36,6 +36,8 @@ from app.services.budget import check_budget
 from app.services.guardrails import wrap_tool_output
 from app.services.mcp_client import McpToolbox
 from app.services.prompt_context import with_today
+from app.services.skipped_tool import recover_tool_call
+from app.services.tool_data import structured
 from app.tools import run_tool, specs_for
 
 logger = logging.getLogger(__name__)
@@ -174,6 +176,7 @@ async def stream_chat(
                 round_index = 0
                 force_answer = False
                 final_note_added = False
+                rescued = False  # a skipped tool call is made for the model once per turn
                 while round_index <= MAX_TOOL_ROUNDS:
                     if round_index == MAX_TOOL_ROUNDS:
                         force_answer = True
@@ -293,6 +296,27 @@ async def stream_chat(
                         tokens_in += call_usage.prompt_tokens or 0
                         tokens_out += call_usage.completion_tokens or 0
 
+                    # A model that only WROTE a tool call (SQL in a code block,
+                    # a call as JSON text) gets it made for it, once per turn.
+                    # The text that announced it is not part of the answer.
+                    recovered = False
+                    if not crashed and not pending and not force_answer and not rescued:
+                        rescue = recover_tool_call(
+                            "".join(round_text),
+                            {s["function"]["name"] for s in tool_specs},
+                            {e["name"] for e in tool_log},
+                        )
+                        if rescue:
+                            rescued = recovered = True
+                            pending[0] = {
+                                "id": f"rescued-{uuid.uuid4().hex[:12]}",
+                                "name": rescue["name"],
+                                "args": json.dumps(rescue["arguments"]),
+                            }
+                            if parts:
+                                parts.clear()
+                                yield _sse({"type": "reset_answer"})
+
                     # Keep only complete, well-formed calls (garbled ones upset
                     # strict providers when replayed and cannot be executed anyway).
                     calls: list[dict] = []
@@ -313,7 +337,7 @@ async def stream_chat(
                         llm_messages.append(
                             {
                                 "role": "assistant",
-                                "content": "".join(round_text) or None,
+                                "content": None if recovered else "".join(round_text) or None,
                                 "tool_calls": [
                                     {
                                         "id": c["id"],
@@ -336,6 +360,7 @@ async def stream_chat(
                                 result = await run_tool(
                                     c["name"], args, user_id=conversation.user_id
                                 )
+                            raw_result = result
                             result, guardrail_hits = wrap_tool_output(result)
                             if guardrail_hits:
                                 yield _sse(
@@ -345,11 +370,18 @@ async def stream_chat(
                                         "flags": guardrail_hits,
                                     }
                                 )
+                            # Complete data only for output the injection check passed.
+                            data = (
+                                None
+                                if guardrail_hits
+                                else structured(c["name"], raw_result, args)
+                            )
                             tool_log.append(
                                 {
                                     "name": c["name"],
                                     "arguments": args,
                                     "result_preview": result[:500],
+                                    **({"data": data} if data else {}),
                                 }
                             )
                             findings_texts.append(
@@ -357,7 +389,12 @@ async def stream_chat(
                                 f"{result[:2000]}"
                             )
                             yield _sse(
-                                {"type": "tool_result", "name": c["name"], "preview": result[:300]}
+                                {
+                                    "type": "tool_result",
+                                    "name": c["name"],
+                                    "preview": result[:300],
+                                    **({"data": data} if data else {}),
+                                }
                             )
                             llm_messages.append(
                                 {"role": "tool", "tool_call_id": c["id"], "content": result[:4000]}

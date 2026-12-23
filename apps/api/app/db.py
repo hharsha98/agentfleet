@@ -39,3 +39,16 @@ SessionLocal = async_sessionmaker(engine, expire_on_commit=False)
 async def get_session() -> AsyncGenerator[AsyncSession, None]:
     async with SessionLocal() as session:
         yield session
+
+
+async def free_connection(session: AsyncSession) -> None:
+    """Hand the session's connection back to the pool before slow work (an AI
+    answer, a web page).
+
+    A session keeps a pooled connection from its first query until it commits,
+    and a request's session lives until the last byte of the response is sent.
+    With the small pool above, five open answers would leave nobody a
+    connection and everyone would wait for pool_timeout. The session stays
+    usable (loaded objects keep their values, see expire_on_commit above): its
+    next query simply takes a connection again."""
+    await session.commit()

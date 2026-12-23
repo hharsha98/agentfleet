@@ -1,38 +1,31 @@
 // Small text helpers for how a reply names its model and its cost. Pure.
 
+import { spokenDuration } from "@/components/studio/stage-model";
 import type { ChatUsage } from "@/lib/chat-stream";
+import { cutText, encodeText } from "@/lib/text-cut";
 
-/**
- * An agent's configured model is the alias `auto/best-chat`. The server then
- * answers with a chain of free models, so the alias is described honestly.
- */
-export function modelText(model: string | undefined | null): string {
-  const m = (model ?? "").trim();
-  if (!m) return "Free models (switches automatically)";
-  if (m === "auto/best-chat" || m.startsWith("auto/")) return "Free models (switches automatically)";
-  return m;
-}
+export type ReplyFacts = { seconds: string | null; read: string | null; wrote: string | null; cost: string | null };
 
-/** The usage items under a reply. The first keeps the `↑in ↓out tok` shape that e2e reads. */
-export function usageParts(usage: ChatUsage | undefined): string[] {
-  if (!usage) return [];
-  const parts: string[] = [];
-  if (typeof usage.tokens_in === "number" || typeof usage.tokens_out === "number") {
-    parts.push(`↑${usage.tokens_in ?? 0} ↓${usage.tokens_out ?? 0} tok`);
-  }
-  if (typeof usage.latency_ms === "number") parts.push(`${Math.round(usage.latency_ms)}ms`);
-  if (typeof usage.cost_usd === "number") parts.push(`$${usage.cost_usd.toFixed(4)}`);
-  return parts;
-}
-
-/** The same items as one line of text, separated by commas. */
-export function usageLine(usage: ChatUsage | undefined): string | null {
-  const parts = usageParts(usage);
-  return parts.length ? parts.join(", ") : null;
+/** What a reply took, ready for a sentence. Anything the server did not report stays null. */
+export function replyFacts(usage: ChatUsage | undefined): ReplyFacts {
+  const count = (n: unknown) => (typeof n === "number" && n >= 0 ? n.toLocaleString("en-US") : null);
+  const cost = usage?.cost_usd;
+  return {
+    seconds: typeof usage?.latency_ms === "number" ? spokenDuration(usage.latency_ms) : null,
+    read: count(usage?.tokens_in),
+    wrote: count(usage?.tokens_out),
+    // A price that rounds to nothing is left out instead of shown as $0.0000.
+    cost: typeof cost === "number" && cost >= 0.00005 ? `$${cost.toFixed(4)}` : null,
+  };
 }
 
 /** Prefill text for handing a finished answer to another agent. */
 export function buildHandoffPrompt(prompt: string, answer: string): string {
-  const context = answer.trim().slice(0, 1200);
+  const context = cutText(answer.trim(), 1200);
   return context ? `${prompt}\n\nHere is the result to work from:\n${context}` : prompt;
+}
+
+/** The "Repeat weekly" link for an agent and the question that was asked. */
+export function weeklyHref(agentSlug: string, prompt: string): string {
+  return `/automations?agent=${encodeURIComponent(agentSlug)}&prompt=${encodeText(prompt, 600)}`;
 }

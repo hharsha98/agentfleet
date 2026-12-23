@@ -3,10 +3,14 @@
 // literally appears in that step's tool arguments or tool result preview. A
 // source that matches nothing simply never highlights anything.
 
+import type { ToolData } from "@/lib/tool-data";
+
 export type MatchableStep = {
   id: number;
   preview?: string;
   args?: Record<string, unknown>;
+  /** The complete result: its links count too, the preview is cut short. */
+  data?: ToolData;
 };
 
 export type SourceMatch = {
@@ -60,6 +64,11 @@ function argsText(args: Record<string, unknown> | undefined): string {
   }
 }
 
+function dataUrls(data: ToolData | undefined): string {
+  if (!data || (data.kind !== "links" && data.kind !== "videos")) return "";
+  return data.items.map((i) => i.url).join("\n");
+}
+
 /** Every URL key found anywhere in a piece of text. */
 export function urlKeysIn(text: string): Set<string> {
   const keys = new Set<string>();
@@ -72,7 +81,7 @@ export function matchSourcesToSteps(steps: MatchableStep[], sourceUrls: string[]
   const sourcesByStep: Record<number, string[]> = {};
   const wanted = new Set(sourceUrls.map(urlKey));
   for (const step of steps) {
-    const found = urlKeysIn(`${step.preview ?? ""}\n${argsText(step.args)}`);
+    const found = urlKeysIn(`${step.preview ?? ""}\n${argsText(step.args)}\n${dataUrls(step.data)}`);
     for (const key of found) {
       if (!wanted.has(key)) continue;
       (stepsBySource[key] ??= []).push(step.id);

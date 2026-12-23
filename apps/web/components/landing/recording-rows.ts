@@ -3,6 +3,8 @@
 // Rule: every value returned here is read from the recording or computed from
 // its timestamps. Nothing is invented.
 
+import { describeCall, toPastTense } from "@/components/studio/tool-meta";
+
 // ---------- shared formatting ----------
 
 const MONTHS = [
@@ -19,15 +21,19 @@ export function formatCapturedDate(iso: string | null | undefined): string | nul
   return `${d.getUTCDate()} ${MONTHS[d.getUTCMonth()]} ${d.getUTCFullYear()}`;
 }
 
-/** 15900 -> "15.9 s"; 90000 -> "1 min 30 s". */
+/** 15900 -> "15.9 seconds"; 90000 -> "1 minute 30 seconds". */
 export function formatSeconds(ms: number | null | undefined): string | null {
   if (ms == null || !Number.isFinite(ms) || ms < 0) return null;
   const s = ms / 1000;
-  if (s < 59.95) return `${s.toFixed(1)} s`;
+  if (s < 59.95) {
+    const text = s.toFixed(1);
+    return `${text} ${Number(text) === 1 ? "second" : "seconds"}`;
+  }
   const total = Math.round(s);
   const minutes = Math.floor(total / 60);
   const rest = total % 60;
-  return rest === 0 ? `${minutes} min` : `${minutes} min ${rest} s`;
+  const m = `${minutes} ${minutes === 1 ? "minute" : "minutes"}`;
+  return rest === 0 ? m : `${m} ${rest} ${rest === 1 ? "second" : "seconds"}`;
 }
 
 function formatInt(n: number): string {
@@ -76,11 +82,9 @@ export type StudioTrace = {
   costLabel: string | null;
 };
 
+/** What the step did, in the app's own plain words: "Searched the web for “x”". */
 function toolLabel(name: string, args: Record<string, unknown> | undefined): string {
-  const first = args
-    ? Object.values(args).find((v): v is string => typeof v === "string")
-    : undefined;
-  return first ? `${name}("${clip(first, 80)}")` : `${name}()`;
+  return toPastTense(describeCall(name, args ?? {}));
 }
 
 /** Take the first few non-empty lines of the answer, with list markers removed. */

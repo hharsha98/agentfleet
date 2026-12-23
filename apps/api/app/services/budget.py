@@ -50,7 +50,7 @@ async def usage_today(session, agent_id: uuid.UUID | None) -> tuple[int, float]:
 # read the same way whether the caller is a self-hosted operator who set
 # their own cap, or a public-demo visitor: the cap is real, it is not a
 # bug, and it goes away on its own at a known time.
-_LEGIBLE_NOTE = "This is a real daily limit, not a broken demo — it resets at 00:00 UTC."
+_LEGIBLE_NOTE = "Nothing is broken: this is a real daily limit, and it refills at 00:00 UTC."
 
 
 async def check_budget(session, agent_id: uuid.UUID) -> str | None:
@@ -73,12 +73,12 @@ async def check_budget(session, agent_id: uuid.UUID) -> str | None:
         tokens, cost = await usage_today(session, scope_agent_id)
         if budget.daily_token_limit is not None and tokens >= budget.daily_token_limit:
             return (
-                f"Daily token budget exceeded ({tokens:,}/{budget.daily_token_limit:,}). "
-                f"{_LEGIBLE_NOTE}"
+                f"Today's AI allowance is used up ({tokens:,} of "
+                f"{budget.daily_token_limit:,} tokens). {_LEGIBLE_NOTE}"
             )
         if budget.daily_usd_limit is not None and cost >= float(budget.daily_usd_limit):
             return (
-                f"Daily cost budget exceeded (${cost:,.4f}/${float(budget.daily_usd_limit):,.4f}). "
-                f"{_LEGIBLE_NOTE}"
+                f"Today's AI allowance is used up (${cost:,.4f} of "
+                f"${float(budget.daily_usd_limit):,.4f}). {_LEGIBLE_NOTE}"
             )
     return None

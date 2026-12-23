@@ -1,35 +1,27 @@
 "use client";
 
-import { useCallback, useEffect, useMemo, useState } from "react";
+import { useCallback, useEffect, useState } from "react";
 
-import { BarChart } from "@/components/dash/bar-chart";
 import { BUSY_TEXT } from "@/components/dash/format";
-import { Panel } from "@/components/dash/panel";
+import { Button, Skeleton } from "@/components/kit";
 import { Icon } from "@/components/landing/icons";
-import { Button, Segmented, Skeleton } from "@/components/kit";
-import { PageHeader } from "@/components/page-header";
+import { Room, RoomHeader, RoomPanel, RoomSection, RoomTabPanel, RoomTabs, useRoomTab } from "@/components/room";
 import { AgentBars } from "@/components/usage/agent-bars";
 import { BudgetGauges, type AgentRef } from "@/components/usage/budget-gauges";
-import { HeroStats } from "@/components/usage/hero-stats";
-import {
-  cleanBudgets,
-  cleanDaily,
-  cleanSummary,
-  formatUsd,
-  samplesExcluded,
-  shortDate,
-  type Budget,
-  type UsageDaily,
-  type UsageSummary,
-} from "@/components/usage/logic";
+import { CostCalculator } from "@/components/usage/cost-calculator";
+import { DayChart, type Metric } from "@/components/usage/day-chart";
+import { LimitPreview } from "@/components/usage/limit-preview";
+import { LimitsStage } from "@/components/usage/limits-stage";
+import { cleanBudgets, cleanDaily, cleanSummary, samplesExcluded, type Budget, type UsageDaily, type UsageSummary } from "@/components/usage/logic";
+import { TodayFacts } from "@/components/usage/today-facts";
+import { UsageStage } from "@/components/usage/usage-stage";
 import { apiFetch } from "@/lib/api";
 import { loadPublicConfig } from "@/lib/public-config";
 
-const DEMO_BUDGETS_NOTE =
-  "Budgets are fixed in the public demo, so one visitor can't stop everyone's runs. Run Agent Fleet yourself to change them.";
+const TABS = ["overview", "cost", "limits"] as const;
 
-const OFFLINE_NOTE =
-  "The service is not answering. On the hosted demo it may be waking up (10 to 20 seconds). Try again in a moment.";
+const DEMO_BUDGETS_NOTE = "Limits are fixed in the demo so nobody can stop everyone's agents. Slide the preview below to see what a limit would do.";
+const OFFLINE_NOTE = "The service is not answering. On the hosted demo it may be waking up (10 to 20 seconds). Try again in a moment.";
 
 function ErrorBox({ message, onRetry }: { message: string; onRetry: () => void }) {
   return (
@@ -39,13 +31,14 @@ function ErrorBox({ message, onRetry }: { message: string; onRetry: () => void }
         {message}
       </p>
       <Button size="sm" variant="secondary" icon="refresh" onClick={onRetry}>
-        Retry
+        Try again
       </Button>
     </div>
   );
 }
 
 export default function UsagePage() {
+  const [tab, setTab] = useRoomTab(TABS, "overview");
   // null = still loading (or failed, see the error), never a fake zero.
   const [summary, setSummary] = useState<UsageSummary | null>(null);
   const [daily, setDaily] = useState<UsageDaily[] | null>(null);
@@ -54,9 +47,10 @@ export default function UsagePage() {
   const [summaryError, setSummaryError] = useState<string | null>(null);
   const [dailyError, setDailyError] = useState<string | null>(null);
   const [budgetError, setBudgetError] = useState<string | null>(null);
-  const [metric, setMetric] = useState<"tokens" | "cost">("tokens");
-  // True on the shared public demo, where budgets can be read but not changed.
+  const [metric, setMetric] = useState<Metric>("tokens");
+  const [days, setDays] = useState<7 | 14 | 30>(14);
   const [demo, setDemo] = useState(false);
+  const [refreshing, setRefreshing] = useState(false);
 
   const loadSummary = useCallback(async () => {
     try {
@@ -75,7 +69,7 @@ export default function UsagePage() {
 
   const loadDaily = useCallback(async () => {
     try {
-      const res = await apiFetch("/api/v1/usage/daily?days=14");
+      const res = await apiFetch("/api/v1/usage/daily?days=30");
       if (res.ok) {
         setDaily(cleanDaily(await res.json().catch(() => [])));
         setDailyError(null);
@@ -127,148 +121,161 @@ export default function UsagePage() {
     void loadPublicConfig().then((cfg) => setDemo(cfg.demoLogin));
   }, [loadSummary, loadDaily, loadBudgets, loadAgents]);
 
-  const chartData = useMemo(
-    () =>
-      (daily ?? []).map((d) => ({
-        label: shortDate(d.date),
-        value: metric === "tokens" ? d.tokens : d.cost_usd,
-        tooltip:
-          metric === "tokens"
-            ? `${shortDate(d.date)}: ${d.tokens.toLocaleString("en-US")} tokens`
-            : `${shortDate(d.date)}: ${formatUsd(d.cost_usd)}`,
-      })),
-    [daily, metric],
-  );
-  const anyDailyActivity = (daily ?? []).some((d) => d.tokens > 0 || d.cost_usd > 0);
+  async function refresh() {
+    setRefreshing(true);
+    await Promise.all([loadSummary(), loadDaily(), loadBudgets()]);
+    setRefreshing(false);
+  }
+
+  /** Opens the overview and brings one part of it into view. */
+  function goTo(id: string) {
+    setTab("overview");
+    const calm = window.matchMedia("(prefers-reduced-motion: reduce)").matches;
+    window.setTimeout(() => document.getElementById(id)?.scrollIntoView({ behavior: calm ? "auto" : "smooth", block: "start" }), 60);
+  }
+
   const excluded = samplesExcluded(summary, daily ?? []);
+  const loadingTop = summary === null && !summaryError;
 
   return (
-    <main className="mx-auto w-full max-w-6xl flex-1 px-4 py-8 sm:px-6">
-      <PageHeader
-        icon={<Icon name="gauge" />}
-        hue="blue"
-        title="Usage & cost"
-        description="What your agents used, per agent and per day. Set a daily cap so an agent cannot overspend."
-      />
-      {excluded ? <p className="mt-3 text-xs text-muted">Real activity only; seeded sample data is excluded.</p> : null}
-
-      <div className="mt-6">
-        {summary ? (
-          <HeroStats today={summary.today} />
-        ) : summaryError ? (
-          <ErrorBox
-            message={summaryError}
-            onRetry={() => {
-              setSummaryError(null);
-              void loadSummary();
-            }}
-          />
-        ) : (
-          <div aria-busy="true">
-            <Skeleton className="h-40 w-full rounded-xl" />
-          </div>
-        )}
-      </div>
-
-      <Panel title="Per agent" description="Last 7 days. The longest bar is the busiest agent." className="mt-4" delay={40} hue="blue">
-        {summary ? (
-          <AgentBars agents={summary.per_agent} />
-        ) : summaryError ? (
-          <p className="text-[13px] text-muted">Shown once the usage numbers load.</p>
-        ) : (
-          <div aria-busy="true" className="space-y-3">
-            <Skeleton className="h-10 w-full rounded-lg" />
-            <Skeleton className="h-10 w-full rounded-lg" />
-          </div>
-        )}
-      </Panel>
-
-      <Panel
-        title="Last 14 days"
-        action={
-          <Segmented
-            ariaLabel="Chart shows"
-            value={metric}
-            onChange={(v) => setMetric(v as "tokens" | "cost")}
-            options={[
-              { value: "tokens", label: "Tokens" },
-              { value: "cost", label: "Cost" },
-            ]}
-          />
+    <Room id="usage">
+      <RoomHeader
+        lead="See how much your agents used today, which ones used it, and what the same work would cost elsewhere."
+        actions={
+          <Button variant="secondary" icon="refresh" loading={refreshing} onClick={() => void refresh()}>
+            Refresh the numbers
+          </Button>
         }
-        className="mt-4"
-        delay={80}
-        hue="blue"
+        tour={{
+          id: "usage",
+          steps: [
+            {
+              target: "stage",
+              title: "Today at a glance",
+              body: "The ring shows how much of today's limit is used. The agents around it did the most work this week. Press one to open it.",
+            },
+            { target: "chart", title: "Day by day", body: "Press any bar to read that day. Switch between tokens and cost, or between 7, 14 and 30 days." },
+            { target: "calc", title: "What it would cost elsewhere", body: "Move the sliders to see a monthly price for your own numbers." },
+            { target: "limits", title: "The limits", body: "Every question passes three limits. Press one to close it and read what a visitor would see." },
+          ],
+        }}
       >
-        {daily === null && !dailyError ? (
-          <div aria-busy="true">
-            <Skeleton className="h-40 w-full rounded-lg" />
-          </div>
-        ) : daily === null ? (
-          <ErrorBox
-            message={dailyError ?? OFFLINE_NOTE}
-            onRetry={() => {
-              setDailyError(null);
-              void loadDaily();
-            }}
-          />
-        ) : !anyDailyActivity ? (
-          <div className="rounded-xl border border-dashed border-white/15 px-4 py-8 text-center">
-            <p className="text-sm font-semibold">No usage in the last 14 days</p>
-            <p className="mx-auto mt-1 max-w-xs text-[13px] text-muted">The chart appears once an agent replies.</p>
-          </div>
-        ) : (
-          <BarChart
-            data={chartData}
-            hue={metric === "tokens" ? "blue" : "violet"}
-            title={`Daily ${metric} over the last 14 days`}
-            desc="One bar per day. Hover a bar for its exact value."
-            height={170}
-            valueFormatter={(v) => (metric === "tokens" ? v.toLocaleString("en-US") : formatUsd(v))}
-          />
-        )}
-      </Panel>
-
-      <Panel
-        title="Budgets"
-        description="Daily caps. Once an agent hits its cap, it replies with a budget message instead of calling the model."
-        className="mt-4"
-        delay={120}
-        hue="blue"
-      >
-        {demo ? (
-          <p role="note" className="mb-4 max-w-3xl text-[13px] leading-relaxed text-warn-soft">
-            {DEMO_BUDGETS_NOTE}
-          </p>
-        ) : null}
-        <p className="mb-4 max-w-3xl text-[13px] leading-relaxed text-muted">
-          {demo ? "" : "Leave a box blank for no cap. "}Before each reply, the server adds up what the agent has used since 00:00 UTC and
-          checks it against the agent&apos;s own cap, then the Global cap. The tally starts again at 00:00 UTC.
-        </p>
-        {budgets === null && !budgetError ? (
-          <div aria-busy="true" className="space-y-3">
-            <Skeleton className="h-24 w-full rounded-xl" />
-          </div>
-        ) : budgets === null ? (
-          <ErrorBox
-            message={budgetError ?? OFFLINE_NOTE}
-            onRetry={() => {
-              setBudgetError(null);
-              void loadBudgets();
-            }}
-          />
-        ) : (
-          <BudgetGauges
-            today={summary?.today ?? null}
+        <div data-tour="stage">
+          <UsageStage
+            summary={summary}
             budgets={budgets}
-            agents={agents}
-            readOnly={demo}
-            onSaved={async () => {
-              await Promise.all([loadBudgets(), loadSummary()]);
-            }}
+            failed={summaryError !== null}
+            onDays={() => goTo("usage-days")}
+            onEveryone={() => goTo("usage-agents")}
           />
-        )}
-      </Panel>
-    </main>
+        </div>
+      </RoomHeader>
+
+      <div className="mt-10">
+        <RoomTabs
+          ariaLabel="Usage"
+          value={tab}
+          onChange={setTab}
+          tabs={[
+            { id: "overview", label: "Today and history", icon: "chart-column" },
+            { id: "cost", label: "What it would cost", icon: "trending-up" },
+            { id: "limits", label: "Limits", icon: "gauge" },
+          ]}
+        />
+
+        <RoomTabPanel id="overview" active={tab === "overview"}>
+          <div className="space-y-8">
+            {summary ? (
+              <TodayFacts today={summary.today} budgets={budgets} />
+            ) : summaryError ? (
+              <ErrorBox
+                message={summaryError}
+                onRetry={() => {
+                  setSummaryError(null);
+                  void loadSummary();
+                }}
+              />
+            ) : (
+              <div aria-busy="true">
+                <Skeleton className="h-[120px] w-full rounded-2xl" />
+              </div>
+            )}
+
+            {daily ? (
+              <div id="usage-days" className="scroll-mt-24">
+                <DayChart daily={daily} days={days} onDays={setDays} metric={metric} onMetric={setMetric} />
+              </div>
+            ) : dailyError && summaryError ? null : dailyError ? (
+              <ErrorBox
+                message={dailyError}
+                onRetry={() => {
+                  setDailyError(null);
+                  void loadDaily();
+                }}
+              />
+            ) : (
+              <div aria-busy="true">
+                <Skeleton className="h-[330px] w-full rounded-2xl" />
+              </div>
+            )}
+
+            <div id="usage-agents" className="scroll-mt-24">
+              <RoomPanel title="Who used it" hint="The last 7 days, busiest first. Press an agent to open it.">
+                {summary ? (
+                  <AgentBars agents={summary.per_agent} />
+                ) : loadingTop ? (
+                  <div aria-busy="true" className="space-y-3">
+                    <Skeleton className="h-12 w-full rounded-lg" />
+                    <Skeleton className="h-12 w-full rounded-lg" />
+                  </div>
+                ) : (
+                  <p className="text-[13px] text-muted">Shown once the numbers load.</p>
+                )}
+              </RoomPanel>
+            </div>
+            {excluded ? <p className="text-xs text-muted">Real activity only. Sample data is left out.</p> : null}
+          </div>
+        </RoomTabPanel>
+
+        <RoomTabPanel id="cost" active={tab === "cost"}>
+          <CostCalculator startQuestions={summary && summary.today.messages > 0 ? summary.today.messages : null} />
+          <p className="mt-3 text-xs text-muted">Example prices only. Your own provider&apos;s price list is what counts.</p>
+        </RoomTabPanel>
+
+        <RoomTabPanel id="limits" active={tab === "limits"}>
+          {budgets ? (
+            <LimitsStage budgets={budgets} today={summary?.today ?? null} />
+          ) : budgetError ? (
+            <ErrorBox
+              message={budgetError}
+              onRetry={() => {
+                setBudgetError(null);
+                void loadBudgets();
+              }}
+            />
+          ) : (
+            <div aria-busy="true">
+              <Skeleton className="h-[300px] w-full rounded-3xl" />
+            </div>
+          )}
+
+          <RoomSection title="The daily caps" hint="Once a cap is reached, agents answer with a short message.">
+            {demo ? (
+              <p role="note" className="mb-4 max-w-3xl text-[13px] leading-relaxed text-muted">
+                {DEMO_BUDGETS_NOTE}
+              </p>
+            ) : null}
+            {demo && summary ? <LimitPreview todayTokens={summary.today.tokens} /> : null}
+            {budgets ? (
+              <BudgetGauges today={summary?.today ?? null} budgets={budgets} agents={agents} readOnly={demo} onSaved={loadBudgets} />
+            ) : budgetError ? null : (
+              <div aria-busy="true">
+                <Skeleton className="h-24 w-full rounded-xl" />
+              </div>
+            )}
+          </RoomSection>
+        </RoomTabPanel>
+      </div>
+    </Room>
   );
 }

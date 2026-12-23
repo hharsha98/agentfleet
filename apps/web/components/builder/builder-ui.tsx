@@ -1,12 +1,27 @@
 "use client";
 
 // Small pieces shared by the new-agent wizard and the edit drawer.
+import type { ReactNode } from "react";
+
+import { toolWordsFor } from "@/components/agents/agent-copy";
 import { Button, ChoiceGrid, IconButton, TextInput } from "@/components/kit";
 import { cx } from "@/components/kit/kit-logic";
-import { Icon } from "@/components/landing/icons";
+import { Icon, type IconName } from "@/components/landing/icons";
 import { Term } from "@/components/term";
 
-import { MODEL_FREE_LABEL, modelLabel, toolInfo, type McpServer } from "./builder-logic";
+import { MODEL_FREE_LABEL, modelLabel, type McpServer } from "./builder-logic";
+
+/** The one plain sentence at the top of a drawer: a small lit tile and what the drawer is for. */
+export function DrawerIntro({ icon, children }: { icon: IconName; children: ReactNode }) {
+  return (
+    <div className="mb-6 flex items-start gap-3.5">
+      <span className="stage-tile flex h-11 w-11 shrink-0 items-center justify-center" style={{ borderRadius: 13 }}>
+        <Icon name={icon} className="room-ink h-5 w-5" />
+      </span>
+      <p className="pt-0.5 text-[15px] leading-snug text-foreground">{children}</p>
+    </div>
+  );
+}
 
 // ---------------------------------------------------------------- tool cards
 
@@ -15,23 +30,27 @@ export function ToolCards({
   selected,
   onChange,
   disabled,
+  columns = 2,
 }: {
   names: string[];
   selected: string[];
   onChange: (next: string[]) => void;
   disabled?: boolean;
+  columns?: 1 | 2;
 }) {
   if (names.length === 0) {
     return (
-      <p className="rounded-xl border border-hairline bg-surface-1 p-4 text-sm text-muted">
+      <p className="rounded-xl border border-white/10 bg-white/[0.03] p-4 text-sm text-muted">
         This server has no tools to offer. Your agent will answer from its instructions only.
       </p>
     );
   }
+  // What works right away comes first, what wants something from you after it.
+  const ordered = [...names].sort((a, b) => Number(Boolean(toolWordsFor(a).setup)) - Number(Boolean(toolWordsFor(b).setup)));
   return (
-    <div role="group" aria-label="Tools" className="grid grid-cols-1 gap-2.5 sm:grid-cols-2">
-      {names.map((name) => {
-        const info = toolInfo(name);
+    <div role="group" aria-label="Tools" className={cx("grid grid-cols-1 gap-2.5", columns === 2 && "sm:grid-cols-2")}>
+      {ordered.map((name) => {
+        const words = toolWordsFor(name);
         const on = selected.includes(name);
         return (
           <button
@@ -40,23 +59,30 @@ export function ToolCards({
             aria-pressed={on}
             disabled={disabled}
             onClick={() => onChange(on ? selected.filter((t) => t !== name) : [...selected, name])}
-            className={cx(
-              "kit-t kit-focus kit-press kit-lift relative flex min-h-[4.25rem] w-full items-start gap-3 rounded-xl border p-3.5 pr-10 text-left shadow-[var(--e1)]",
-              "disabled:cursor-not-allowed disabled:opacity-45",
-              on ? "border-accent bg-accent/[0.08]" : "border-hairline bg-surface-1 hover:border-white/20",
-            )}
+            data-selected={on ? "true" : undefined}
+            className="lit kit-focus relative flex min-h-[4.5rem] w-full cursor-pointer items-start gap-3.5 p-3.5 pr-11 text-left disabled:cursor-not-allowed disabled:opacity-45"
           >
-            <span className="flex h-9 w-9 shrink-0 items-center justify-center rounded-lg border border-hairline bg-white/[0.04]">
-              <Icon name={info.icon} className="h-[18px] w-[18px] text-muted" />
+            <span
+              className="stage-tile flex h-11 w-11 shrink-0 items-center justify-center"
+              data-state={on ? "active" : undefined}
+              style={{ borderRadius: 13 }}
+            >
+              <Icon name={words.icon} className="h-5 w-5 text-[color-mix(in_oklab,var(--node)_55%,white)]" />
             </span>
             <span className="min-w-0 flex-1">
-              <span className="block text-sm font-medium text-foreground">{info.label}</span>
-              <span className="mt-0.5 block text-[13px] leading-snug text-muted">{info.description}</span>
+              <span className="block text-sm font-medium text-foreground">{words.label}</span>
+              <span className="mt-0.5 block text-[13px] leading-snug text-muted">{words.promise}</span>
+              {words.setup ? (
+                <span className="mt-1.5 flex items-start gap-1.5 text-[12px] leading-snug text-muted">
+                  <Icon name="info" className="mt-px h-3.5 w-3.5 shrink-0" />
+                  {words.setup}
+                </span>
+              ) : null}
             </span>
             <span
               aria-hidden
               className={cx(
-                "kit-t absolute right-3 top-3 flex h-5 w-5 items-center justify-center rounded-full bg-accent text-white",
+                "kit-t absolute right-3 top-3 flex h-5 w-5 items-center justify-center rounded-full bg-[var(--room)] text-[#0b0b10]",
                 on ? "opacity-100" : "opacity-0",
               )}
             >

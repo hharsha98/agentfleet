@@ -20,12 +20,13 @@ test("signed-out visitors are redirected off gated pages, and the API 401s witho
   // 2. Belt-and-suspenders on the API side (B1): hitting the backend
   // directly with no Authorization header must 401, independent of
   // whatever the web app's gating does.
-  const res = await request.get("http://localhost:8000/api/v1/agents");
+  const api = process.env.E2E_API_URL ?? "http://localhost:8000";
+  const res = await request.get(`${api}/api/v1/agents`);
   expect(res.status()).toBe(401);
 
   // 3. The token mint route self-guards: with no session cookie (this
   // test's `request` fixture inherits the empty storageState set above),
   // it must 401 rather than mint a token for nobody.
-  const tokenRes = await request.get("http://localhost:3002/api/token");
+  const tokenRes = await request.get("/api/token");
   expect(tokenRes.status()).toBe(401);
 });

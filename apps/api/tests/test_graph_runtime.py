@@ -113,7 +113,9 @@ def _tool_call_forever(call_no: int):
     )
 
 
-async def _agent_and_conversation(model: str) -> tuple[uuid.UUID, uuid.UUID]:
+async def _agent_and_conversation(
+    model: str, tools: list[str] | None = None
+) -> tuple[uuid.UUID, uuid.UUID]:
     async with SessionLocal() as session:
         agent = Agent(
             slug=f"graph-test-{uuid.uuid4().hex[:8]}",
@@ -121,7 +123,7 @@ async def _agent_and_conversation(model: str) -> tuple[uuid.UUID, uuid.UUID]:
             description="Created by test_graph_runtime.py",
             system_prompt="You are a test agent.",
             model=model,
-            tools=["web_search"],
+            tools=tools or ["web_search"],
         )
         session.add(agent)
         await session.commit()
@@ -654,3 +656,91 @@ async def test_salvage_skips_models_whose_daily_allowance_is_used_up(monkeypatch
     assert _SilentSalvageChat.calls == [(nemotron, SALVAGE_REASONING_TOKENS)]
     assert events == [{"kind": "token", "content": SALVAGE_FALLBACK}]
     assert notices == []
+
+
+def _sse_body(model: str, pieces: list[str]) -> bytes:
+    def chunk(delta: dict, finish=None, usage=None) -> str:
+        body = {
+            "id": "x",
+            "object": "chat.completion.chunk",
+            "created": 1,
+            "model": model,
+            "choices": [] if usage else [{"index": 0, "delta": delta, "finish_reason": finish}],
+        }
+        if usage:
+            body["usage"] = usage
+        return f"data: {json.dumps(body)}\n\n"
+
+    lines = [chunk({"role": "assistant", "content": ""})]
+    lines += [chunk({"content": p}) for p in pieces]
+    lines.append(chunk({}, finish="stop"))
+    lines.append(chunk({}, usage={"prompt_tokens": 10, "completion_tokens": 5, "total_tokens": 15}))
+    lines.append("data: [DONE]\n\n")
+    return "".join(lines).encode()
+
+
+async def test_a_sql_block_the_model_only_wrote_is_run_and_its_text_dropped(monkeypatch) -> None:
+    """Data Analyst wrote "Let's run this query" plus the SQL and never called
+    the tool. The runtime makes the call, tells the client to drop the streamed
+    announcement, and the saved answer is the one written from the real rows."""
+    settings = get_settings()
+    monkeypatch.setattr(settings, "llm_model_chain", "")
+    monkeypatch.setattr(settings, "llm_destream_prefixes", "")
+    bodies: list[dict] = []
+
+    def _router(request: httpx.Request) -> httpx.Response:
+        body = json.loads(request.content)
+        bodies.append(body)
+        if any(m["role"] == "tool" for m in body["messages"]):
+            pieces = ["Revenue is ", "1."]
+        else:
+            pieces = ["Let's run ", "this query:\n```sql\nSELECT 1 AS n\n```\n"]
+        return httpx.Response(
+            200,
+            headers={"content-type": "text/event-stream"},
+            content=_sse_body(body["model"], pieces),
+        )
+
+    http_client = httpx.AsyncClient(transport=httpx.MockTransport(_router))
+
+    async def _saver():
+        return MemorySaver()
+
+    async def _tool(name, args, user_id=None):
+        return json.dumps({"columns": ["n"], "rows": [[1]], "row_count": 1, "truncated": False})
+
+    monkeypatch.setattr(
+        graph_runtime,
+        "ChatOpenAI",
+        lambda **kw: graph_runtime.FinalUsageChatOpenAI(http_async_client=http_client, **kw),
+    )
+    monkeypatch.setattr(graph_runtime, "get_checkpointer", _saver)
+    monkeypatch.setattr(graph_runtime, "run_tool", _tool)
+    monkeypatch.setattr(settings, "free_llm_base_url", "http://router.test/v1")
+    monkeypatch.setattr(settings, "free_llm_key", "test-key-not-real")
+    await engine.dispose()
+    agent_id, conversation_id = await _agent_and_conversation("plain-model", ["sql_query"])
+    try:
+        frames = await _frames(conversation_id)
+        types = [f["type"] for f in frames]
+        assert types.index("reset_answer") < types.index("tool_call") < types.index("tool_result")
+        assert types.count("reset_answer") == 1
+        call = next(f for f in frames if f["type"] == "tool_call")
+        assert call["name"] == "sql_query" and call["arguments"] == {"query": "SELECT 1 AS n"}
+        result = next(f for f in frames if f["type"] == "tool_result")
+        assert result["data"] == {
+            "kind": "table",
+            "columns": ["n"],
+            "rows": [[1]],
+            "row_count": 1,
+            "truncated": False,
+        }
+        assert frames[-1]["type"] == "done" and all(f["type"] != "error" for f in frames)
+        assert len(bodies) == 2, "one rescued call, then the answer"
+
+        (row,) = await _assistant_rows(conversation_id)
+        assert row.content == "Revenue is 1."
+        assert row.tool_calls[0]["name"] == "sql_query"
+        assert row.tool_calls[0]["data"]["rows"] == [[1]]
+    finally:
+        await _cleanup_agent(agent_id)

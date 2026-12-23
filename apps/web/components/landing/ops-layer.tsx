@@ -1,9 +1,17 @@
-import Link from "next/link";
+import { LitLink } from "@/components/room/lit";
 
-import { IconTile, type Hue, type IconName } from "./icons";
+import { HUE_CLASSES, IconTile, type Hue, type IconName } from "./icons";
 import { Reveal } from "./reveal";
 import { SectionHeader } from "./section-header";
 
+// Each tag is checked against the code:
+// - Evals: .github/workflows/evals.yml runs the offline eval gate on every
+//   push to main and every pull request.
+// - Guardrails: wrap_tool_output (apps/api/app/services/guardrails.py) screens
+//   everything a tool returns, on every agent turn (chat.py, graph_runtime.py,
+//   pydantic_runtime.py).
+// - Usage: per-agent budgets (apps/api/app/routes/budgets.py).
+// - Versions: publish and rollback in components/builder/agent-panels.tsx.
 const OPS_ITEMS: {
   icon: IconName;
   hue: Hue;
@@ -14,38 +22,37 @@ const OPS_ITEMS: {
 }[] = [
   {
     icon: "list-checks",
-    hue: "blue",
-    tag: "LLM judge and CI gate",
-    title: "Eval center",
-    description:
-      "Every change runs against a regression suite scored by an LLM judge before it ships. A failing eval blocks the change in CI, the same gate a real production pipeline would use.",
+    hue: "green",
+    tag: "Also runs on every change",
+    title: "Give your agents an exam",
+    description: "Real questions, a strict marker, and a clear pass or fail.",
     href: "/evals",
   },
   {
     icon: "shield",
     hue: "red",
-    tag: "PII masking and red-teaming",
-    title: "Guardrails",
+    tag: "Checks everything agents read",
+    title: "Try to trick them",
     description:
-      "Prompt-injection screening and PII masking run on every agent turn, and a red-team suite probes for jailbreaks in CI. None of it is a manual review step.",
+      "Type an attack or a private phone number and see what the guard catches.",
     href: "/guardrails",
   },
   {
     icon: "gauge",
-    hue: "amber",
-    tag: "Budgets and routing",
-    title: "Cost governance",
+    hue: "blue",
+    tag: "Per agent and per day",
+    title: "Set a limit, sleep well",
     description:
-      "Every call is metered, with per-agent budgets and hard caps so one runaway agent can't blow the spend. Model routing picks a cheaper model when the task allows it.",
+      "Every run is counted. At the limit the agents stop, not your budget.",
     href: "/usage",
   },
   {
     icon: "git-branch",
     hue: "violet",
-    tag: "One-click rollback",
-    title: "Versioned publishing",
+    tag: "Go back any time",
+    title: "Take back any change",
     description:
-      "Publishing an agent creates a new version rather than overwriting the last one. If a change misbehaves in production, rolling back to the previous version is one click.",
+      "Each change to an agent is a new version. Going back is one click.",
     href: "/agents",
   },
 ];
@@ -55,36 +62,32 @@ export function OpsLayer() {
     <div className="flex flex-col gap-10">
       <Reveal>
         <SectionHeader
-          eyebrow="Production controls"
+          eyebrow="Check and trust"
           hue="red"
-          title="The governance layer that makes agents safe to ship"
-          tagline="Most agent demos stop at a chat window. Evals, guardrails, cost caps, and versioned rollouts are what separate a production system from a toy."
+          title="Know that it is safe before you use it"
+          tagline="Four rooms where you can test the fleet yourself."
         />
       </Reveal>
 
-      <div className="grid grid-cols-1 gap-x-8 gap-y-10 md:grid-cols-2">
+      <div className="grid grid-cols-1 gap-4 md:grid-cols-2">
         {OPS_ITEMS.map((item, i) => (
-          <Reveal
-            key={item.title}
-            delay={i * 80}
-            className="border-t border-hairline"
-          >
-            <Link
+          <Reveal key={item.title} delay={i * 40} className="h-full">
+            <LitLink
               href={item.href}
-              aria-label={item.title}
-              className="af-hover-nav group flex cursor-pointer flex-col gap-3 rounded-md pt-5 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent"
+              hue={item.hue}
+              className="flex h-full cursor-pointer flex-col gap-3 p-6"
             >
               <div className="flex items-center gap-3">
                 <IconTile icon={item.icon} hue={item.hue} />
-                <span className="text-xs font-medium text-accent">
+                <span className={`text-xs font-medium ${HUE_CLASSES[item.hue].icon}`}>
                   {item.tag}
                 </span>
               </div>
-              <h3 className="font-medium tracking-tight text-foreground">
+              <h3 className="text-lg font-medium tracking-tight text-foreground">
                 {item.title}
               </h3>
               <p className="text-sm text-muted">{item.description}</p>
-            </Link>
+            </LitLink>
           </Reveal>
         ))}
       </div>

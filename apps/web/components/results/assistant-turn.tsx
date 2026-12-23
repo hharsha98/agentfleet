@@ -2,7 +2,7 @@
 
 // One assistant reply in Chat, top to bottom:
 //   live steps strip -> honest notes -> answer (video cards, text, sources)
-//   -> which model answered -> Copy / Download / Open in studio
+//   -> which model answered -> Copy / Download / Open on its page
 //   -> "Try this next" chips and hand-off links (latest reply only).
 // Everything comes from the real stream; an unfinished reply shows only what
 // has actually arrived so far.
@@ -11,11 +11,12 @@ import { AgentGlyph } from "@/components/agent-visual";
 import { Button } from "@/components/kit";
 import { formatDuration } from "@/components/studio/tool-meta";
 import type { RunState } from "@/components/studio/use-studio-run";
-import type { Artifact } from "@/lib/artifacts";
+import { Term } from "@/components/term";
 import type { Handoff } from "@/lib/studio-presets";
 
 import { AnswerView, useResultData } from "./answer-view";
-import { buildHandoffPrompt, usageParts } from "./format";
+import { buildHandoffPrompt, replyFacts } from "./format";
+import type { MessageFile } from "./message-parts";
 import { NextChips } from "./next-chips";
 import { NoticeLines, StepsStrip } from "./steps-strip";
 import { TurnActions } from "./turn-actions";
@@ -30,9 +31,10 @@ export function AssistantTurn({
   followUps,
   handoffs,
   nameOf,
-  onOpenArtifact,
+  onOpenFile,
   onFollowUp,
   onRetry,
+  onAskAgain,
   chatHandoffHref,
   studioHref,
 }: {
@@ -42,9 +44,12 @@ export function AssistantTurn({
   followUps: string[];
   handoffs: Handoff[];
   nameOf: (slug: string) => string;
-  onOpenArtifact: (a: Artifact) => void;
+  onOpenFile: (f: MessageFile) => void;
   onFollowUp: (text: string) => void;
+  /** Latest turn only: drops the failed reply and asks again. */
   onRetry: () => void;
+  /** An older failed turn: sends its question as a new one at the end, deletes nothing. */
+  onAskAgain: (prompt: string) => void;
   /** Builds /chat?agent=...&prompt=... for a hand-off chip. */
   chatHandoffHref: (slug: string, prompt: string) => string;
   /** /agents/<slug>?prompt=... so the studio opens with this question ready. */
@@ -56,7 +61,7 @@ export function AssistantTurn({
   const data = useResultData(run.steps, run.answer, running);
   const hasTools = run.steps.some((s) => s.kind === "tool");
   const finished = run.status === "done" || run.status === "stopped";
-  const usage = usageParts(run.usage);
+  const facts = replyFacts(run.usage);
 
   return (
     <div className="min-w-0 space-y-3">
@@ -75,7 +80,7 @@ export function AssistantTurn({
       ) : null}
 
       {run.answer || data.plainSources.length > 0 || data.videos.length > 0 ? (
-        <AnswerView answer={run.answer} running={running} data={data} onOpenArtifact={onOpenArtifact} />
+        <AnswerView answer={run.answer} running={running} data={data} onOpenFile={onOpenFile} />
       ) : null}
 
       {run.status === "stopped" ? (
@@ -89,8 +94,8 @@ export function AssistantTurn({
           <p className="text-sm font-medium text-foreground">That did not work this time</p>
           <p className="mt-1 text-sm text-foreground/90">{run.error}</p>
           <div className="mt-3">
-            <Button size="sm" variant="secondary" icon="refresh" onClick={onRetry}>
-              Try again
+            <Button size="sm" variant="secondary" icon="refresh" onClick={isLatest ? onRetry : () => onAskAgain(turn.prompt)}>
+              {isLatest ? "Try again" : "Ask this again"}
             </Button>
           </div>
         </div>
@@ -103,16 +108,21 @@ export function AssistantTurn({
         </p>
       ) : null}
 
-      {finished && run.modelLabel ? (
-        <p className="text-xs text-muted">
-          Answered by <span className="text-foreground/90">{run.modelLabel}</span>
-        </p>
-      ) : null}
-      {usage.length > 0 ? (
-        <p className="flex flex-wrap gap-x-3 gap-y-0.5 text-[11px] tabular-nums text-muted">
-          {usage.map((u) => (
-            <span key={u}>{u}</span>
-          ))}
+      {finished && (run.modelLabel || facts.read) ? (
+        <p className="text-[13px] leading-relaxed tabular-nums text-muted">
+          {run.modelLabel ? (
+            <>
+              Answered by <span className="text-foreground/90">{run.modelLabel}</span>
+              {facts.seconds ? ` in ${facts.seconds}` : ""}.
+            </>
+          ) : null}
+          {facts.read && facts.wrote ? (
+            <>
+              {" "}
+              It read {facts.read} <Term k="tokens">tokens</Term> and wrote {facts.wrote}
+              {facts.cost ? `, for ${facts.cost}` : ""}.
+            </>
+          ) : null}
         </p>
       ) : null}
 
@@ -125,7 +135,7 @@ export function AssistantTurn({
           sources={data.sources}
           modelLabel={run.modelLabel}
           linkHref={studioHref}
-          linkLabel="Open in studio"
+          linkLabel="Open on its page"
         />
       ) : null}
 

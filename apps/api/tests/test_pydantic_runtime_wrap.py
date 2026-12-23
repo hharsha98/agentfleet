@@ -70,3 +70,34 @@ async def test_both_wrappable_tools_are_guarded(monkeypatch, name) -> None:
     monkeypatch.setattr(pydantic_runtime, "run_tool", fake_run_tool)
     out = await pydantic_runtime._make_tool_wrapper(name)("q")
     assert out.startswith(DEFENSE_NOTICE)
+
+
+async def test_tool_runs_become_frames_and_saved_entries_with_complete_data(monkeypatch) -> None:
+    links = json.dumps([{"title": "A", "url": "https://a.example/", "snippet": "s"}])
+
+    async def fake_run_tool(name, args, user_id=None):
+        return links
+
+    monkeypatch.setattr(pydantic_runtime, "run_tool", fake_run_tool)
+    events: list[dict] = []
+    await pydantic_runtime._make_tool_wrapper("web_search", None, None, events)("q", 3)
+    tool_log: list[dict] = []
+    frames = [
+        json.loads(f.removeprefix("data: ").strip())
+        for f in pydantic_runtime._drain_tool_events(events, tool_log)
+    ]
+    assert events == []
+    assert [f["type"] for f in frames] == ["tool_call", "tool_result"]
+    assert frames[0]["arguments"] == {"query": "q", "max_results": 3}
+    assert frames[1]["data"]["kind"] == "links"
+    assert tool_log[0]["data"] == frames[1]["data"] and tool_log[0]["name"] == "web_search"
+
+
+async def test_flagged_output_has_no_data(monkeypatch) -> None:
+    async def fake_run_tool(name, args, user_id=None):
+        return json.dumps([{"title": "A", "url": "https://a.example/", "snippet": INJECTION}])
+
+    monkeypatch.setattr(pydantic_runtime, "run_tool", fake_run_tool)
+    events: list[dict] = []
+    await pydantic_runtime._make_tool_wrapper("web_search", None, [], events)("q")
+    assert "data" not in events[0]

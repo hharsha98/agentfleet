@@ -8,8 +8,9 @@ import { useState } from "react";
 
 import { cx } from "@/components/kit/kit-logic";
 import { Icon } from "@/components/landing/icons";
-import { hostOf, type Source } from "@/components/studio/tool-meta";
+import type { Source } from "@/components/studio/tool-meta";
 
+import { pageName } from "./page-name";
 import type { LinkedHighlight } from "./use-linked-highlight";
 
 const INITIAL = 6;
@@ -27,10 +28,10 @@ export function SourceCards({ sources, link }: { sources: Source[]; link: Linked
           Sources <span className="tabular-nums">({sources.length})</span>
         </p>
         {link.anyLinks ? (
-          <p className="text-xs text-muted">Hover or focus a source to see the step that found it.</p>
+          <p className="hidden text-xs text-muted [@media(hover:hover)]:block">Point at a source to see the step that found it.</p>
         ) : null}
       </div>
-      <ul className="m-0 grid list-none grid-cols-1 gap-2 p-0 sm:grid-cols-2">
+      <ul className="grid list-none grid-cols-1 gap-2 p-0 sm:grid-cols-2">
         {shown.map((s) => {
           const active = link.sourceActive(s.url);
           return (
@@ -44,7 +45,7 @@ export function SourceCards({ sources, link }: { sources: Source[]; link: Linked
                 onFocus={() => link.hoverSource(s.url)}
                 onBlur={() => link.hoverSource(null)}
                 className={cx(
-                  "kit-t kit-focus kit-press flex min-h-14 items-start gap-2.5 rounded-lg border px-3 py-2.5",
+                  "kit-t kit-focus kit-press flex min-h-14 items-start gap-2.5 rounded-xl border px-3 py-2.5",
                   active ? "border-accent bg-accent/10" : "border-hairline bg-surface-1 hover:border-white/20",
                 )}
               >
@@ -52,12 +53,17 @@ export function SourceCards({ sources, link }: { sources: Source[]; link: Linked
                   <Icon name={s.youtube ? "play" : "globe"} className="h-3.5 w-3.5" />
                 </span>
                 <span className="min-w-0 flex-1">
-                  <span className="line-clamp-2 block break-words text-sm leading-snug text-foreground">
-                    {s.title || s.domain}
+                  <span className="line-clamp-2 break-words text-sm leading-snug text-foreground">
+                    {s.title || pageName(s.url)}
                   </span>
                   <span className="mt-0.5 block truncate font-mono text-[11px] text-muted">
-                    {s.title ? s.domain : hostOf(s.url)}
+                    {s.domain}
                   </span>
+                  {s.snippet ? (
+                    <span className="mt-1 line-clamp-2 break-words text-[13px] leading-snug text-muted">
+                      {s.snippet}
+                    </span>
+                  ) : null}
                 </span>
                 <Icon name="external-link" className="mt-1 h-4 w-4 shrink-0 text-muted" />
                 <span className="sr-only">(opens in a new tab)</span>

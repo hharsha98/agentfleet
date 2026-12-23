@@ -12,7 +12,6 @@ import {
   filterAgents,
   finishFromDetail,
   formatDuration,
-  gradeOf,
   initialMatrix,
   lastRealRun,
   normalizeStreamEvent,
@@ -20,9 +19,6 @@ import {
   parseRunDetail,
   parseRunSummary,
   passRate,
-  percentLabel,
-  realRunCount,
-  realRunsOldestFirst,
   type RunSummary,
 } from "./logic";
 
@@ -30,16 +26,10 @@ function run(over: Partial<RunSummary>): RunSummary {
   return { id: "r", total: 4, passed: 3, created_at: "2026-12-01T10:00:00Z", sample: false, ...over };
 }
 
-test("passRate, percentLabel and gradeOf tell zero apart from not run", () => {
+test("passRate tells zero apart from not run", () => {
   assert.equal(passRate(3, 4), 0.75);
   assert.equal(passRate(0, 4), 0);
   assert.equal(passRate(0, 0), null);
-  assert.equal(percentLabel(0), "0%");
-  assert.equal(percentLabel(null), "n/a");
-  assert.equal(gradeOf(4, 4), "perfect");
-  assert.equal(gradeOf(0, 4), "none");
-  assert.equal(gradeOf(2, 4), "partial");
-  assert.equal(gradeOf(0, 0), "empty");
 });
 
 test("lastRealRun ignores the sample run and empty runs", () => {
@@ -52,21 +42,6 @@ test("lastRealRun ignores the sample run and empty runs", () => {
   assert.equal(lastRealRun(runs)?.id, "new");
   assert.equal(lastRealRun([run({ sample: true })]), null);
   assert.equal(lastRealRun([]), null);
-});
-
-test("realRunsOldestFirst and realRunCount skip the sample", () => {
-  const runs = [
-    run({ id: "b", created_at: "2026-12-05T10:00:00Z" }),
-    run({ id: "s", sample: true }),
-    run({ id: "a", created_at: "2026-12-02T10:00:00Z" }),
-  ];
-  assert.deepEqual(
-    realRunsOldestFirst(runs).map((r) => r.id),
-    ["a", "b"],
-  );
-  assert.equal(realRunCount(runs, 3), 2);
-  assert.equal(realRunCount(runs, null), 2);
-  assert.equal(realRunCount([], 0), 0);
 });
 
 test("parsers tolerate missing fields", () => {

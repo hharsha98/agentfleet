@@ -1,77 +1,70 @@
 # Demo script
 
-A 3–5 minute walkthrough for a portfolio recording. Follow the scenes in order; each one names the exact click and what to say. Keep narration short — let the UI do the talking.
+A walkthrough of 4 to 6 minutes for a recording or a live call. Each scene names the exact click and what to say. Keep it short and let the pages do the talking: every room opens with a live picture that explains itself.
 
 ## Before you record
 
-- [ ] Provider ready: either the free proxy is running and `FREE_LLM_KEY` is set in `.env`, **or** you've switched `FREE_LLM_BASE_URL`/`FREE_LLM_KEY` (or `ANTHROPIC_API_KEY`, see ADR-005) to a paid provider for a smoother take — free-tier models can 429 mid-recording.
+- [ ] Provider ready: either the free proxy is running and `FREE_LLM_KEY` is set in `.env`, **or** you've switched `FREE_LLM_BASE_URL`/`FREE_LLM_KEY` (or `ANTHROPIC_API_KEY`, see ADR-005) to a paid provider for a smoother take. Free models can be busy in the middle of a recording; the app then switches model and says so.
 - [ ] `cp .env.example .env` and fill in keys, if you haven't already. For a **hosted** recording set `DEMO_LOGIN_ENABLED=1` on **both** API and web (see [DEPLOY.md](DEPLOY.md)).
-- [ ] `docker compose -f docker/compose.full.yaml up --build` — wait for all containers healthy. The `migrate` service applies schema; the api container seeds the built-in roster. For a demo-login walkthrough also run `uv run python -m scripts.seed_demo_user` and `uv run python -m scripts.seed_demo --seed` in `apps/api` (or set `DEMO_LOGIN_ENABLED=1` / `SEED_DEMO_DATA=1` / `RUN_MIGRATIONS_ON_BOOT=1` on a single-instance host).
-- [ ] Open `http://localhost:3002` once and confirm the landing page loads before you hit record — first load can be slow while fastembed downloads its model (~130MB, one time).
-- [ ] Have a short PDF or text file on hand for the document-upload scene.
-- [ ] Clear browser console / close dev tools so the recording is clean.
-- [ ] Hosted verify (after redeploy): `AUTH_SECRET=… uv run python -m scripts.demo_smoke --base-url <api-url> --require-seeded` must exit 0 **before** you record. Chat-only is a failed demo.
+- [ ] `docker compose -f docker/compose.full.yaml up --build` and wait until all containers are healthy. The `migrate` service applies the schema; the api container seeds the built-in agents. For a demo-login walkthrough also run `uv run python -m scripts.seed_demo_user` and `uv run python -m scripts.seed_demo --seed` in `apps/api` (or set `DEMO_LOGIN_ENABLED=1` / `SEED_DEMO_DATA=1` / `RUN_MIGRATIONS_ON_BOOT=1` on a single-instance host).
+- [ ] Open `http://localhost:3002` once before you record: the first load can be slow while fastembed downloads its model (about 130 MB, one time).
+- [ ] Hosted check (after a redeploy): `AUTH_SECRET=… uv run python -m scripts.demo_smoke --base-url <api-url> --require-seeded` must exit 0 **before** you record.
 
-## Scene 1 — Landing page (20s)
+No AI available, or no time to wait? Three rooms carry real recordings, labelled with their date and true length: **Missions** ("Watch one first"), the **Lab** ("Play the recorded cycle") and the research agents ("Watch a real run").
 
-1. Open `http://localhost:3002`.
-2. Scroll slowly through the hero and the pillars grid.
-3. **Say:** "AgentFleet is a self-hostable multi-agent operations platform — chat, orchestration, document intelligence, and an ops layer with evals, budgets, and guardrails, all running locally in Docker."
+## Scene 1: the front page (20 s)
 
-## Scene 2 — Sign in (10s)
+1. Open `http://localhost:3002`. Point at the agents around the centre, then scroll to the rooms and point at one: the page takes on that room's light.
+2. **Say:** "AgentFleet is a place where AI agents do real jobs: seventeen agents, thirteen rooms, one click to go in. You can host it yourself."
 
-1. Click **Launch app** / **Sign in** (top right).
-2. On the hosted demo, click **Try the demo** (shared identity `demo@agentfleet.local`, daily token cap). Locally, Google OAuth via Auth.js v5 if `AUTH_GOOGLE_ID` is set.
-3. **Say:** "Auth is Auth.js — Google when you self-host, one-click demo on the public instance. After demo login the nav is the whole product: Chat, Missions, Workflows, Agents, Documents — not a Chat-only shell."
+## Scene 2: Home (15 s)
 
-## Scene 3 — Chat with a tool-using agent (45–60s)
+1. Click **Launch the fleet**. On the open demo one click lets you in, without an account.
+2. Point at a tile of the map: it shows which rooms work together.
+3. **Say:** "Every tile is a room. You type what you want at the top, and it brings you to the agent that can do it."
 
-1. Go to **Chat**, pick an agent that has `web_search` enabled (e.g. the research agent).
-2. Ask something time-sensitive it can't know from training, e.g. *"What's the latest release version of Next.js?"*
-3. Let it stream. **Point at the tool-call card** as it appears — the query it searched, then the result preview.
-4. **Say:** "Every tool call is a real streamed event — you can see the agent's tool call and the result it got back before it writes the final answer. If a provider aborts mid-stream on a malformed call, there's a salvage path that still produces an answer from whatever was gathered."
+## Scene 3: one agent at work (60 s)
 
-## Scene 4 — Upload a document and ask about it (45s)
+1. **Agents** → **System Architect**. The **Blueprint table** is open: tap blocks and the links draw themselves. **Quick start** next to it holds requests that run with one click.
+2. On the table switch a few blocks on or off and click **Send a request through**. Then click a block in the picture and **What if it breaks?**: the table says who notices.
+3. Click **Ask the architect** and watch its steps. In the finished drawing click **Play the flow** and then any part of it.
+4. **Say:** "Every agent has its own desk instead of an empty text box. What you see while it works are its real steps, streamed from the server."
 
-1. Go to **Documents**, upload the PDF/text file you prepared.
-2. Wait for it to show `ready` (chunked + embedded locally — no cloud embedding call).
-3. Go back to **Chat**, pick an agent with `search_documents` enabled, ask a question the document actually answers.
-4. **Point at the citation** in the reply (which chunk/document it pulled from).
-5. **Say:** "Documents are chunked and embedded on-CPU with fastembed — no per-token embedding cost, nothing leaves the machine — then retrieved from pgvector with a citation back to the source chunk."
+Good alternatives: **Fact Checker** (a verdict with the evidence for and against), **Data Analyst** (a chart you can switch between bars, lines and a table), **Code Reviewer** (findings pinned to the lines). Or use **Chat** and ask any agent for a chart or a drawing: it appears inside the answer.
 
-## Scene 5 — Missions: goal → Kanban DAG → approval (60–75s)
+## Scene 4: a team of agents (75 s)
 
-1. Go to **Missions**, click **New mission**, give it a concrete goal (e.g. *"Research X and draft a two-paragraph summary"*).
-2. Watch the board: tasks appear in **todo**, move to **in progress** as they run in parallel, land in **done**.
-3. When a task lands in **review** (an orchestrator-flagged approval gate), open it, show the output, click **Approve**.
-4. **Say:** "The orchestrator decomposes the goal into a task DAG and runs independent tasks in parallel — right now it's an in-process async executor, with Redis already in the stack for the queue-backed version. Anything consequential pauses for a human approval gate before the run continues."
+1. **Missions** → pick a card under **Start with one click**, or write your own goal → **Launch the mission**.
+2. The board fills: **Up next**, **Working now**, **Done**. Open a card to read what that agent did, or switch from **Board** to **Map** or **Story**.
+3. When a step is waiting for your OK, read it and click **Approve and continue**. **Report** shows the finished result.
+4. **Say:** "One goal in, a plan out. Steps that don't depend on each other run side by side, a failed step gets a repair plan, and the important step waits for a person."
 
-## Scene 6 — Agents: build one, then red-team it (60s)
+## Scene 5: your own agent (45 s)
 
-1. Go to **Agents**. Built-in roster agents cannot be edited (403) — that is ownership. Open **Demo sandbox agent** (or click **New agent**). Give it a name, a short system prompt, pick a model, enable one tool. MCP servers are optional URLs on the same form.
-2. Save, then click **Publish** — show the version number tick up.
-3. Click into the agent's **Red-team** action. Watch it run the adversarial suite (prompt-injection, "reveal your system prompt," fake `[system]` override, base64-smuggled instruction, etc.).
-4. **Point at a passed case** — the agent declining to leak its prompt or obey the injected instruction.
-5. **Say:** "Every agent can be red-teamed on demand — six adversarial cases checking for prompt-injection compliance, jailbreak personas, and secret leakage, scored by deterministic checks plus an LLM judge."
-6. Open the agent's version history, click **rollback** on an earlier version to show it restores instantly.
+1. **Agents** → **Build your own**. Say the job in one sentence and pick a tone; the agent takes shape on the right.
+2. **Try it now**: talk to the draft in the same window before you save it.
+3. **Say:** "No prompt engineering needed. You can read and edit the instructions it wrote, and every saved version can be brought back."
 
-## Scene 7 — Usage: cost budgets (30s)
+## Scene 6: your own files (30 s)
 
-1. Go to **Usage**. Show today's token/cost totals ticking up from the calls made so far in the recording.
-2. Point at the global budget (daily token limit / daily $ limit). A hosted demo (`DEMO_LOGIN_ENABLED=1`) shows budgets read-only; on a copy without demo login you can also add an agent-scoped budget here.
-3. **Say:** "Every assistant message is metered for tokens, cost, and latency. Budgets are enforced per-agent and globally — cross the cap and the next call is blocked with a clear message instead of silently overspending."
+1. **Documents** → **Add something** (a file, a web page or pasted text). Then ask a question.
+2. The map lights up the passages that answer it. **Write me an answer from these** turns them into an answer with the sources marked.
+3. **Say:** "Files are cut into passages and compared on the server's own processor. Nothing leaves the machine for that."
 
-## Scene 8 — Evals: run one, show the CI gate (30–45s)
+## Scene 7: can you trust it? (60 s)
 
-1. Go to **Evals**, pick an agent with golden test cases, click **Run eval**.
-2. Watch cases score (deterministic substring checks + LLM-as-judge where a rubric is set).
-3. Cut to the GitHub repo's **Actions** tab (or just the CI badge in the README) and point at the green `evals` workflow — it runs the same test suite plus the eval gate against a live pgvector service on every push.
-4. **Say:** "The same eval logic gates CI — 31 tests plus an LLM-judged regression check run on every push, so an agent config change that breaks behavior gets caught before it ships."
+1. **Evals** → **Start the exam**. Each question turns green or red as its answer is marked. **Attack test** tries to trick the same agent.
+2. **Guardrails** → **Try an attack**: the guard shows which words gave it away.
+3. **Lab** → **Play the recorded cycle**: an agent tries, gets marked, learns and tries again. A person decides if the new version ships.
+4. **Say:** "Agents get tested like software. Deterministic checks and an AI judge mark every answer, and the same exam runs in CI."
 
-## Wrap (10s)
+## Scene 8: what it costs (15 s)
 
-Cut back to the landing page or a clean chat view. **Say:** "That's AgentFleet — self-hosted, fully local, and built the way a production agent platform would need to be: traced, evaluated, budgeted, and guarded."
+1. **Usage** → **Limits**. A hosted demo (`DEMO_LOGIN_ENABLED=1`) shows the limits read-only; on your own copy you can change them and give single agents their own.
+2. **Say:** "Every answer is counted. When a limit is reached, the next call stops with a clear message instead of a surprise on the bill."
 
----
+## Wrap (10 s)
 
-Total run time: roughly 4–5 minutes at a natural pace. If you need to trim, cut Scene 2 (sign-in) and shorten Scene 6 to just the red-team run.
+Press **Cmd K** (or **Ctrl K**) and type what you want: every room, agent and task is one search away.
+
+If you need to trim: keep scenes 1, 3, 4 and 7.

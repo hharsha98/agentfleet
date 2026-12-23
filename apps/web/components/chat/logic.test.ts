@@ -3,7 +3,12 @@ import test from "node:test";
 
 import {
   agentLine,
+  chatTitle,
+  filterChats,
+  groupByDay,
   clampPrompt,
+  MAX_PROMPT_CHARS,
+  textLink,
   composerState,
   filterAgents,
   groupAgents,
@@ -80,4 +85,40 @@ test("Enter sends, Shift+Enter does not, IME confirmation does not", () => {
   assert.equal(shouldSubmitOnEnter({ key: "Enter", shiftKey: true }), false);
   assert.equal(shouldSubmitOnEnter({ key: "Enter", shiftKey: false, isComposing: true }), false);
   assert.equal(shouldSubmitOnEnter({ key: "a", shiftKey: false }), false);
+});
+
+test("chat titles are short and plain", () => {
+  assert.equal(chatTitle({ preview: "[demo] Hello there" }), "Hello there");
+  assert.equal(chatTitle({}), "Untitled chat");
+  assert.ok(chatTitle({ preview: "word ".repeat(40) }).length <= 52);
+});
+
+test("chats group into today, yesterday and earlier", () => {
+  const now = new Date(2026, 11, 22, 15, 0, 0).getTime();
+  const iso = (d: Date) => d.toISOString();
+  const groups = groupByDay(
+    [
+      { created_at: iso(new Date(2026, 11, 22, 9, 0)) },
+      { created_at: iso(new Date(2026, 11, 21, 20, 0)) },
+      { created_at: iso(new Date(2026, 11, 1, 20, 0)) },
+    ],
+    now,
+  );
+  assert.deepEqual(groups.map((g) => g.label), ["Today", "Yesterday", "Earlier"]);
+  assert.deepEqual(groupByDay([], now), []);
+});
+
+test("search in the chat list", () => {
+  const list = [{ preview: "Check the moon claim" }, { preview: "Plan a launch" }];
+  assert.equal(filterChats(list, "launch").length, 1);
+  assert.equal(filterChats(list, "  ").length, 2);
+});
+
+test("a link with typed text survives half an emoji at the cut", () => {
+  const typed = `${"a".repeat(1999)}😀tail`;
+  const href = textLink("/documents", "ask", typed, 2000);
+  assert.ok(href.startsWith("/documents?ask=aaa"));
+  assert.doesNotThrow(() => decodeURIComponent(href.split("=")[1]));
+  assert.equal(textLink("/chat", "prompt", "hello world", 50), "/chat?prompt=hello%20world");
+  assert.equal(clampPrompt(`${"a".repeat(MAX_PROMPT_CHARS - 1)}😀`).endsWith("😀"), false);
 });

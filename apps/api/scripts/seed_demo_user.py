@@ -112,6 +112,10 @@ DEMO_DAILY_USD_LIMIT = 2.00
 # must have at least one user-owned agent so builder publish/version/MCP
 # settings are real, not a stub UI over a 403.
 SANDBOX_AGENT_SLUG = "demo-sandbox"
+SANDBOX_DESCRIPTION = (
+    "The one agent you may change. Give it a new personality, save a version, and go back to "
+    "an older one."
+)
 
 
 async def _seed(session: AsyncSession) -> dict[str, bool]:
@@ -152,10 +156,7 @@ async def _seed(session: AsyncSession) -> dict[str, bool]:
         sandbox = Agent(
             slug=SANDBOX_AGENT_SLUG,
             name="Demo sandbox agent",
-            description=(
-                "Mutable demo agent: publish, version, roll back, and attach MCP "
-                "servers here. Built-in roster agents cannot be edited."
-            ),
+            description=SANDBOX_DESCRIPTION,
             system_prompt=(
                 "You are a sandbox agent on the public AgentFleet demo. Keep answers "
                 "short. Do not claim to take real-world irreversible actions."
@@ -177,6 +178,10 @@ async def _seed(session: AsyncSession) -> dict[str, bool]:
             repaired = True
         if sandbox.user_id != user.id:
             sandbox.user_id = user.id
+            repaired = True
+        # Only the old default text is replaced; a visitor's own words stay.
+        if sandbox.description.startswith("Mutable demo agent"):
+            sandbox.description = SANDBOX_DESCRIPTION
             repaired = True
         version_count = (
             await session.execute(

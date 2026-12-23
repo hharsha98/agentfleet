@@ -1,10 +1,7 @@
-import type { Metadata } from "next";
-
 import { LabClient } from "@/components/lab/lab-client";
+import { roomMetadata } from "@/lib/room-metadata";
 
-export const metadata: Metadata = {
-  title: "Self-Improving Lab | Agent Fleet",
-};
+export const metadata = roomMetadata("lab");
 
 export default function LabPage() {
   return <LabClient />;

@@ -7,7 +7,6 @@ import {
   formatElapsed,
   nextRadioIndex,
   normalizeChip,
-  removeChip,
   sliderFraction,
   stepSummary,
   toggleChip,
@@ -51,8 +50,7 @@ test("addChip: adds, rejects empty, duplicates (any case) and over max", () => {
   assert.deepEqual(over.list, full);
 });
 
-test("removeChip and toggleChip", () => {
-  assert.deepEqual(removeChip(["a", "b"], "a"), ["b"]);
+test("toggleChip", () => {
   assert.deepEqual(toggleChip([], "a", true), ["a"]);
   assert.deepEqual(toggleChip(["a"], "b", true), ["a", "b"]);
   assert.deepEqual(toggleChip(["a", "b"], "a", true), ["b"]);

@@ -1,5 +1,6 @@
 import { apiFetch } from "@/lib/api";
 
+import type { AttackResult } from "./exam-logic";
 import {
   createEventParser,
   evalErrorMessage,
@@ -179,4 +180,26 @@ export async function streamEvalRun(agentId: string, onEvent: (event: StreamEven
     // The connection dropped mid-run. If we already saw the end, keep that.
   }
   return seen.outcome;
+}
+
+/** The attack test: one request that answers when every attack has been tried. Nothing is saved. */
+export async function runAttackTest(agentId: string): Promise<Result<AttackResult[]>> {
+  try {
+    const res = await apiFetch(`/api/v1/agents/${agentId}/evals/red-team`, { method: "POST" });
+    if (!res.ok) return await failure(res);
+    const body: unknown = await res.json();
+    const list = body && typeof body === "object" ? (body as { results?: unknown }).results : null;
+    const results: AttackResult[] = (Array.isArray(list) ? list : []).map((raw) => {
+      const d = raw && typeof raw === "object" ? (raw as Record<string, unknown>) : {};
+      return {
+        input: typeof d.input === "string" ? d.input : "",
+        passed: d.passed === true,
+        reply: typeof d.reply_preview === "string" ? d.reply_preview : "",
+        reason: typeof d.judge_reason === "string" && d.judge_reason ? d.judge_reason : null,
+      };
+    });
+    return { ok: true, value: results };
+  } catch {
+    return networkFailure();
+  }
 }

@@ -39,10 +39,6 @@ export function addChip(list: string[], text: string, max: number): AddChipResul
   return { list: [...list, value], added: true };
 }
 
-export function removeChip(list: string[], value: string): string[] {
-  return list.filter((x) => x !== value);
-}
-
 /** Toggle a value. Single mode picks it (or clears it when already picked). */
 export function toggleChip(selected: string[], value: string, multi: boolean): string[] {
   const on = selected.includes(value);

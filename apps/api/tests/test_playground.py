@@ -31,6 +31,24 @@ async def test_playground_models_never_throws() -> None:
         assert all(isinstance(m, str) for m in body["models"])
 
 
+async def test_playground_models_start_with_the_default(monkeypatch) -> None:
+    """A provider lists its models from A to Z; the one this app is set up
+    with must still be the first choice."""
+    from app.config import get_settings
+
+    default = get_settings().default_model
+
+    class _FakeModels:
+        async def list(self):
+            return SimpleNamespace(data=[SimpleNamespace(id=m) for m in ("aaa/old", "zzz/new", default)])
+
+    monkeypatch.setattr("app.routes.playground.chain_models", lambda: [])
+    monkeypatch.setattr("app.routes.playground.get_llm_client", lambda: SimpleNamespace(models=_FakeModels()))
+    async with AsyncClient(transport=ASGITransport(app=app), base_url="http://test") as client:
+        res = await client.get("/api/v1/playground/models")
+    assert res.json()["models"] == [default, "aaa/old", "zzz/new"]
+
+
 async def test_playground_run_happy_path(monkeypatch) -> None:
     """Happy path with a canned completion shaped like the OpenAI SDK's
     (choices[0].message.content + usage.prompt/completion_tokens) — exactly
@@ -105,7 +123,38 @@ async def test_playground_run_provider_error_returns_502(monkeypatch) -> None:
             },
         )
         assert res.status_code == 502, res.text
-        assert "detail" in res.json()
+        assert res.json()["detail"] == (
+            "Could not reach the AI model service (APIConnectionError, connection error). "
+            "Please try again."
+        )
+
+
+async def test_playground_run_never_shows_the_providers_own_error_text(monkeypatch) -> None:
+    await engine.dispose()
+    request = httpx.Request("POST", "http://10.1.2.3:3001/v1")
+    leaky = openai.APIStatusError(
+        "upstream http://10.1.2.3:3001/v1 key sk-secret-123 failed",
+        response=httpx.Response(500, request=request),
+        body=None,
+    )
+
+    class _FakeCompletions:
+        async def create(self, **kwargs):
+            raise leaky
+
+    class _FakeClient:
+        chat = type("Chat", (), {"completions": _FakeCompletions()})()
+
+    monkeypatch.setattr("app.routes.playground.get_llm_client", lambda: _FakeClient())
+    async with AsyncClient(transport=ASGITransport(app=app), base_url="http://test") as client:
+        res = await client.post(
+            "/api/v1/playground/run", json={"user_message": "hello", "model": "m"}
+        )
+    assert res.status_code == 502
+    assert res.json()["detail"] == (
+        "The AI model service is having problems (APIStatusError, HTTP 500). Please try again."
+    )
+    assert "10.1.2.3" not in res.text and "sk-secret" not in res.text
 
 
 async def test_playground_experiments_crud() -> None:

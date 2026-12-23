@@ -25,8 +25,8 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from app.auth import current_user
 from app.config import get_settings
 from app.costs import cost_usd
-from app.db import get_session
-from app.llm_resilience import AllModelsBusyError, chain_models
+from app.db import free_connection, get_session
+from app.llm_resilience import AllModelsBusyError, chain_models, friendly_error
 from app.models import PlaygroundExperiment, User
 from app.providers import get_llm_client
 from app.ratelimit import EXPENSIVE_SCOPE, expensive_limit, limiter
@@ -48,8 +48,12 @@ MAX_EXPERIMENTS_LISTED = 50
 @router.post("/run", response_model=PlaygroundRunResponse)
 @limiter.shared_limit(expensive_limit, scope=EXPENSIVE_SCOPE)
 async def run_playground(
-    request: Request, payload: PlaygroundRunRequest, user: User = Depends(current_user)
+    request: Request,
+    payload: PlaygroundRunRequest,
+    session: AsyncSession = Depends(get_session),
+    user: User = Depends(current_user),
 ) -> dict:
+    await free_connection(session)
     client = get_llm_client()
     messages: list[dict] = []
     if payload.system_prompt:
@@ -69,16 +73,16 @@ async def run_playground(
     try:
         completion = await client.chat.completions.create(**kwargs)
     except openai.APIError as exc:
-        # Full details go to the server log; the frontend shows a per-variant
-        # inline error so the developer sees which of A/B failed and why
-        # (bad model name, rate limit, etc.) without one variant's failure
-        # breaking the other panel.
+        # The frontend shows a per-variant inline error, so one failing side
+        # never breaks the other panel. The provider's own text can carry
+        # internal addresses: it stays in the server log, the visitor gets a
+        # plain sentence.
         logger.warning("playground run failed for model %s", payload.model, exc_info=True)
-        raise HTTPException(status_code=502, detail=str(exc)) from exc
+        raise HTTPException(status_code=502, detail=friendly_error(exc)) from exc
     except AllModelsBusyError as exc:
         # Every model in the failover chain was busy: say so in plain words.
         logger.warning("playground run: all chain models failed for %s", payload.model)
-        raise HTTPException(status_code=503, detail=str(exc)) from exc
+        raise HTTPException(status_code=503, detail=friendly_error(exc)) from exc
     latency_ms = int((time.monotonic() - started) * 1000)
 
     output = completion.choices[0].message.content or "" if completion.choices else ""
@@ -117,7 +121,11 @@ async def list_playground_models(user: User = Depends(current_user)) -> dict:
     try:
         client = get_llm_client()
         response = await client.models.list()
-        models = sorted({m.id for m in response.data if getattr(m, "id", None)})
+        # The configured default first: callers may simply take the first one.
+        models = sorted(
+            {m.id for m in response.data if getattr(m, "id", None)},
+            key=lambda m: (m != settings.default_model, m),
+        )
         if models:
             return {"models": models}
     except Exception:

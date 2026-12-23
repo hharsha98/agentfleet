@@ -5,6 +5,7 @@ import "./globals.css";
 import { Agentation } from "agentation";
 
 import { CommandPalette } from "@/components/command-palette";
+import { TAB_TITLE } from "@/lib/room-metadata";
 
 const geistSans = Geist({
   variable: "--font-geist-sans",
@@ -17,14 +18,13 @@ const geistMono = Geist_Mono({
 });
 
 // The one display face. Declaring it here only publishes --font-display as a
-// CSS variable on <html>; nothing inherits it. It is opted into by exactly
-// two landing-page callers via the `font-display` utility registered in
-// globals.css (app/page.tsx's hero h1, components/landing/section-header.tsx's
-// h2). The twelve dense in-app screens stay on Geist on purpose.
+// CSS variable on <html>; nothing inherits it. Page titles and the few large
+// figures opt in with the `font-display` utility registered in globals.css;
+// everything that is read as text stays on Geist.
 //
 // `weight` is required rather than optional here: Instrument Serif is not a
-// variable font and ships 400 only, which is why both callers set
-// font-normal — asking for 500 would synthesise a fake bold.
+// variable font and ships 400 only, which is why its callers set font-normal:
+// asking for 500 would synthesise a fake bold.
 const instrumentSerif = Instrument_Serif({
   variable: "--font-display",
   weight: "400",
@@ -42,7 +42,8 @@ const DESCRIPTION =
 
 export const metadata: Metadata = {
   metadataBase: new URL(siteUrl),
-  title: "AgentFleet",
+  // Every page inside the app names itself: "Missions | AgentFleet".
+  title: { default: "AgentFleet", template: TAB_TITLE },
   description: DESCRIPTION,
   applicationName: "AgentFleet",
   openGraph: {

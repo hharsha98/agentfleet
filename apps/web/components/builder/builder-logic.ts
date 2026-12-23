@@ -3,6 +3,7 @@
 // the red-team score. No React, so it runs in plain node
 // (builder-logic.test.ts).
 import type { Hue, IconName } from "@/components/landing/icons";
+import { modelName, PICKED_FOR_YOU } from "@/lib/model-name";
 
 // ------------------------------------------------------------------ types
 
@@ -158,9 +159,8 @@ export const MODEL_FREE_LABEL = "Free models (switches automatically)";
 
 /** The model in plain words. The router alias shows as the free-models line. */
 export function modelLabel(model: string): string {
-  const m = (model ?? "").trim();
-  if (!m || m === "auto/best-chat") return MODEL_FREE_LABEL;
-  return m.replace(/\/+$/, "").split("/").pop() || m;
+  const name = modelName(model);
+  return name === PICKED_FOR_YOU ? MODEL_FREE_LABEL : name;
 }
 
 export type ToolInfo = { label: string; description: string; icon: IconName };
@@ -287,30 +287,6 @@ export const RULES: Rule[] = [
   { id: "private", label: "Protect private data", text: "Never share private or personal data." },
 ];
 
-const RULES_HEADER = "Rules:";
-
-export function hasRule(prompt: string, rule: Rule): boolean {
-  const line = `- ${rule.text}`;
-  return (prompt ?? "").split("\n").some((l) => l.trim() === line);
-}
-
-/** Add the rule as a bullet under a "Rules:" heading, or take it out again. */
-export function toggleRule(prompt: string, rule: Rule): string {
-  const text = prompt ?? "";
-  const line = `- ${rule.text}`;
-  if (hasRule(text, rule)) {
-    const kept = text.split("\n").filter((l) => l.trim() !== line);
-    const header = kept.findIndex((l) => l.trim() === RULES_HEADER);
-    if (header >= 0 && !kept.slice(header + 1).some((l) => l.trim().startsWith("- "))) {
-      kept.splice(header, 1);
-    }
-    return kept.join("\n").replace(/\n{3,}/g, "\n\n").trimEnd();
-  }
-  const trimmed = text.trimEnd();
-  if (text.split("\n").some((l) => l.trim() === RULES_HEADER)) return `${trimmed}\n${line}`;
-  return trimmed ? `${trimmed}\n\n${RULES_HEADER}\n${line}` : `${RULES_HEADER}\n${line}`;
-}
-
 export const PROMPT_MAX = 8000;
 const SLUG_RE = /^[a-z0-9][a-z0-9-]{1,62}$/;
 
@@ -343,16 +319,6 @@ export function matchesFilter(agent: Agent, filter: AgentFilter, query: string):
     agent.slug.toLowerCase().includes(q) ||
     agent.description.toLowerCase().includes(q)
   );
-}
-
-/** Demo sandbox first, then custom agents, then built-ins, each by name. */
-export function sortAgents(agents: Agent[]): Agent[] {
-  return [...agents].sort((a, b) => {
-    if (a.slug === DEMO_SANDBOX_SLUG) return -1;
-    if (b.slug === DEMO_SANDBOX_SLUG) return 1;
-    if (a.is_builtin !== b.is_builtin) return a.is_builtin ? 1 : -1;
-    return a.name.localeCompare(b.name);
-  });
 }
 
 // ------------------------------------------------------------- red-team score

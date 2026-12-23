@@ -1,6 +1,8 @@
 // Small pure helpers shared by Playground, Templates, Automations and Usage.
 // No React in here, so they run under `npx tsx --test components/dash/format.test.ts`.
 
+import { plainError } from "@/lib/plain-error";
+
 const HAS_ZONE = /(Z|[+-]\d{2}:?\d{2})$/i;
 
 /** Parses an API timestamp. The server sometimes sends no zone: treat that as UTC. */
@@ -31,26 +33,9 @@ export function relativeTime(target: Date, now: Date): string {
   return diff > 0 ? `in ${text}` : `${text} ago`;
 }
 
-const DAYS = ["Sun", "Mon", "Tue", "Wed", "Thu", "Fri", "Sat"];
-const MONTHS = ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"];
-
-function two(n: number): string {
-  return String(n).padStart(2, "0");
-}
-
-/** "Fri 12 Dec, 08:30 UTC". */
-export function formatUtc(date: Date): string {
-  return `${DAYS[date.getUTCDay()]} ${date.getUTCDate()} ${MONTHS[date.getUTCMonth()]}, ${two(date.getUTCHours())}:${two(date.getUTCMinutes())} UTC`;
-}
-
-/** "2026-12-11" for the UTC day of a date. */
-export function utcDayKey(date: Date): string {
-  return `${date.getUTCFullYear()}-${two(date.getUTCMonth() + 1)}-${two(date.getUTCDate())}`;
-}
-
 /** Turns an API `detail` (string, object with message, or a list of messages) into text. */
 export function detailText(detail: unknown, fallback: string): string {
-  if (typeof detail === "string" && detail.trim()) return detail;
+  if (typeof detail === "string" && detail.trim()) return plainError(detail);
   if (Array.isArray(detail)) {
     const parts = detail
       .map((d) => (typeof d === "string" ? d : typeof d?.msg === "string" ? d.msg : ""))
@@ -59,7 +44,7 @@ export function detailText(detail: unknown, fallback: string): string {
   }
   if (detail && typeof detail === "object") {
     const msg = (detail as { message?: unknown }).message;
-    if (typeof msg === "string" && msg.trim()) return msg;
+    if (typeof msg === "string" && msg.trim()) return plainError(msg);
   }
   return fallback;
 }

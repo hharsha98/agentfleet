@@ -1,215 +1,288 @@
 "use client";
 
-import { useCallback, useEffect, useState } from "react";
-
-import { Panel } from "@/components/dash/panel";
-import { useNow } from "@/components/dash/use-now";
-import { scheduleInfoLines, type ScheduleInfo } from "@/components/automations/info";
-import { NextUp } from "@/components/automations/next-up";
-import { ScheduleBuilder } from "@/components/automations/schedule-builder";
-import { ScheduleCard } from "@/components/automations/schedule-card";
-import { WebhookCard } from "@/components/automations/webhook-card";
-import { WebhookForm } from "@/components/automations/webhook-form";
 import {
-  cleanSchedules,
-  cleanWebhooks,
-  type ScheduledRun,
-  type Webhook,
-} from "@/components/automations/types";
-import { Icon, IconTile } from "@/components/landing/icons";
+  useCallback,
+  useEffect,
+  useMemo,
+  useRef,
+  useState,
+  useSyncExternalStore,
+} from "react";
+
+import { useNow } from "@/components/dash/use-now";
+import { ClockDial } from "@/components/automations/clock-dial";
+import { localZone } from "@/components/automations/cron-sentence";
+import type { DialJob } from "@/components/automations/dial-points";
+import { DoorbellTab } from "@/components/automations/doorbell";
+import { relevantInfoLine, runnerIsOff } from "@/components/automations/info";
+import { JobList } from "@/components/automations/job-list";
+import {
+  SentenceBuilder,
+  type Prefill,
+} from "@/components/automations/sentence-builder";
+import { useAutomations } from "@/components/automations/use-automations";
 import { Button, Skeleton } from "@/components/kit";
-import { PageHeader } from "@/components/page-header";
+import {
+  Room,
+  RoomHeader,
+  RoomTabPanel,
+  RoomTabs,
+  useRoomTab,
+  type RoomTabItem,
+} from "@/components/room";
+import type { ScheduledRun } from "@/components/automations/types";
 import { apiFetch } from "@/lib/api";
-import { absoluteApiUrl, loadPublicConfig } from "@/lib/public-config";
 
-const OFFLINE_NOTE =
-  "The service is not answering. On the hosted demo it may be waking up (10 to 20 seconds). Try again in a moment.";
-const BUSY_NOTE = "The service is busy. Try again in a minute.";
+const TAB_IDS = ["build", "doorbell", "jobs"] as const;
+type TabId = (typeof TAB_IDS)[number];
 
-function ListSkeleton() {
-  return (
-    <div className="space-y-3" aria-busy="true">
-      <Skeleton className="h-36 w-full rounded-xl" />
-      <Skeleton className="h-36 w-full rounded-xl" />
-    </div>
-  );
+function titleCase(slug: string): string {
+  return slug
+    .split("-")
+    .filter(Boolean)
+    .map((w) => w.charAt(0).toUpperCase() + w.slice(1))
+    .join(" ");
 }
 
-function ListError({ message, onRetry }: { message: string; onRetry: () => void }) {
-  return (
-    <div role="alert" className="flex flex-col items-start gap-3 rounded-xl border border-hue-red/35 bg-hue-red/10 p-4">
-      <p className="flex items-start gap-2 text-sm text-danger-soft">
-        <Icon name="alert-triangle" className="mt-0.5 h-4 w-4 shrink-0" />
-        {message}
-      </p>
-      <Button size="sm" variant="secondary" icon="refresh" onClick={onRetry}>
-        Retry
-      </Button>
-    </div>
-  );
+/** The agent's display name for a slug, or a readable guess when the list cannot be read. */
+async function agentNameFor(slug: string): Promise<string> {
+  try {
+    const res = await apiFetch("/api/v1/agents");
+    if (res.ok) {
+      const list = (await res.json().catch(() => [])) as {
+        slug?: unknown;
+        name?: unknown;
+      }[];
+      const hit = Array.isArray(list)
+        ? list.find((a) => a.slug === slug)
+        : undefined;
+      if (hit && typeof hit.name === "string" && hit.name) return hit.name;
+    }
+  } catch {
+    // Fall through to the readable guess.
+  }
+  return titleCase(slug);
 }
 
-function EmptyList({ icon, title, text }: { icon: "clock" | "webhook"; title: string; text: string }) {
-  return (
-    <div className="flex flex-col items-center gap-2 rounded-xl border border-dashed border-white/15 px-4 py-8 text-center">
-      <span className="flex h-11 w-11 items-center justify-center rounded-full border border-hairline bg-surface-1 text-muted">
-        <Icon name={icon} className="h-5 w-5" />
-      </span>
-      <p className="text-sm font-semibold">{title}</p>
-      <p className="max-w-xs text-[13px] text-muted">{text}</p>
-    </div>
-  );
-}
+const noopSubscribe = () => () => {};
 
 export default function AutomationsPage() {
   const now = useNow();
-  // null = still loading, [] = loaded and empty. They look different on purpose.
-  const [schedules, setSchedules] = useState<ScheduledRun[] | null>(null);
-  const [webhooks, setWebhooks] = useState<Webhook[] | null>(null);
-  const [schedError, setSchedError] = useState<string | null>(null);
-  const [hookError, setHookError] = useState<string | null>(null);
-  const [origin, setOrigin] = useState("");
-  const [demo, setDemo] = useState(false);
-  // null = unknown (older server returns 404, or the request failed): shows a neutral line.
-  const [info, setInfo] = useState<ScheduleInfo | null>(null);
+  // The clock and the time zone only exist in the browser; the server draws a placeholder.
+  const ready = useSyncExternalStore(
+    noopSubscribe,
+    () => true,
+    () => false,
+  );
+  const data = useAutomations();
+  const [tab, setTab] = useRoomTab(TAB_IDS, "build");
+  const [zone, setZone] = useState("UTC");
+  const [selectedId, setSelectedId] = useState<string | null>(null);
+  const [editing, setEditing] = useState<ScheduledRun | null>(null);
+  const [prefill, setPrefill] = useState<Prefill | null>(null);
+  const [builderKey, setBuilderKey] = useState(0);
+  const builderRef = useRef<HTMLDivElement>(null);
 
-  const refreshSchedules = useCallback(async () => {
-    try {
-      const res = await apiFetch("/api/v1/schedules");
-      if (res.ok) {
-        setSchedules(cleanSchedules(await res.json().catch(() => [])));
-        setSchedError(null);
-      } else {
-        setSchedError(res.status === 429 ? BUSY_NOTE : OFFLINE_NOTE);
-      }
-    } catch {
-      setSchedError(OFFLINE_NOTE);
-    }
-  }, []);
-
-  const refreshWebhooks = useCallback(async () => {
-    try {
-      const res = await apiFetch("/api/v1/webhooks");
-      if (res.ok) {
-        setWebhooks(cleanWebhooks(await res.json().catch(() => [])));
-        setHookError(null);
-      } else {
-        setHookError(res.status === 429 ? BUSY_NOTE : OFFLINE_NOTE);
-      }
-    } catch {
-      setHookError(OFFLINE_NOTE);
-    }
-  }, []);
-
+  // The visitor's own clock is only known in the browser.
   useEffect(() => {
-    // Fetch-on-mount idiom: state is only set after the awaited request resolves.
     // eslint-disable-next-line react-hooks/set-state-in-effect
-    void refreshSchedules();
-    void refreshWebhooks();
-    apiFetch("/api/v1/schedules/info")
-      .then(async (res) => setInfo(res.ok ? ((await res.json().catch(() => null)) as ScheduleInfo | null) : null))
-      .catch(() => setInfo(null));
-    loadPublicConfig().then((cfg) => {
-      setOrigin(absoluteApiUrl(cfg.apiUrl));
-      setDemo(cfg.demoLogin);
-    });
-  }, [refreshSchedules, refreshWebhooks]);
+    setZone(localZone());
+  }, []);
+
+  // ?agent= and ?prompt= fill the sentence. Read once, then tidy the address.
+  useEffect(() => {
+    const url = new URL(window.location.href);
+    const agent = url.searchParams.get("agent");
+    const prompt = url.searchParams.get("prompt");
+    if (!agent && !prompt) return;
+    url.searchParams.delete("agent");
+    url.searchParams.delete("prompt");
+    window.history.replaceState(window.history.state, "", url);
+    let cancelled = false;
+    void (async () => {
+      const agentName = agent ? await agentNameFor(agent) : undefined;
+      if (cancelled) return;
+      setPrefill({ agentName, task: prompt ?? undefined });
+      setBuilderKey((k) => k + 1);
+    })();
+    return () => {
+      cancelled = true;
+    };
+  }, []);
+
+  const planned = runnerIsOff(data.info);
+  const smallPrint = relevantInfoLine(data.info);
+
+  const jobs: DialJob[] = useMemo(
+    () =>
+      (data.schedules ?? [])
+        .filter((s) => s.enabled)
+        .map((s) => ({ id: s.id, name: s.name, cron: s.cron })),
+    [data.schedules],
+  );
+
+  const goBuild = useCallback(() => {
+    setTab("build");
+    requestAnimationFrame(() =>
+      builderRef.current?.scrollIntoView({
+        block: "start",
+        behavior: "smooth",
+      }),
+    );
+  }, [setTab]);
+
+  function openJob(id: string) {
+    setSelectedId(id);
+    setTab("jobs");
+  }
+
+  function showOnDial(id: string) {
+    setSelectedId(id);
+    window.scrollTo({ top: 0, behavior: "smooth" });
+  }
+
+  function startEdit(job: ScheduledRun) {
+    setEditing(job);
+    setPrefill(null);
+    setBuilderKey((k) => k + 1);
+    goBuild();
+  }
+
+  function leaveEdit() {
+    setEditing(null);
+    setBuilderKey((k) => k + 1);
+  }
+
+  const tabs: RoomTabItem[] = [
+    { id: "build", label: "Pick a time", icon: "clock" },
+    { id: "doorbell", label: "On an event", icon: "bell" },
+    {
+      id: "jobs",
+      label: "Your jobs",
+      icon: "list-checks",
+      count: data.schedules?.length,
+    },
+  ];
 
   return (
-    <main className="mx-auto w-full max-w-6xl flex-1 px-4 py-8 sm:px-6">
-      <PageHeader
-        icon={<Icon name="clock" />}
-        hue="violet"
-        title="Automations"
-        description="Agents that run without you. A schedule starts a mission at a set time, a webhook starts one when another tool calls it."
-      />
+    <Room id="automations">
+      <RoomHeader
+        lead="Pick a time and say what to do. The fleet does it for you, and the dial shows when. Or let another program ring a doorbell."
+        actions={
+          <Button icon="plus" onClick={goBuild}>
+            Set up a job
+          </Button>
+        }
+        tour={{
+          id: "automations",
+          steps: [
+            {
+              target: "dial",
+              title: "A clock of your jobs",
+              body: "The hand is the time now. Every job that is switched on is a glowing dot at its time. The bright one runs next.",
+            },
+            {
+              target: "sentence",
+              title: "Finish the sentence",
+              body: "Press a coloured part of the sentence to change it: when, what time, and what the fleet should do.",
+            },
+            {
+              target: "doorbell-picture",
+              title: "Or let a program ring",
+              body: "A doorbell starts a mission whenever another program calls its address.",
+            },
+          ],
+        }}
+      >
+        {ready ? (
+          <ClockDial
+            jobs={jobs}
+            now={now}
+            zone={zone}
+            selectedId={selectedId}
+            onSelect={openJob}
+            onAdd={goBuild}
+            planned={planned}
+            loading={data.schedules === null && !data.schedError}
+          />
+        ) : (
+          <Skeleton height={560} className="rounded-3xl" />
+        )}
+      </RoomHeader>
 
-      {demo ? (
-        <p className="mt-4 text-[13px] text-muted">
-          Shared demo: automations here are visible to every visitor and may be cleared.
-        </p>
-      ) : null}
+      {ready ? (
+        <div className="mt-8 sm:mt-10" ref={builderRef}>
+          <RoomTabs
+            tabs={tabs}
+            value={tab}
+            onChange={(id) => setTab(id as TabId)}
+            ariaLabel="Automations"
+          />
 
-      <div className="mt-6">
-        <NextUp schedules={schedules ?? []} now={now} onChanged={refreshSchedules} />
-      </div>
-
-      <Panel title="How it works" className="mt-6" delay={80} hue="violet">
-        <div className="flex flex-col gap-4 sm:flex-row">
-          <div className="flex items-start gap-3 sm:flex-1">
-            <IconTile icon="clock" hue="violet" />
-            <div className="min-w-0">
-              <p className="text-sm font-medium">Schedules</p>
-              <p className="mt-0.5 text-[13px] leading-relaxed text-muted">
-                Pick a time and a goal. A mission starts when it is due.
-              </p>
-              <ul className="mt-1 space-y-1 text-[13px] leading-relaxed text-muted">
-                {scheduleInfoLines(info).map((line) => (
-                  <li key={line}>{line}</li>
-                ))}
-              </ul>
+          <RoomTabPanel id="build" active={tab === "build"}>
+            <div className="room-panel p-5 sm:p-8">
+              <SentenceBuilder
+                key={builderKey}
+                zone={zone}
+                now={now}
+                info={data.info}
+                editing={editing}
+                prefill={prefill}
+                onSaved={({ edited }) => {
+                  void data.refreshSchedules();
+                  if (edited) {
+                    setEditing(null);
+                    setBuilderKey((k) => k + 1);
+                    setTab("jobs");
+                  }
+                }}
+                onCancelEdit={leaveEdit}
+                onShowDial={showOnDial}
+                planned={planned}
+              />
+              {smallPrint ? (
+                <p className="mt-6 border-t border-hairline pt-4 text-[13px] leading-relaxed text-muted">
+                  {smallPrint}
+                </p>
+              ) : null}
             </div>
-          </div>
-          <div className="flex items-start gap-3 sm:flex-1">
-            <IconTile icon="webhook" hue="cyan" />
-            <div className="min-w-0">
-              <p className="text-sm font-medium">Webhooks</p>
-              <p className="mt-0.5 text-[13px] leading-relaxed text-muted">
-                Another tool calls your webhook address with its secret, and what it sends replaces {"{payload}"} in
-                your goal. Send test tries a sample.
-              </p>
-            </div>
-          </div>
+          </RoomTabPanel>
+
+          <RoomTabPanel id="doorbell" active={tab === "doorbell"}>
+            <DoorbellTab
+              webhooks={data.webhooks}
+              error={data.hookError}
+              origin={data.origin}
+              now={now}
+              onChanged={data.refreshWebhooks}
+              onRemoved={data.removeWebhook}
+              onRetry={data.refreshWebhooks}
+            />
+          </RoomTabPanel>
+
+          <RoomTabPanel id="jobs" active={tab === "jobs"}>
+            <JobList
+              schedules={data.schedules}
+              error={data.schedError}
+              now={now}
+              zone={zone}
+              selectedId={selectedId}
+              onSelect={setSelectedId}
+              onEdit={startEdit}
+              onToggle={data.toggle}
+              onDeleted={data.removeSchedule}
+              onRetry={data.refreshSchedules}
+              onAdd={goBuild}
+              planned={planned}
+              footnote={
+                [planned ? smallPrint : null, data.demo ? "Shared demo: jobs here are visible to every visitor and may be cleared." : null]
+                  .filter(Boolean)
+                  .join(" ") || null
+              }
+            />
+          </RoomTabPanel>
         </div>
-      </Panel>
-
-      <div className="mt-6 grid grid-cols-1 items-start gap-4 lg:grid-cols-2">
-        <Panel title="Schedules" description="Run a goal at a set time." delay={120} hue="violet">
-          <ScheduleBuilder onCreated={refreshSchedules} />
-
-          <div className="mt-6">
-            {schedules === null && !schedError ? (
-              <ListSkeleton />
-            ) : schedules === null ? (
-              <ListError message={schedError ?? OFFLINE_NOTE} onRetry={refreshSchedules} />
-            ) : schedules.length === 0 ? (
-              <EmptyList icon="clock" title="No automations yet" text="Create one above and it will be listed here with its next run." />
-            ) : (
-              <>
-                {schedError ? <p className="mb-3 text-[13px] text-danger-soft">{schedError}</p> : null}
-                <ul className="space-y-3">
-                  {schedules.map((s) => (
-                    <ScheduleCard key={s.id} schedule={s} now={now} onChanged={refreshSchedules} />
-                  ))}
-                </ul>
-              </>
-            )}
-          </div>
-        </Panel>
-
-        <Panel title="Webhooks" description="Start a mission from another tool." delay={160} hue="violet">
-          <WebhookForm onCreated={refreshWebhooks} />
-
-          <div className="mt-6">
-            {webhooks === null && !hookError ? (
-              <ListSkeleton />
-            ) : webhooks === null ? (
-              <ListError message={hookError ?? OFFLINE_NOTE} onRetry={refreshWebhooks} />
-            ) : webhooks.length === 0 ? (
-              <EmptyList icon="webhook" title="No webhooks yet" text="Create one above to get an address other tools can call." />
-            ) : (
-              <>
-                {hookError ? <p className="mb-3 text-[13px] text-danger-soft">{hookError}</p> : null}
-                <ul className="space-y-3">
-                  {webhooks.map((w) => (
-                    <WebhookCard key={w.id} webhook={w} origin={origin} now={now} onChanged={refreshWebhooks} />
-                  ))}
-                </ul>
-              </>
-            )}
-          </div>
-        </Panel>
-      </div>
-    </main>
+      ) : null}
+    </Room>
   );
 }

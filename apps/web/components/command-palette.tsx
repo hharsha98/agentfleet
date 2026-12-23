@@ -1,190 +1,115 @@
 "use client";
 
-import { useRouter } from "next/navigation";
+import { usePathname, useRouter } from "next/navigation";
 import { useEffect, useRef, useState } from "react";
 
+import { AgentGlyph } from "@/components/agent-visual";
 import { Kbd } from "@/components/kit/kbd";
-
-type IconName =
-  | "chat"
-  | "document"
-  | "rocket"
-  | "workflow"
-  | "robot"
-  | "blocks"
-  | "flask"
-  | "shield"
-  | "compare"
-  | "activity"
-  | "clock"
-  | "mic"
-  | "list"
-  | "home";
-
-// Hand-inlined, Lucide-style (24x24, stroke-based, rounded caps) icons — no
-// icon package dependency, matching the idiom already used on the landing
-// page and every app page's EmptyState. Plain muted stroke (not hue-tinted
-// tiles) keeps a 12-row dropdown list calm rather than busy.
-function Icon({ name }: { name: IconName }) {
-  const common = {
-    viewBox: "0 0 24 24",
-    fill: "none",
-    stroke: "currentColor",
-    strokeWidth: 1.75,
-    strokeLinecap: "round" as const,
-    strokeLinejoin: "round" as const,
-    className: "h-4 w-4 shrink-0",
-    "aria-hidden": true,
-  };
-
-  switch (name) {
-    case "chat":
-      return (
-        <svg {...common}>
-          <path d="M4 5.5h16a1 1 0 0 1 1 1V16a1 1 0 0 1-1 1H9l-4.5 4V17H4a1 1 0 0 1-1-1V6.5a1 1 0 0 1 1-1Z" />
-        </svg>
-      );
-    case "document":
-      return (
-        <svg {...common}>
-          <path d="M6.5 3.5h7.5L18.5 8v12.5a1 1 0 0 1-1 1h-11a1 1 0 0 1-1-1V4.5a1 1 0 0 1 1-1Z" />
-          <path d="M14 3.5V8h4.5" />
-        </svg>
-      );
-    case "rocket":
-      return (
-        <svg {...common}>
-          <path d="M12 3c2.8 1.6 4.5 4.6 4.5 8.5 0 2-1 4-2.3 5.3L12 19l-2.2-2.2C8.5 15.5 7.5 13.5 7.5 11.5 7.5 7.6 9.2 4.6 12 3Z" />
-          <circle cx="12" cy="10.5" r="1.6" />
-        </svg>
-      );
-    case "workflow":
-      return (
-        <svg {...common}>
-          <circle cx="5.5" cy="6" r="2.25" />
-          <circle cx="5.5" cy="18" r="2.25" />
-          <circle cx="18.5" cy="12" r="2.25" />
-          <path d="M7.6 6.9 16.5 11M7.6 17.1 16.5 13" />
-        </svg>
-      );
-    case "robot":
-      return (
-        <svg {...common}>
-          <rect x="4.5" y="8.5" width="15" height="10.5" rx="2.5" />
-          <path d="M12 8.5V5M9.5 5h5" />
-          <circle cx="9" cy="13.5" r="1" fill="currentColor" stroke="none" />
-          <circle cx="15" cy="13.5" r="1" fill="currentColor" stroke="none" />
-        </svg>
-      );
-    case "blocks":
-      return (
-        <svg {...common}>
-          <rect x="3.5" y="3.5" width="7" height="7" rx="1.25" />
-          <rect x="13.5" y="3.5" width="7" height="7" rx="1.25" />
-          <rect x="8.5" y="13.5" width="7" height="7" rx="1.25" />
-        </svg>
-      );
-    case "flask":
-      return (
-        <svg {...common}>
-          <path d="M9.5 3.5h5M10 3.5v6.2L5.6 17c-.7 1.3.2 2.9 1.7 2.9h9.4c1.5 0 2.4-1.6 1.7-2.9L14 9.7V3.5" />
-          <path d="M7.5 15h9" />
-        </svg>
-      );
-    case "shield":
-      return (
-        <svg {...common}>
-          <path d="M12 3.25 4.75 6v5.4c0 4.4 3 7.9 7.25 9.35 4.25-1.45 7.25-4.95 7.25-9.35V6L12 3.25Z" />
-        </svg>
-      );
-    case "compare":
-      return (
-        <svg {...common}>
-          <rect x="3.5" y="5" width="7.5" height="14" rx="1.5" />
-          <rect x="13" y="5" width="7.5" height="14" rx="1.5" />
-        </svg>
-      );
-    case "activity":
-      return (
-        <svg {...common}>
-          <path d="M3 12h4l2-6 4 12 2-8 2 2h4" />
-        </svg>
-      );
-    case "clock":
-      return (
-        <svg {...common}>
-          <circle cx="12" cy="12" r="8.25" />
-          <path d="M12 7.5V12l3 2" />
-        </svg>
-      );
-    case "mic":
-      return (
-        <svg {...common}>
-          <rect x="9" y="3.5" width="6" height="11" rx="3" />
-          <path d="M6 11.5a6 6 0 0 0 12 0M12 17.5V21M9 21h6" />
-        </svg>
-      );
-    case "list":
-      return (
-        <svg {...common}>
-          <path d="M8 6.5h11M8 12h11M8 17.5h11" />
-          <circle cx="4" cy="6.5" r="1" fill="currentColor" stroke="none" />
-          <circle cx="4" cy="12" r="1" fill="currentColor" stroke="none" />
-          <circle cx="4" cy="17.5" r="1" fill="currentColor" stroke="none" />
-        </svg>
-      );
-    case "home":
-      return (
-        <svg {...common}>
-          <path d="M4 11.5 12 4l8 7.5" />
-          <path d="M6 10v9.5a1 1 0 0 0 1 1h3.5v-6h3v6H17a1 1 0 0 0 1-1V10" />
-        </svg>
-      );
-    default:
-      return null;
-  }
-}
+import { trapTarget } from "@/components/kit/kit-logic";
+import { Icon, type IconName } from "@/components/landing/icons";
+import { findAgents, type FinderAgent } from "@/lib/agent-finder";
+import { apiFetch } from "@/lib/api";
+import { rankEntry, ROOM_WORDS } from "@/lib/palette-search";
+import { HUE_CLASS, ROOMS, roomByHref, type RoomInfo } from "@/lib/rooms";
 
 type Command = {
+  key: string;
+  group: "Go to" | "Open an agent" | "Do something";
   label: string;
-  hint: string; // shown as a small mono path, e.g. "/chat"
-  icon: IconName;
+  hint: string;
   href: string;
+  /** A room (icon tile in its colour) or an agent (its own glyph). */
+  room?: RoomInfo;
+  agent?: { slug: string; name: string };
+  icon?: IconName;
+  /** Other words that should find it. */
+  words?: readonly string[];
 };
 
-const COMMANDS: Command[] = [
-  { label: "Chat", hint: "/chat", icon: "chat", href: "/chat" },
-  { label: "Documents", hint: "/documents", icon: "document", href: "/documents" },
-  { label: "Missions", hint: "/missions", icon: "rocket", href: "/missions" },
-  { label: "Lab", hint: "/lab", icon: "flask", href: "/lab" },
-  { label: "Workflows", hint: "/workflows", icon: "workflow", href: "/workflows" },
-  { label: "Agents", hint: "/agents", icon: "robot", href: "/agents" },
-  { label: "Templates", hint: "/templates", icon: "blocks", href: "/templates" },
-  { label: "Evals", hint: "/evals", icon: "flask", href: "/evals" },
-  { label: "Guardrails", hint: "/guardrails", icon: "shield", href: "/guardrails" },
-  { label: "Playground", hint: "/playground", icon: "compare", href: "/playground" },
-  { label: "Voice", hint: "/voice", icon: "mic", href: "/voice" },
-  { label: "Usage", hint: "/usage", icon: "activity", href: "/usage" },
-  { label: "Automations", hint: "/automations", icon: "clock", href: "/automations" },
-  { label: "Changelog", hint: "/changelog", icon: "list", href: "/changelog" },
-  { label: "Home", hint: "/", icon: "home", href: "/" },
+const GO_TO: Command[] = [
+  ...ROOMS.map<Command>((room) => ({
+    key: `room-${room.id}`,
+    group: "Go to",
+    label: room.label,
+    hint: room.blurb,
+    href: room.href,
+    room,
+    words: ROOM_WORDS[room.id],
+  })),
+  { key: "front", group: "Go to", label: "Front page", hint: "The public welcome page", href: "/", icon: "home" },
 ];
+
+const ACTIONS: Command[] = [
+  { key: "do-agent", group: "Do something", label: "New agent", hint: "Build your own agent", href: "/agents?new=1", icon: "plus", words: ["builder", "create", "workshop"] },
+  { key: "do-mission", group: "Do something", label: "Start a mission", hint: "Give the fleet a goal", href: "/missions", icon: "rocket" },
+  { key: "do-workflow", group: "Do something", label: "New workflow", hint: "Chain agents together", href: "/workflows?new=1", icon: "workflow" },
+  { key: "do-document", group: "Do something", label: "Add a document", hint: "Give your agents something to read", href: "/documents", icon: "file-up", words: ["upload", "file", "pdf"] },
+  { key: "do-exam", group: "Do something", label: "Give an exam", hint: "Test your agents with questions", href: "/evals", icon: "list-checks" },
+];
+
+function CommandTile({ command }: { command: Command }) {
+  if (command.agent) {
+    return <AgentGlyph slug={command.agent.slug} name={command.agent.name} size="md" className="!h-8 !w-8" />;
+  }
+  const icon = command.room?.icon ?? command.icon ?? "chevron-right";
+  return (
+    <span
+      aria-hidden
+      className={`stage-tile ${command.room ? HUE_CLASS[command.room.hue] : "room-hue-accent"} flex h-8 w-8 shrink-0 items-center justify-center`}
+      style={{ borderRadius: 10 }}
+    >
+      <span className="room-ink h-4 w-4">
+        <Icon name={icon} className="block h-full w-full" />
+      </span>
+    </span>
+  );
+}
 
 // Global ⌘K / Ctrl+K launcher, mounted once in the root layout. Renders
 // nothing (not even a hidden DOM node) while closed — the only always-on
 // cost is a single window keydown listener.
 export function CommandPalette() {
   const router = useRouter();
+  const pathname = usePathname();
   const [open, setOpen] = useState(false);
   const [query, setQuery] = useState("");
   const [highlighted, setHighlighted] = useState(0);
   const [prevQuery, setPrevQuery] = useState(query);
+  const [agents, setAgents] = useState<FinderAgent[]>([]);
+  const dialogRef = useRef<HTMLDivElement>(null);
   const inputRef = useRef<HTMLInputElement>(null);
+  const listRef = useRef<HTMLUListElement>(null);
   const previouslyFocused = useRef<HTMLElement | null>(null);
+  const fetchedAgents = useRef(false);
 
-  const filtered = COMMANDS.filter((c) =>
-    c.label.toLowerCase().includes(query.toLowerCase()),
-  );
+  const q = query.trim().toLowerCase();
+  const agentCommands: Command[] = agents.map((a) => ({
+    key: `agent-${a.slug}`,
+    group: "Open an agent",
+    label: a.name,
+    hint: "Open this agent",
+    href: `/agents/${a.slug}`,
+    agent: a,
+  }));
+  const ranked = [...GO_TO, ...agentCommands, ...ACTIONS].map((command, order) => ({ command, order, r: rankEntry(command, q) }));
+  // Not a name on any button: maybe it is a job ("make a chart"). Then the
+  // agents that can do it come up, each with the reason why, and a whole
+  // sentence is taken along to the agent.
+  if (q.length > 2 && !ranked.some((x) => x.r === 0 || x.r === 1)) {
+    const job = q.split(/\s+/).length > 2 ? `?prompt=${encodeURIComponent(query.trim())}` : "";
+    findAgents(q, agents).slice(0, 4).forEach((match, i) => {
+      const hit = ranked.find((x) => x.command.agent?.slug === match.slug);
+      if (hit) Object.assign(hit, { r: 4 + i, command: { ...hit.command, hint: match.reason, href: hit.command.href + job } });
+    });
+  }
+  const filtered = ranked
+    .filter((x) => x.r >= 0)
+    .sort((a, b) => {
+      // Keep the groups together; inside a group, better matches first.
+      if (a.command.group !== b.command.group) return a.order - b.order;
+      return a.r - b.r || a.order - b.order;
+    })
+    .map((x) => x.command);
 
   // Reset the highlighted row whenever the query changes. Adjusting state
   // during render (React's documented pattern for "reset on prop change")
@@ -205,7 +130,11 @@ export function CommandPalette() {
 
   function run(command: Command) {
     close();
-    router.push(command.href);
+    const [path, query] = command.href.split("?");
+    // "New agent" while already on Agents: the page reads its address only on
+    // arrival, so arrive again instead of changing the address under it.
+    if (query && path === pathname) window.location.assign(command.href);
+    else router.push(command.href);
   }
 
   // Global open/close shortcut. preventDefault stops the browser's own
@@ -217,12 +146,12 @@ export function CommandPalette() {
       const isModK = (e.metaKey || e.ctrlKey) && e.key.toLowerCase() === "k";
       if (isModK) {
         e.preventDefault();
-        setOpen((wasOpen) => {
-          if (!wasOpen) {
-            previouslyFocused.current = document.activeElement as HTMLElement | null;
-          }
-          return !wasOpen;
-        });
+        if (open) {
+          close();
+        } else {
+          previouslyFocused.current = document.activeElement as HTMLElement | null;
+          setOpen(true);
+        }
         return;
       }
       if (e.key === "Escape" && open) {
@@ -239,7 +168,50 @@ export function CommandPalette() {
     if (open) inputRef.current?.focus();
   }, [open]);
 
+  // The agent list is fetched once, the first time the palette opens, and only
+  // on signed-in pages (the front page has no session). A failure is silent
+  // (the rooms and actions still work) and the next opening tries again.
+  useEffect(() => {
+    if (!open || fetchedAgents.current || !roomByHref(pathname)) return;
+    fetchedAgents.current = true;
+    (async () => {
+      try {
+        const res = await apiFetch("/api/v1/agents");
+        const body: unknown = res.ok ? await res.json() : null;
+        if (!Array.isArray(body)) {
+          fetchedAgents.current = false;
+          return;
+        }
+        const list = body.flatMap((item): FinderAgent[] => {
+          if (typeof item !== "object" || item === null) return [];
+          const { slug, name, description } = item as { slug?: unknown; name?: unknown; description?: unknown };
+          if (typeof slug !== "string" || typeof name !== "string") return [];
+          return [{ slug, name, description: typeof description === "string" ? description : "" }];
+        });
+        setAgents(list);
+      } catch {
+        fetchedAgents.current = false;
+      }
+    })();
+  }, [open, pathname]);
+
+  // Keep the highlighted row visible while arrowing through a long list.
+  useEffect(() => {
+    if (!open) return;
+    listRef.current?.querySelector<HTMLElement>('[aria-selected="true"]')?.scrollIntoView({ block: "nearest" });
+  }, [open, highlighted]);
+
   if (!open) return null;
+
+  // Tab walks from the field to the last result and back, never out of the window.
+  function onDialogKeyDown(e: React.KeyboardEvent<HTMLDivElement>) {
+    if (e.key !== "Tab") return;
+    const items = Array.from(dialogRef.current?.querySelectorAll<HTMLElement>("input, button") ?? []);
+    const target = trapTarget(items.length, items.indexOf(document.activeElement as HTMLElement), e.shiftKey);
+    if (target === null) return;
+    e.preventDefault();
+    items[target].focus();
+  }
 
   function onInputKeyDown(e: React.KeyboardEvent<HTMLInputElement>) {
     if (e.key === "ArrowDown") {
@@ -259,52 +231,67 @@ export function CommandPalette() {
 
   return (
     <div
-      className="fixed inset-0 z-[100] flex items-start justify-center bg-black/60 pt-[15vh]"
+      className="fixed inset-0 z-[100] flex items-start justify-center bg-black/65 px-3 pt-[12vh] backdrop-blur-[2px]"
       onClick={close}
     >
       <div
+        ref={dialogRef}
         role="dialog"
         aria-modal="true"
         aria-label="Command palette"
+        data-command-palette
         onClick={(e) => e.stopPropagation()}
-        className="w-full max-w-lg overflow-hidden rounded-lg border border-hairline bg-background"
+        onKeyDown={onDialogKeyDown}
+        className="kit-pop-in w-full max-w-xl overflow-hidden rounded-2xl border border-white/[0.14] bg-[#0f0f15] shadow-[0_40px_100px_-24px_rgb(0_0_0/0.9)]"
       >
-        <input
-          ref={inputRef}
-          value={query}
-          onChange={(e) => setQuery(e.target.value)}
-          onKeyDown={onInputKeyDown}
-          placeholder="Jump to…"
-          className="w-full border-b border-hairline bg-transparent px-4 py-3 text-sm outline-none placeholder:text-muted"
-        />
-        <ul role="listbox" className="max-h-80 overflow-y-auto py-1">
+        <div className="flex items-center gap-3 border-b border-hairline px-4">
+          <Icon name="search" className="h-[18px] w-[18px] shrink-0 text-muted" />
+          <input
+            ref={inputRef}
+            value={query}
+            onChange={(e) => setQuery(e.target.value)}
+            onKeyDown={onInputKeyDown}
+            placeholder="Jump to… or say what you need"
+            aria-label="Jump to"
+            className="w-full bg-transparent py-3.5 text-[15px] outline-none placeholder:text-muted"
+          />
+        </div>
+        <ul ref={listRef} role="listbox" aria-label="Results" className="max-h-[min(26rem,60vh)] overflow-y-auto p-2">
           {filtered.map((command, i) => (
-            <li key={command.href} role="presentation">
+            <li key={command.key} role="presentation">
+              {i === 0 || filtered[i - 1].group !== command.group ? (
+                <p className="px-2.5 pb-1 pt-2 text-xs text-muted">{command.group}</p>
+              ) : null}
               <button
                 type="button"
                 role="option"
                 aria-selected={i === highlighted}
                 onMouseEnter={() => setHighlighted(i)}
                 onClick={() => run(command)}
-                className={`flex w-full cursor-pointer items-center gap-3 px-4 py-2 text-left text-sm transition-colors duration-150 ${
-                  i === highlighted ? "bg-accent/15 text-foreground" : "text-muted"
+                className={`kit-t flex w-full cursor-pointer items-center gap-3 rounded-lg px-2.5 py-2 text-left text-sm ${
+                  i === highlighted ? "bg-white/[0.09] text-foreground" : "text-muted"
                 }`}
               >
-                <Icon name={command.icon} />
-                <span className="flex-1">{command.label}</span>
-                <span className="font-mono text-xs text-muted">{command.hint}</span>
+                <CommandTile command={command} />
+                <span className="min-w-0 flex-1">
+                  <span className="block truncate text-foreground">{command.label}</span>
+                  <span className="block truncate text-[13px] text-muted">{command.hint}</span>
+                </span>
+                {i === highlighted ? <Icon name="chevron-right" className="h-4 w-4 shrink-0 text-muted" /> : null}
               </button>
             </li>
           ))}
           {filtered.length === 0 && (
-            <li className="px-4 py-6 text-center text-sm text-muted">No matching commands.</li>
+            <li className="px-4 py-8 text-center text-sm text-muted">
+              Nothing matches that. Try a room, like Chat, or a job, like chart.
+            </li>
           )}
         </ul>
         {/* The palette has handled ↑↓ / Enter / Escape since it shipped and
             advertised none of them. This strip is a plain <div> OUTSIDE the
-            listbox, deliberately: e2e/palette.spec.ts asserts that typing
-            "voice" leaves exactly ONE role="option", so anything with that
-            role — or any extra <li> inside the <ul> — breaks the count. */}
+            listbox, deliberately: e2e/palette.spec.ts counts role="option",
+            so anything with that role, or any extra option inside the <ul>,
+            would change the count. */}
         <div className="flex flex-wrap items-center gap-x-4 gap-y-1 border-t border-hairline px-4 py-2 text-xs text-muted">
           <span className="flex items-center gap-1.5">
             <Kbd>↑</Kbd>

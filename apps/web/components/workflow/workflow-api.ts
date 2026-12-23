@@ -3,6 +3,7 @@
 // pure and unit tested (workflow-api.test.ts).
 import { limitMessage } from "@/components/dash/format";
 import { apiFetch } from "@/lib/api";
+import { remember } from "@/lib/trail";
 
 /** One plain sentence for a failed Run. `detail` is the API's own message, if any. */
 export function runFailureMessage(status: number | null, detail?: unknown): string {
@@ -23,12 +24,15 @@ export function runFailureMessage(status: number | null, detail?: unknown): stri
 export type RunResult = { ok: true; runId: string } | { ok: false; message: string };
 
 /** POST /api/v1/workflows/{id}/run. On success the caller goes to /missions?run=<id>. */
-export async function runWorkflow(workflowId: string): Promise<RunResult> {
+export async function runWorkflow(workflowId: string, name: string): Promise<RunResult> {
   try {
     const res = await apiFetch(`/api/v1/workflows/${workflowId}/run`, { method: "POST" });
     if (res.status === 201) {
       const body: { run_id?: string } = await res.json().catch(() => ({}));
-      if (body.run_id) return { ok: true, runId: body.run_id };
+      if (body.run_id) {
+        remember({ kind: "mission", id: body.run_id, title: name, href: `/missions?run=${body.run_id}` });
+        return { ok: true, runId: body.run_id };
+      }
       return {
         ok: false,
         message: runFailureMessage(res.status, "The server did not say which mission started."),
@@ -76,8 +80,6 @@ export async function createWorkflow(payload: {
     return { ok: false, message: "Couldn't reach the Fleet server. Check your connection." };
   }
 }
-
-export const BLANK_GRAPH = { schema_version: 1, nodes: [] as unknown[], edges: [] as unknown[] };
 
 type CopyGraph = {
   nodes: { id: string; agent_slug?: string }[];

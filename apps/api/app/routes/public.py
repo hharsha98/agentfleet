@@ -86,6 +86,8 @@ async def invoke_agent(
             event = json.loads(frame[6:])
             if event["type"] == "token":
                 text += event["content"]
+            elif event["type"] == "reset_answer":
+                text = ""
             elif event["type"] == "done":
                 usage = event["usage"]
             elif event["type"] == "error":

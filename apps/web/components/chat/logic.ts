@@ -9,6 +9,13 @@ import {
   hasStudioConfig,
   type AgentGroup,
 } from "@/lib/studio-presets";
+import { askedText } from "@/lib/asked-text";
+import { cutText, encodeText } from "@/lib/text-cut";
+
+/** A link that carries typed text: /path?key=text, cut safely (never half an emoji). */
+export function textLink(path: string, key: string, text: string, max: number): string {
+  return `${path}?${key}=${encodeText(text, max)}`;
+}
 
 export type AgentLike = { id: string; slug: string; name: string; description?: string };
 
@@ -65,7 +72,7 @@ export function queryValue(v: string | string[] | undefined): string {
 
 /** The prompt that arrived in the URL. It is only ever prefilled, never sent. */
 export function clampPrompt(raw: string): string {
-  return raw.slice(0, MAX_PROMPT_CHARS);
+  return cutText(raw, MAX_PROMPT_CHARS);
 }
 
 // -- Composer ------------------------------------------------------------------------
@@ -90,4 +97,57 @@ export function composerState(args: {
 /** Enter sends, Shift+Enter makes a new line, and a keystroke that confirms an IME word is left alone. */
 export function shouldSubmitOnEnter(e: { key: string; shiftKey: boolean; isComposing?: boolean }): boolean {
   return e.key === "Enter" && !e.shiftKey && !e.isComposing;
+}
+
+// -- Conversation list -----------------------------------------------------------------------------
+
+export type ChatListItem = {
+  id: string;
+  agent_id: string;
+  title?: string;
+  preview?: string;
+  created_at: string;
+  answered?: boolean;
+  message_count?: number;
+  sample?: boolean;
+};
+
+/** A short, readable title for a saved chat: the first question, cut at a word. */
+export function chatTitle(item: Pick<ChatListItem, "preview" | "title">, max = 48): string {
+  const clean = askedText(item.preview || item.title || "").replace(/\s+/g, " ").trim();
+  if (!clean) return "Untitled chat";
+  if (clean.length <= max) return clean;
+  const cut = cutText(clean, max);
+  const at = cut.lastIndexOf(" ");
+  return `${(at > max * 0.5 ? cut.slice(0, at) : cut).replace(/[\s,;:.\-]+$/, "")}...`;
+}
+
+export type ChatDayGroup<T> = { label: "Today" | "Yesterday" | "Earlier"; items: T[] };
+
+/** Today, Yesterday, Earlier (in the viewer's own days). Empty groups are left out; the order of items is kept. */
+export function groupByDay<T extends { created_at: string }>(items: T[], now: number): ChatDayGroup<T>[] {
+  const startOf = (ms: number) => {
+    const d = new Date(ms);
+    d.setHours(0, 0, 0, 0);
+    return d.getTime();
+  };
+  const today = startOf(now);
+  const day = 86_400_000;
+  const buckets: Record<ChatDayGroup<T>["label"], T[]> = { Today: [], Yesterday: [], Earlier: [] };
+  for (const it of items) {
+    const hasZone = /(Z|[+-]\d{2}:?\d{2})$/i.test(it.created_at);
+    const ms = Date.parse(hasZone || !it.created_at.includes("T") ? it.created_at : `${it.created_at}Z`);
+    if (Number.isNaN(ms) || ms < today - day) buckets.Earlier.push(it);
+    else if (ms < today) buckets.Yesterday.push(it);
+    else buckets.Today.push(it);
+  }
+  return (["Today", "Yesterday", "Earlier"] as const)
+    .filter((l) => buckets[l].length > 0)
+    .map((label) => ({ label, items: buckets[label] }));
+}
+
+export function filterChats<T extends Pick<ChatListItem, "preview" | "title">>(items: T[], query: string): T[] {
+  const q = query.trim().toLowerCase();
+  if (!q) return items;
+  return items.filter((i) => chatTitle(i, 200).toLowerCase().includes(q));
 }

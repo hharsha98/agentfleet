@@ -7,7 +7,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.auth import current_user
 from app.config import get_settings
-from app.db import get_session
+from app.db import free_connection, get_session
 from app.models import Agent, Conversation, Message, User
 from app.ownership import is_visible
 from app.ratelimit import chat_limit, limiter
@@ -56,10 +56,12 @@ async def list_conversations(
     session: AsyncSession = Depends(get_session),
     user: User = Depends(current_user),
 ) -> list[ConversationSummaryOut]:
-    """The caller's own chats, newest first, mission-task chats excluded."""
+    """The caller's own chats, newest first, without mission-task chats and empty ones."""
     stmt = select(Conversation).where(
         Conversation.user_id == user.id,
         ~Conversation.title.startswith(MISSION_TITLE_PREFIX, autoescape=True),
+        # Started and left before the question arrived: nothing to open.
+        select(Message.id).where(Message.conversation_id == Conversation.id).exists(),
     )
     if agent_id is not None:
         stmt = stmt.where(Conversation.agent_id == agent_id)
@@ -189,6 +191,7 @@ async def send_message(
         runner = stream_chat_graph
     else:
         runner = stream_chat
+    await free_connection(session)
     return StreamingResponse(
         runner(conversation_id, payload.content),
         media_type="text/event-stream",

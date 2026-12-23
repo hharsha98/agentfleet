@@ -1,17 +1,18 @@
 import Link from "next/link";
 
 import { Wordmark } from "@/components/brand/logo";
+import { DemoDoor } from "@/components/demo-door";
 import { AutomationsSecurity } from "@/components/landing/automations-security";
 import { DeepDives } from "@/components/landing/deep-dives";
-import { FeatureGrid } from "@/components/landing/feature-grid";
+import { AGENT_COUNT, capitalize, numberWord } from "@/components/landing/copy";
 import { Icon } from "@/components/landing/icons";
 import { HeroOrbital } from "@/components/landing/hero-orbital";
 import { HowItWorks } from "@/components/landing/how-it-works";
 import { LabTeaser } from "@/components/landing/lab-teaser";
 import { OpsLayer } from "@/components/landing/ops-layer";
-import { Reveal } from "@/components/landing/reveal";
+import { PointerLight } from "@/components/landing/pointer-light";
+import { RoomPicker } from "@/components/landing/room-picker";
 import { Roster } from "@/components/landing/roster";
-import { SectionHeader } from "@/components/landing/section-header";
 import { StatsStrip } from "@/components/landing/stats-strip";
 import { Workflows } from "@/components/landing/workflows";
 import { UserMenu } from "@/components/user-menu";
@@ -32,13 +33,15 @@ const STACK = [
 ];
 
 const NAV_LINKS = [
-  { href: "#features", label: "Features" },
-  { href: "#ops", label: "Ops" },
+  { href: "#features", label: "Look inside" },
+  { href: "#ops", label: "Trust" },
 ];
 
 export default function Home() {
   return (
     <>
+      <PointerLight />
+      <DemoDoor />
       <header className="sticky top-0 z-50 border-b border-hairline bg-background/70 backdrop-blur">
         <div className="mx-auto flex max-w-6xl items-center justify-between px-6 py-3">
           <Link href="/" className="cursor-pointer">
@@ -70,7 +73,7 @@ export default function Home() {
             {/* Hidden on phones: the hero CTA covers this journey there, and
                 the header must not crowd the wordmark at 375px. */}
             <Link
-              href="/chat"
+              href="/home"
               className="hidden cursor-pointer rounded-md bg-accent px-4 py-1.5 text-sm font-medium text-white transition-opacity duration-200 hover:opacity-90 sm:inline-flex"
             >
               Launch app
@@ -107,20 +110,20 @@ export default function Home() {
                 <span className="block text-foreground">
                   Run a team of AI agents
                 </span>
-                <span className="block text-muted">
+                <span className="block text-[color-mix(in_oklab,var(--accent)_55%,white)]">
                   that research, build, and ship for you.
                 </span>
               </h1>
 
-              <p className="max-w-md text-muted">
-                Seventeen specialist agents, a mission board that turns goals
-                into tasks, and guardrails you can check, open source and
-                self-hosted.
+              <p className="max-w-md text-pretty text-muted">
+                {capitalize(numberWord(AGENT_COUNT))} specialists, one board
+                where you watch them work, and safety checks you can try
+                yourself. Free and open source.
               </p>
 
               <div className="flex flex-wrap items-center gap-5">
                 <Link
-                  href="/chat"
+                  href="/home"
                   className="group inline-flex cursor-pointer items-center gap-2 rounded-full bg-accent px-5 py-2.5 text-sm font-medium text-white transition-[opacity,transform] duration-200 hover:opacity-90 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent focus-visible:ring-offset-2 focus-visible:ring-offset-background"
                 >
                   Launch the fleet
@@ -131,9 +134,9 @@ export default function Home() {
                 </Link>
                 <Link
                   href="/changelog"
-                  className="cursor-pointer text-sm font-medium text-muted underline underline-offset-4 transition-colors duration-200 hover:text-foreground"
+                  className="inline-flex min-h-10 cursor-pointer items-center text-sm font-medium text-muted underline underline-offset-4 transition-colors duration-200 hover:text-foreground"
                 >
-                  View changelog
+                  See what&apos;s new
                 </Link>
               </div>
             </div>
@@ -152,36 +155,24 @@ export default function Home() {
         {/* HOW IT WORKS */}
         <HowItWorks />
 
-        {/* BENTO FEATURES GRID */}
-        <section id="features" className="mx-auto max-w-6xl px-6 py-24">
-          <Reveal className="mb-12">
-            <SectionHeader
-              eyebrow="Core features"
-              hue="blue"
-              title="A full stack for running AI agents"
-              tagline="From streaming chat to Kubernetes deployment, with real tools and real guardrails."
-            />
-          </Reveal>
-          <FeatureGrid />
-        </section>
+        {/* ROOM PICKER: point at a room, the page takes on its light. */}
+        <RoomPicker />
 
-        {/* DEEP DIVES — BIG alternating blocks for Chat, Orchestration
-            (rich Kanban vignette + explainer cards), Observability
-            (HeroTrace lives here now); COMPACT cards for Builder, Document
-            Intelligence, Publish. */}
+        {/* DEEP DIVES: big alternating blocks for Chat, Missions (a picture
+            of the real board) and Usage (HeroTrace); small cards for Builder,
+            Documents and Publish. */}
         <DeepDives />
 
-        {/* WORKFLOWS — NEW (UI-5 Chunk B): real recorded mission shown as a
-            chain of agent steps, extending the orchestration idea above. Links to /missions. */}
+        {/* WORKFLOWS: a real recorded mission shown as a chain of steps. */}
         <Workflows />
 
-        {/* SELF-IMPROVING LAB teaser — links to /lab. */}
+        {/* LAB teaser, links to /lab. */}
         <LabTeaser />
 
-        {/* BUILT-IN AGENTS (renamed from "roster") */}
+        {/* THE SEVENTEEN AGENTS */}
         <Roster />
 
-        {/* OPS LAYER */}
+        {/* TRUST */}
         <section id="ops" className="mx-auto max-w-6xl px-6 py-24">
           <OpsLayer />
         </section>
@@ -201,19 +192,28 @@ export default function Home() {
           </div>
         </section>
 
-        {/* FINAL CTA */}
+        {/* LAST CALL: the card carries the page's light, so the page ends as lit as it starts. */}
         <section className="mx-auto max-w-6xl px-6 py-24">
-          <div className="relative overflow-hidden rounded-xl border border-hairline bg-surface-1 px-6 py-12 text-center sm:p-12">
+          <div className="relative overflow-hidden rounded-2xl border border-hairline bg-surface-1 px-6 py-12 text-center sm:p-12">
+            <div
+              aria-hidden
+              className="pointer-events-none absolute inset-0"
+              style={{
+                background:
+                  "radial-gradient(70% 100% at 50% 0%, color-mix(in oklab, var(--room-light) 30%, transparent), transparent 75%)",
+              }}
+            />
             <div className="relative flex flex-col items-center gap-6">
-              <h2 className="text-2xl font-medium tracking-tight sm:text-3xl">
-                Ready to put agents to work?
+              <h2 className="font-display text-3xl font-normal tracking-tight text-balance sm:text-4xl">
+                Ready to put them to work?
               </h2>
-              <p className="max-w-md text-muted">
-                Self-host it with Docker Compose. MIT licensed.
+              <p className="max-w-md text-pretty text-muted">
+                One click, no account. Or run your own copy, free and open
+                source (MIT).
               </p>
               <div className="flex flex-wrap items-center justify-center gap-5">
                 <Link
-                  href="/chat"
+                  href="/home"
                   className="group inline-flex cursor-pointer items-center gap-2 rounded-full bg-accent px-5 py-2.5 text-sm font-medium text-white transition-opacity duration-200 hover:opacity-90 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent focus-visible:ring-offset-2 focus-visible:ring-offset-background"
                 >
                   Launch the fleet
@@ -226,7 +226,7 @@ export default function Home() {
                   href={GITHUB_URL}
                   target="_blank"
                   rel="noopener"
-                  className="cursor-pointer text-sm font-medium text-muted underline underline-offset-4 transition-colors duration-200 hover:text-foreground"
+                  className="inline-flex min-h-10 cursor-pointer items-center text-sm font-medium text-muted underline underline-offset-4 transition-colors duration-200 hover:text-foreground"
                 >
                   Read the docs
                 </a>
@@ -244,7 +244,7 @@ export default function Home() {
               href="/changelog"
               className="cursor-pointer rounded-sm transition-colors duration-200 hover:text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent"
             >
-              Changelog
+              What&apos;s new
             </Link>
             <a
               href={GITHUB_URL}
