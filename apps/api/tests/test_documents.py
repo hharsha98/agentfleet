@@ -129,6 +129,52 @@ async def test_a_broken_pdf_is_refused_in_plain_words(data: bytes) -> None:
         assert len((await c.get(DOCS)).json()) == before
 
 
+def _healthy_pdf(pages: list[str]) -> bytes:
+    """A small real PDF with one line of text per page.
+
+    Its font carries a character map (/ToUnicode), like the fonts in most real
+    files: here the byte for "~" stands for "\u00fc"."""
+    cmap = (
+        b"begincmap 1 begincodespacerange <00> <FF> endcodespacerange\n"
+        b"1 beginbfchar\n<7E> <00FC>\nendbfchar endcmap"
+    )
+    kids = " ".join(f"{5 + 2 * i} 0 R" for i in range(len(pages)))
+    objects = [
+        b"<< /Type /Catalog /Pages 2 0 R >>",
+        f"<< /Type /Pages /Kids [{kids}] /Count {len(pages)} >>".encode(),
+        b"<< /Type /Font /Subtype /Type1 /BaseFont /Helvetica"
+        b" /Encoding /WinAnsiEncoding /ToUnicode 4 0 R >>",
+        b"<< /Length %d >>\nstream\n%s\nendstream" % (len(cmap), cmap),
+    ]
+    for i, text in enumerate(pages):
+        content = f"BT /F1 12 Tf 72 720 Td ({text}) Tj ET".encode()
+        objects.append(
+            f"<< /Type /Page /Parent 2 0 R /MediaBox [0 0 612 792] /Contents {6 + 2 * i} 0 R"
+            " /Resources << /Font << /F1 3 0 R >> >> >>".encode()
+        )
+        objects.append(b"<< /Length %d >>\nstream\n%s\nendstream" % (len(content), content))
+    out, offsets = b"%PDF-1.4\n", []
+    for number, body in enumerate(objects, start=1):
+        offsets.append(len(out))
+        out += b"%d 0 obj\n%s\nendobj\n" % (number, body)
+    table = b"".join(b"%010d 00000 n \n" % at for at in offsets)
+    return out + (
+        b"xref\n0 %d\n0000000000 65535 f \n%strailer\n<< /Size %d /Root 1 0 R >>\n"
+        b"startxref\n%d\n%%%%EOF" % (len(objects) + 1, table, len(objects) + 1, len(out))
+    )
+
+
+async def test_a_healthy_pdf_is_read_page_by_page() -> None:
+    await engine.dispose()
+    data = _healthy_pdf(["The ferry leaves at nine.", "Fresh bread for M~nster on Tuesdays."])
+    async with _client() as c:
+        res = await c.post(DOCS, files={"file": ("harbour.pdf", data, "application/pdf")})
+        assert res.status_code == 201 and res.json()["kind"] == "pdf"
+        body = (await c.get(f"{DOCS}/{res.json()['id']}")).json()
+    text = "".join(p["text"] for p in body["passages"])
+    assert text == "The ferry leaves at nine.\n\nFresh bread for M\u00fcnster on Tuesdays."
+
+
 async def test_an_upload_cannot_pretend_to_be_a_note_or_a_web_page() -> None:
     await engine.dispose()
     async with _client() as client:
